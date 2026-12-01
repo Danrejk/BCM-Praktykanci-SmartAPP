@@ -57,6 +57,7 @@ function DeskApplicationContent() {
     t,
     userMode,
     domesticProfile,
+    setDomesticProfile,
     savedOriginDistrict,
     setSavedOriginDistrict,
   } = useUiPreferences();
@@ -113,9 +114,15 @@ function DeskApplicationContent() {
   const handleNotepadVoiceDraft = useCallback(
     (draft: NotepadVoiceDraft) => {
       const updatedKeys = new Set<string>();
+      const age = draft.age;
+      if (age !== undefined && age >= 60) setDomesticProfile("senior");
 
       setFormState((prev) => {
         const next = { ...prev };
+        if (age !== undefined) {
+          next.age = age;
+          updatedKeys.add("age");
+        }
 
         if (draft.origin_district && draft.origin_district.trim()) {
           next.originDistrict = draft.origin_district.trim();
@@ -159,13 +166,17 @@ function DeskApplicationContent() {
           next.indoorOnly = draft.indoor_only;
         }
 
+        if (age !== undefined && age >= 60) {
+          next.avoidTransfers = true;
+          next.accessibilityNeeded = true;
+        }
         return next;
       });
 
       setHighlightedFields(updatedKeys);
       setVoiceFilledBanner(true);
     },
-    [setSavedOriginDistrict]
+    [setDomesticProfile, setSavedOriginDistrict]
   );
 
   const handleVoicePlanUpdated = useCallback((plan: DayPlanResponse) => {
@@ -262,7 +273,7 @@ function DeskApplicationContent() {
   const handleModifyPlan = useCallback(
     async (mods: QuickModifyPayload) => {
       if (!activePlan) {
-        return;
+        return false;
       }
       setIsModifying(true);
       setModificationNotice(null);
@@ -275,14 +286,16 @@ function DeskApplicationContent() {
 
         if (!updated.items || updated.items.length === 0) {
           setModificationNotice(t.emptyPlanDescription);
-          return;
+          return false;
         }
 
         setActivePlan(updated);
+        return true;
       } catch (err: unknown) {
         const msg =
           err instanceof Error ? err.message : t.errorBackendDescription;
         setModificationNotice(msg);
+        return false;
       } finally {
         setIsModifying(false);
       }
@@ -380,7 +393,7 @@ function DeskApplicationContent() {
           formState={formState}
           onChangeForm={setFormState}
           onRecalculateBasePlan={() => void submitGeneratePlan()}
-          onModifyPlan={(mods) => void handleModifyPlan(mods)}
+          onModifyPlan={handleModifyPlan}
           onReplaceStop={handleReplaceSingleStop}
           onRequestAnotherPlan={handleRejectWholePlan}
           isModifying={isModifying}
@@ -388,13 +401,6 @@ function DeskApplicationContent() {
           voiceIsSpeaking={voice.isSpeaking}
           voiceTranscript={voice.transcript}
           voiceError={voice.error}
-          voiceInputVolume={voice.inputVolume}
-          voiceActiveTool={voice.activeTool}
-          voiceMicMuted={voice.micMuted}
-          voicePushToTalk={voice.pushToTalk}
-          onSetVoiceMicMuted={voice.setMicMuted}
-          onToggleVoicePushToTalk={voice.setPushToTalk}
-          onOpenVoiceDevTools={() => setIsVoiceDevToolsOpen((prev) => !prev)}
           onStartVoice={() => void voice.start(userMode)}
           onStopVoice={() => void voice.stop()}
         />

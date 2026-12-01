@@ -293,6 +293,17 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
         screen.getByRole("alert")
       ).toHaveTextContent(/Brak alternatywnych wydarzeń w bazie/i);
     });
+    const bubbleInput = screen.getByRole("textbox", { name: "Co chcesz zmienić w planie?" });
+    fireEvent.change(bubbleInput, { target: { value: "  wcześniej  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Wyślij polecenie" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(/Brak alternatywnych wydarzeń w bazie/i);
+    });
+    expect(fetch).toHaveBeenLastCalledWith("/api/plan/modify", expect.objectContaining({
+      body: JSON.stringify({ plan_id: validPlan.plan_id, instruction: "wcześniej" }),
+    }));
+    expect(bubbleInput).toHaveValue("  wcześniej  ");
+
     // Existing plan is NOT lost!
     expect(
       screen.getByText("Palmiarnia Oliwska pod dachem")
@@ -303,7 +314,7 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
       value: {
-        getUserMedia: vi.fn().mockResolvedValue({}),
+        getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }),
       },
     });
 
@@ -342,7 +353,7 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
 
     await act(async () => {
       fireEvent.click(
-        screen.getByRole("button", { name: /Pòdniész słëchôwkã/i })
+        screen.getByRole("button", { name: "Zacznij" })
       );
     });
 

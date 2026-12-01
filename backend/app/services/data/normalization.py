@@ -114,7 +114,7 @@ KNOWN_VENUES_GDANSK: dict[str, tuple[float, float, str, str]] = {
 }
 
 # Verified public-institution accessibility declarations (C3)
-VENUE_ACCESSIBILITY_FACTS: dict[str, dict[str, bool]] = {
+VENUE_ACCESSIBILITY_FACTS: dict[str, dict[str, bool | str]] = {
     "nck – ratusz staromiejski": {"step_free": True, "elevator": True, "accessible_toilet": True},
     "nck - ratusz staromiejski": {"step_free": True, "elevator": True, "accessible_toilet": True},
     "ratusz staromiejski": {"step_free": True, "elevator": True, "accessible_toilet": True},
@@ -137,6 +137,20 @@ VENUE_ACCESSIBILITY_FACTS: dict[str, dict[str, bool]] = {
     "muzeum ii wojny światowej": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True},
 }
 
+# Match these separately and exactly: the institution name may also appear in
+# listings for off-site events or for rooms with different access.
+_SCOPED_ACCESSIBILITY: dict[str, dict[str, bool | str]] = {
+    # https://operabaltycka.pl/dostepnosc
+    "opera bałtycka": {"elevator": True, "accessible_toilet": True, "induction_loop": True},
+    "opera bałtycka w gdańsku": {"elevator": True, "accessible_toilet": True, "induction_loop": True},
+    # https://teatrminiatura.pl/deklaracja-dostepnosci/
+    "teatr miniatura": {"accessible_toilet": True, "notes": "Dostęp zależy od sali. Podnośnik obsługiwany przez personel prowadzi do Dużej Sceny."},
+    "miejski teatr miniatura": {"accessible_toilet": True, "notes": "Dostęp zależy od sali. Podnośnik obsługiwany przez personel prowadzi do Dużej Sceny."},
+    "teatr miniatura – duża scena": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True, "notes": "Podnośnik obsługuje personel teatru."},
+    # https://teatrwybrzeze.pl/strefa-dostepnosci
+    "teatr wybrzeże – duża scena": {"accessible_toilet": True, "induction_loop": False},
+}
+
 _FREE_RE = re.compile(
     r"\b(wstęp wolny|wstep wolny|bezpłatn\w*|bezplatn\w*|za darmo|0\s*zł|0\s*pln|wydarzenia bezpłatne)\b",
     re.IGNORECASE,
@@ -148,9 +162,17 @@ _OUTDOOR_RE = re.compile(
     re.IGNORECASE,
 )
 _INDOOR_RE = re.compile(
-    r"\b(bibliotek\w*|filia\b|teatr\w*|filharmoni\w*|muzeum\b|centrum\b|ratusz\b|sala\b|klub\b|kino\b|helios\b|galeria\b|gcsw\b|wystaw\w*|fortepian\w*|scena\b|pałac\b|nck\b|ecs\b|ikm\b|gak\b|opera\b|kościół\b|hala\b|kunszt\b|maneż\b|food hall\b|akademia\b|wydział\b)\b",
+    r"\b(?:bibliotek\w*|filia\b|teatr\w*|filharmoni\w*|muzeum\b|centrum\b|ratusz\b|sala\b|klub\b|kino\b|helios\b|galeria\b|"
+    r"gcsw\b|wystaw\w*|fortepian\w*|scena\b|pałac\b|nck\b|ecs\b|ikm\b|gak\b|opera\b|kościół\b|hala\b|kunszt\b|maneż\b|"
+    r"food hall\b|akademia\b|wydział\b|dwór artusa|kawiarni\w*|pub\w*|pływalni\w*|kryty (?:basen|lodowisko)|dom kultury)\b",
     re.IGNORECASE,
 )
+_EXPLICIT_INDOOR_RE = re.compile(
+    r"\b(?:w sali|we wnętrzu|w pomieszczeniu|pod dachem|w kawiarni|w galerii|w domu kultury|"
+    r"na krytym (?:basenie|lodowisku))\b",
+    re.IGNORECASE,
+)
+_EXPLICIT_OUTDOOR_RE = re.compile(r"\b(?:w plenerze|na świeżym powietrzu|na zewnątrz)\b", re.IGNORECASE)
 
 
 def strip_accents(text: str) -> str:
@@ -194,12 +216,14 @@ def parse_price_strict(text: str | None) -> tuple[float | None, bool | None]:
 
 def classify_indoor(title: str, description: str | None, venue_name: str) -> bool | None:
     """Classify indoor/outdoor only when clear clues exist, else None."""
-    combined_title = f"{title} {venue_name}"
-    if _OUTDOOR_RE.search(combined_title) and "w sali" not in strip_accents(combined_title):
+    for text in (title, venue_name, description or ""):
+        indoors = bool(_EXPLICIT_INDOOR_RE.search(text))
+        outdoors = bool(_EXPLICIT_OUTDOOR_RE.search(text))
+        if indoors or outdoors:
+            return indoors if indoors != outdoors else None
+    if _OUTDOOR_RE.search(f"{title} {venue_name}"):
         return False
-    if _INDOOR_RE.search(venue_name) or _INDOOR_RE.search(title):
-        return True
-    if description and _INDOOR_RE.search(description):
+    if _INDOOR_RE.search(venue_name):
         return True
     return None
 
@@ -207,7 +231,8 @@ def classify_indoor(title: str, description: str | None, venue_name: str) -> boo
 def parse_accessibility_strict(text: str | None, venue_name: str) -> AccessibilityInfo:
     """Build AccessibilityInfo from verified public venue declarations and explicit text."""
     kwargs: dict[str, bool | str | None] = {}
-    v_low = venue_name.strip().lower()
+    v_low = venue_name.strip().lower().replace(" - ", " – ")
+    kwargs.update(_SCOPED_ACCESSIBILITY.get(v_low, {}))
     for key, facts in VENUE_ACCESSIBILITY_FACTS.items():
         if key in v_low:
             kwargs.update(facts)
@@ -215,16 +240,19 @@ def parse_accessibility_strict(text: str | None, venue_name: str) -> Accessibili
 
     if text:
         low = text.lower()
-        if "pętla indukcyjna" in low or "petla indukcyjna" in low:
+        normalized = strip_accents(low)
+        if re.search(r"\b(?:brak|bez) petli indukcyjnej\b", normalized):
+            kwargs["induction_loop"] = False
+        elif "petla indukcyjna" in normalized:
             kwargs["induction_loop"] = True
         if "winda" in low and "brak windy" not in low:
             kwargs["elevator"] = True
         if any(k in low for k in ("brak barier", "bez barier", "podjazd", "parter bez schodów", "dostępne dla wózków")):
             kwargs["step_free"] = True
-        if "tylko schody" in low or "brak windy" in low:
+        if "tylko schody" in low:
             kwargs["step_free"] = False
-            if "brak windy" in low:
-                kwargs["elevator"] = False
+        if "brak windy" in low:
+            kwargs["elevator"] = False
         if "toaleta dla osób z niepełnosprawnościami" in low or "toaleta dostępna" in low:
             kwargs["accessible_toilet"] = True
 
@@ -256,6 +284,26 @@ def _nominatim_street_variants(clean_street: str) -> list[str]:
     if no_slash and no_slash not in variants:
         variants.append(no_slash)
     return variants
+
+
+def _venue_search_queries(venue_name: str, address: str | None) -> list[str]:
+    venue = venue_name.strip()
+    parts = [part.strip() for part in (address or "").split(",") if part.strip()]
+    # JSON-LD sometimes includes the venue and city before the actual street.
+    street_parts = [
+        part for part in parts
+        if strip_accents(part) not in {strip_accents(venue), "gdansk", "polska", "poland"}
+    ]
+    street = ", ".join(street_parts)
+    queries = []
+    if re.search(r"\d", street):
+        queries.append(f"{street}, Gdańsk")
+    if venue:
+        queries.append(", ".join(filter(None, (venue, street, "Gdańsk"))))
+        queries.append(f"{venue}, Gdańsk")
+    if street:
+        queries.append(f"{street}, Gdańsk")
+    return list(dict.fromkeys(queries))
 
 
 async def resolve_venue_location(
