@@ -401,6 +401,11 @@ function DeskApplicationContent() {
           voiceIsSpeaking={voice.isSpeaking}
           voiceTranscript={voice.transcript}
           voiceError={voice.error}
+          voiceInputVolume={voice.inputVolume}
+          voiceMicMuted={voice.micMuted}
+          voicePushToTalk={voice.pushToTalk}
+          onSetVoiceMicMuted={voice.setMicMuted}
+          onToggleVoicePushToTalk={voice.setPushToTalk}
           onStartVoice={() => void voice.start(userMode)}
           onStopVoice={() => void voice.stop()}
         />
