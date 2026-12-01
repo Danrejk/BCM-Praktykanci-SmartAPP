@@ -265,6 +265,8 @@ export function MainDeskView({
             setStandaloneFocusedEvent(null);
             setSelectedOrder(order);
           }}
+          onModifyPlan={onModifyPlan}
+          isModifying={isModifying}
         />
 
         {selectedStop && (
