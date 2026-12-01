@@ -88,6 +88,10 @@ export interface TranslationDictionary {
   phoneSubtitleWorkspace: string;
   phonePickUp: string;
   phoneHangUp: string;
+  startMicrophone: string;
+  stopMicrophone: string;
+  planChangePrompt: string;
+  sendPlanChange: string;
   phoneConnecting: string;
   phoneSpeaking: string;
   phoneListening: string;
@@ -278,20 +282,22 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     submitPlanButton: "Zaplanuj swój dzień",
     submitPlanBusy: "Układanie planu dnia...",
 
-    phoneTitleStart: "Telefon do pomocnika",
-    phoneSubtitleStart:
-      "Opowiedz głosowo o swoich planach — wypełnię kartkę na Twoich oczach",
-    phoneTitleWorkspace: "Słuchawka na biurku",
-    phoneSubtitleWorkspace: "Zmieniaj plan i pytaj o szczegóły na żywo",
-    phonePickUp: "Podnieś słuchawkę",
-    phoneHangUp: "Odłóż słuchawkę",
+    phoneTitleStart: "Rozmowa z agentem",
+    phoneSubtitleStart: "Rozmowa z agentem",
+    phoneTitleWorkspace: "Rozmowa z agentem",
+    phoneSubtitleWorkspace: "Rozmowa z agentem",
+    phonePickUp: "Rozpocznij",
+    phoneHangUp: "Zakończ",
+    startMicrophone: "Włącz mikrofon",
+    stopMicrophone: "Zakończ rozmowę",
+    planChangePrompt: "Co chcesz zmienić w planie?",
+    sendPlanChange: "Wyślij polecenie",
     phoneConnecting: "Łączenie z agentem...",
     phoneSpeaking: "Asystent mówi",
     phoneListening: "Słucham Cię...",
     phoneIdleHintStart:
       "Kliknij słuchawkę, powiedz skąd ruszasz i ile masz czasu, a następnie zatwierdź kartkę.",
-    phoneIdleHintWorkspace:
-      "Powiedz np. „coś bliżej”, „bez wieczoru” albo „pokaż drugi punkt na mapie”.",
+    phoneIdleHintWorkspace: "Rozmowa z agentem",
     liveCaptionsLabel: "Napisy na żywo",
     liveCaptionsEmpty: "Napisy rozmowy pojawią się tutaj natychmiast po połączeniu.",
     speakerUser: "Ty",
@@ -474,20 +480,22 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     submitPlanButton: "Plan your day",
     submitPlanBusy: "Building itinerary...",
 
-    phoneTitleStart: "Call the Assistant",
-    phoneSubtitleStart:
-      "Tell me your preferences — I will fill out the notepad right before your eyes",
-    phoneTitleWorkspace: "Desk Handset",
-    phoneSubtitleWorkspace: "Modify the schedule and inspect venues by voice",
-    phonePickUp: "Pick up handset",
-    phoneHangUp: "Hang up handset",
+    phoneTitleStart: "Talk to agent",
+    phoneSubtitleStart: "Talk to agent",
+    phoneTitleWorkspace: "Talk to agent",
+    phoneSubtitleWorkspace: "Talk to agent",
+    phonePickUp: "Start",
+    phoneHangUp: "End",
+    startMicrophone: "Turn on microphone",
+    stopMicrophone: "End conversation",
+    planChangePrompt: "What would you like to change in the plan?",
+    sendPlanChange: "Send request",
     phoneConnecting: "Connecting...",
     phoneSpeaking: "Assistant speaking",
     phoneListening: "Listening...",
     phoneIdleHintStart:
       "Pick up the handset, tell us your starting district and free hours, then click Plan your day.",
-    phoneIdleHintWorkspace:
-      "Say e.g. 'something closer', 'no evening', or 'focus on the second event'.",
+    phoneIdleHintWorkspace: "Talk to agent",
     liveCaptionsLabel: "Live captions",
     liveCaptionsEmpty: "Live conversation captions appear here once connected.",
     speakerUser: "You",
@@ -670,20 +678,22 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     submitPlanButton: "Спланувати свій день",
     submitPlanBusy: "Складаємо план дня...",
 
-    phoneTitleStart: "Телефон помічника",
-    phoneSubtitleStart:
-      "Розкажіть голосом про свої плани — я заповню записник просто перед вами",
-    phoneTitleWorkspace: "Слухавка на столі",
-    phoneSubtitleWorkspace: "Змінюйте план та питайте про деталі наживо",
-    phonePickUp: "Підняти слухавку",
-    phoneHangUp: "Покласти слухавку",
+    phoneTitleStart: "Розмова з агентом",
+    phoneSubtitleStart: "Розмова з агентом",
+    phoneTitleWorkspace: "Розмова з агентом",
+    phoneSubtitleWorkspace: "Розмова з агентом",
+    phonePickUp: "Почати",
+    phoneHangUp: "Завершити",
+    startMicrophone: "Увімкнути мікрофон",
+    stopMicrophone: "Завершити розмову",
+    planChangePrompt: "Що ви хочете змінити в плані?",
+    sendPlanChange: "Надіслати запит",
     phoneConnecting: "З'єднання...",
     phoneSpeaking: "Помічник говорить",
     phoneListening: "Слухаю вас...",
     phoneIdleHintStart:
       "Натисніть слухавку, скажіть звідки вирушаєте та скільки маєте часу, а потім підтвердьте картку.",
-    phoneIdleHintWorkspace:
-      "Скажіть напр. «щось ближче», «без вечора» або «покажи другий пункт на мапі».",
+    phoneIdleHintWorkspace: "Розмова з агентом",
     liveCaptionsLabel: "Субтитри наживо",
     liveCaptionsEmpty: "Текст розмови з'явиться тут одразу після з'єднання.",
     speakerUser: "Ви",
@@ -867,20 +877,22 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     submitPlanButton: "Zaplanëjë swój dzéń",
     submitPlanBusy: "Ùkładanié planu dnia...",
 
-    phoneTitleStart: "Telefón do pòmòcnika",
-    phoneSubtitleStart:
-      "Òpòwiédz głosowo ò swòjich planach — wëpełniã kôrtkã przed Twòjima òczama",
-    phoneTitleWorkspace: "Słëchôwka na biórkù",
-    phoneSubtitleWorkspace: "Zmieniôj plan i pëtôj ò detale na żëwò",
-    phonePickUp: "Pòdniész słëchôwkã",
-    phoneHangUp: "Òdłożë słëchôwkã",
+    phoneTitleStart: "Rozmòwa z agentã",
+    phoneSubtitleStart: "Rozmòwa z agentã",
+    phoneTitleWorkspace: "Rozmòwa z agentã",
+    phoneSubtitleWorkspace: "Rozmòwa z agentã",
+    phonePickUp: "Zacznij",
+    phoneHangUp: "Skùńczë",
+    startMicrophone: "Włączë mikrofón",
+    stopMicrophone: "Skùńczë rozmòwã",
+    planChangePrompt: "Co chcesz zmienic w plónie?",
+    sendPlanChange: "Wësli pòlecenié",
     phoneConnecting: "Łączenié z pòmòcnikã...",
     phoneSpeaking: "Pòmòcnik gôdô",
     phoneListening: "Słëchóm Ce...",
     phoneIdleHintStart:
       "Klëkni słëchôwkã, pòwiédz skądka rëszôsz i wiele môsz czasu, a pòtemù zatwierdzë kôrtkã.",
-    phoneIdleHintWorkspace:
-      "Pòwiédz np. „cos blëżi”, „bez wieczora” abò „pòkôżë drëdżi pùnkt na kôrce”.",
+    phoneIdleHintWorkspace: "Rozmòwa z agentã",
     liveCaptionsLabel: "Napisë na żëwò",
     liveCaptionsEmpty: "Napisë rozmòwë pòkôżą sã tuwò zarô pò pòłączenim.",
     speakerUser: "Të",
