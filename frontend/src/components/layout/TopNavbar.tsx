@@ -167,23 +167,8 @@ export function TopNavbar({
         </div>
       </div>
 
-      {/* Right: Profile + C3 Accessibility Switches + PL/EN/UA/CSB Language */}
+      {/* Right: C3 Accessibility Switches + PL/EN/UA/CSB Language + Profile */}
       <div className="flex items-center gap-3 shrink-0">
-        {onOpenProfile && (
-          <button
-            type="button"
-            onClick={onOpenProfile}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
-              highContrast
-                ? "bg-slate-950 text-white border-white hover:bg-slate-800"
-                : "bg-[#4a2f1e] text-[#fcf8ee] border-[#7a5438] hover:bg-[#5b3a25]"
-            }`}
-          >
-            <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{t.profileButton}</span>
-          </button>
-        )}
-
         {/* C3 Accessibility Switches: Large Text & High Contrast */}
         <div className="flex items-center gap-1.5">
           <button
@@ -259,6 +244,21 @@ export function TopNavbar({
             );
           })}
         </div>
+
+        {onOpenProfile && (
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+              highContrast
+                ? "bg-slate-950 text-white border-white hover:bg-slate-800"
+                : "bg-[#4a2f1e] text-[#fcf8ee] border-[#7a5438] hover:bg-[#5b3a25]"
+            }`}
+          >
+            <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.profileButton}</span>
+          </button>
+        )}
       </div>
       </div>
     </header>
