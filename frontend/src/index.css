@@ -53,23 +53,51 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Tactile wood surface pattern (disabled in High Contrast mode) */
-.desk-wood-surface {
-  background-color: var(--desk-wood);
+/* Room floor beneath the top-down desk (disabled in High Contrast mode) */
+.desk-floor-surface {
+  background-color: #0d0603;
   background-image:
-    radial-gradient(ellipse at 50% 35%, rgba(255, 232, 198, 0.1) 0%, rgba(22, 11, 4, 0.42) 100%),
-    repeating-linear-gradient(
-      92deg,
-      rgba(255, 255, 255, 0.02) 0px,
-      rgba(255, 255, 255, 0.02) 3px,
-      rgba(0, 0, 0, 0.04) 3px,
-      rgba(0, 0, 0, 0.04) 8px
-    );
+    radial-gradient(ellipse at 50% 45%, rgba(10, 5, 2, 0.68) 0%, rgba(4, 2, 1, 0.90) 100%),
+    url("/images/desk/floor-dark.jpg");
+  background-repeat: no-repeat, repeat;
+  background-size: cover, 420px 420px;
 }
 
+/* Top-down baroque dark wood desk slab with shaded stepped bevels ("frezy") */
+.desk-wood-surface {
+  background-color: var(--desk-wood-dark);
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(24, 11, 5, 0.26) 0%, rgba(14, 6, 2, 0.44) 65%, rgba(7, 3, 1, 0.68) 100%),
+    url("/images/desk/dark-wood-top.jpg");
+  background-repeat: no-repeat, repeat;
+  background-size: cover, 560px 560px;
+}
+
+.baroque-desk-slab {
+  border: 1px solid rgba(15, 7, 3, 0.92);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.78),
+    0 6px 14px rgba(0, 0, 0, 0.68),
+    inset 1px 1px 0 rgba(255, 218, 170, 0.16),
+    inset -1px -1px 0 rgba(10, 4, 1, 0.7),
+    inset 0 0 0 4px rgba(34, 17, 9, 0.45),
+    inset 0 0 0 5px rgba(10, 4, 2, 0.85),
+    inset 0 0 0 6px rgba(255, 210, 155, 0.13),
+    inset 0 0 0 10px rgba(48, 25, 13, 0.32),
+    inset 0 0 0 11px rgba(10, 4, 2, 0.75),
+    inset 0 0 0 12px rgba(181, 132, 47, 0.24),
+    inset 0 0 0 14px rgba(14, 6, 2, 0.35);
+}
+
+html[data-high-contrast="true"] .desk-floor-surface,
 html[data-high-contrast="true"] .desk-wood-surface {
   background-image: none;
   background-color: #0f172a;
+}
+
+html[data-high-contrast="true"] .baroque-desk-slab {
+  border: none;
+  box-shadow: none;
 }
 
 /* Lined notepad paper effect (disabled in High Contrast mode) */

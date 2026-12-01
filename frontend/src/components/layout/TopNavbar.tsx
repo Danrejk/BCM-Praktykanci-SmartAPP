@@ -80,12 +80,13 @@ export function TopNavbar({
 
   return (
     <header
-      className={`w-full shrink-0 border-b z-40 px-4 py-2 flex items-center justify-between gap-3 ${
+      className={`w-full shrink-0 border-b z-40 ${
         highContrast
           ? "bg-black text-white border-white border-b-2"
           : "bg-[#2b1a10] text-[#f9f1df] border-[#6b482e] shadow-md"
       }`}
     >
+      <div className="w-full max-w-[1320px] mx-auto px-8 py-2 flex items-center justify-between gap-3">
       {/* Left: Brand Logo + Weather Widget */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -240,6 +241,7 @@ export function TopNavbar({
             );
           })}
         </div>
+      </div>
       </div>
     </header>
   );

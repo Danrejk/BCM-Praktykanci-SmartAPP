@@ -403,7 +403,7 @@ function DeskApplicationContent() {
   const displayWeather = activePlan?.weather ?? navWeather;
 
   return (
-    <DeskBackdrop>
+    <div className="w-screen h-screen min-w-[1180px] overflow-hidden flex flex-col">
       <TopNavbar
         weather={displayWeather}
         weatherLoading={weatherLoading && !activePlan}
@@ -416,7 +416,8 @@ function DeskApplicationContent() {
         isOnWorkspace={screen === "workspace"}
       />
 
-      {screen === "start" && (
+      <DeskBackdrop>
+        {screen === "start" && (
         <StartDeskView
           formState={formState}
           onChangeForm={setFormState}
@@ -497,7 +498,8 @@ function DeskApplicationContent() {
         onClearEvents={voice.clearDebugEvents}
         onSendTextMessage={voice.sendTextMessage}
       />
-    </DeskBackdrop>
+      </DeskBackdrop>
+    </div>
   );
 }
 
