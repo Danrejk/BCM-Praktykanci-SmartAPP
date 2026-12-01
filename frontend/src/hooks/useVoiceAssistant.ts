@@ -14,6 +14,7 @@ import type {
 } from "../types/api";
 
 import type { UiLanguage } from "../i18n/translations";
+import { stripAccents } from "../utils/gdanskDistricts";
 import { readSpokenAge } from "../utils/spokenAge";
 import { isSpokenPlaceRequest } from "../utils/spokenPlaces";
 import {
@@ -54,7 +55,7 @@ export interface UseVoiceAssistantOptions {
   apiBaseUrl?: string;
   /** Currently displayed `plan_id` from React state (synced via ref to avoid stale closures). */
   activePlanId: string | null;
-  /** Screen stage: `"notepad"` fills Screen 1 fields without auto-navigating; `"workspace"` executes live API calls. */
+  /** Current voice interaction stage. */
   interactionStage?: "notepad" | "workspace";
   /** Active UI language (`pl` | `en` | `ua` | `csb`). */
   uiLanguage?: UiLanguage;
@@ -62,6 +63,8 @@ export interface UseVoiceAssistantOptions {
   contextSnapshot?: string;
   /** Called on Screen 1 when the voice agent extracts parameters to fill the 5 notepad fields live. */
   onNotepadDraftUpdated?: (draft: NotepadVoiceDraft) => void;
+  /** Runs the same plan generation as the notepad's submit button. */
+  onSubmitNotepad?: () => Promise<string>;
   /** Called immediately when `search_events` returns events so the UI/map updates live. */
   onEventsFound?: (events: Event[], originDistrict: string | null) => void;
   /** Called immediately when `build_day_plan` or `modify_day_plan` returns a new/updated plan. */
@@ -115,12 +118,22 @@ function normalizeBoolParam(raw: unknown): boolean | undefined {
   return undefined;
 }
 
+function isNotepadSubmitCommand(message: string): boolean {
+  const phrase = message.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+  const polish = stripAccents(phrase).replace(/^(?:(?:dobra|dobrze|ok|okej|wez|prosze) )+/, "");
+  return (
+    /^(?:(?:kliknij|nacisnij|wcisnij) (?:za mnie|(?:ten )?przycisk(?: zaplanuj swoj dzien)?(?: za mnie)?|zaplanuj swoj dzien(?: za mnie)?)|(?:pokaz|otworz) mape|przejdz do mapy|(?:uruchom|zacznij) planowanie)$/.test(polish) ||
+    /^(?:ok |please )?(?:(?:click|press) (?:(?:the |that )?button(?: for me)?|(?:the )?plan my day(?: button)?(?: for me)?)|(?:open|show me) the map|start planning)$/.test(phrase) ||
+    /^(?:будь ласка )?(?:(?:натисни|натисніть) (?:цю )?кнопку(?: за мене)?|(?:відкрий|покажи) карту)$/.test(phrase)
+  );
+}
+
 const STANDARD_PRESET = {
   speed: 1.0,
   firstMessage:
-    "Cześć! Pomogę Ci wypełnić notes na dziś w Gdańsku. Skąd ruszasz, w jakich godzinach masz czas i na co masz ochotę?",
+    "Cześć! Powiedz, co chcesz dziś robić w Gdańsku. Wpiszę to do notesu.",
   workspaceFirstMessage:
-    "Słucham! Chcesz coś zmienić w widocznym planie dnia, sprawdzić szczegóły na mapie albo poszukać zamiennika?",
+    "Słucham. Powiedz, co sprawdzić lub zmienić w planie.",
 };
 
 const PRESET_SETTINGS: Record<
@@ -133,7 +146,7 @@ const PRESET_SETTINGS: Record<
   en_ua: {
     speed: 0.95,
     firstMessage:
-      "Hi! Привіт! I can fill out your Gdańsk day notepad in English, Ukrainian, or Polish. Which district are you starting from?",
+      "Hi! Привіт! Tell me what you’d like to do in Gdańsk. I’ll add it to your notepad.",
     workspaceFirstMessage:
       "Hi! Привіт! Tell me how you would like to adjust the itinerary on your map.",
   },
@@ -141,7 +154,7 @@ const PRESET_SETTINGS: Record<
 
 const CSB_FIRST_MESSAGES = {
   notepad:
-    "Witôj! Pòmògã Ce zaplanowac dzéń w Gduńskù i wpisac wszëtkò do notésu. Skądka rëszôsz, w jaczich gòdzënach môsz czas i na co môsz chãc?",
+    "Witôj! Pòmògã Ce zaplanowac dzéń w Gduńskù i wpisac to do notésu.",
   workspace:
     "Witôj znowa! Chcesz cos zmienic w planie dnia na kôrce — na przëmiôr cos blëżi abò pòd dachã?",
 } as const;
@@ -170,6 +183,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const presetRef = useRef<UserMode>(activePreset);
   const lastPlanIdRef = useRef<string | null>(options.activePlanId);
   const lastUserMessageRef = useRef("");
+  const notepadSubmissionRef = useRef<Promise<string> | null>(null);
   const lastContextSentRef = useRef<string>("");
   const pushToTalkRef = useRef<boolean>(pushToTalk);
 
@@ -216,12 +230,28 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     pushToTalkRef.current = pushToTalk;
   }, [pushToTalk]);
 
+  const submitNotepad = useCallback(() => {
+    if (!notepadSubmissionRef.current) {
+      setActiveTool("submit_notepad");
+      pushDebug("tool_call", "submit_notepad");
+      const request = optionsRef.current.onSubmitNotepad?.() ??
+        Promise.resolve("Planowanie z notesu jest teraz niedostępne.");
+      notepadSubmissionRef.current = request.then((result) => {
+        pushAction("submit_notepad", result);
+        pushDebug("tool_result", "submit_notepad", result);
+        return result;
+      }).finally(() => setActiveTool(null));
+    }
+    return notepadSubmissionRef.current;
+  }, [pushAction, pushDebug]);
+
   const conversation = useConversation({
     micMuted,
     onConnect: (props?: { conversationId?: string }) => {
       setError(null);
       const cid = props?.conversationId ?? null;
       lastUserMessageRef.current = "";
+      notepadSubmissionRef.current = null;
       setConversationId(cid);
       lastContextSentRef.current = "";
       const initialMuted = pushToTalkRef.current;
@@ -295,6 +325,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       if (isUser) lastUserMessageRef.current = payload.message;
       const speaker = isUser ? "user" : "agent";
       if (isUser) {
+        notepadSubmissionRef.current = null;
         const requestedLang = detectUiLanguageCommand(payload.message);
         if (requestedLang) {
           optionsRef.current.onLanguageChange?.(requestedLang);
@@ -311,6 +342,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           if (age !== undefined || interests) {
             optionsRef.current.onNotepadDraftUpdated?.({ age, interests });
           }
+          submitNotepadFromMessage(payload.message);
         }
       }
       setTranscript((prev) => [
@@ -334,6 +366,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       pushDebug("error", "onError", err);
     },
     clientTools: {
+      submit_notepad: submitNotepad,
+
       search_events: async (params: Record<string, unknown>) => {
         setActiveTool("search_events");
         pushDebug("tool_call", "search_events", params);
@@ -401,8 +435,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               "search_events",
               `Wpisano do notesu: ${[district, date, startTime && endTime ? `${startTime}–${endTime}` : startTime, combinedInterests].filter(Boolean).join(", ") || "kryteria"}`
             );
-            const result =
-              "Wpisałem podane kryteria do Notesu na ekranie startowym. Poproś teraz krótko rozmówcę o sprawdzenie wypełnionej kartki i kliknięcie przycisku 'Zaplanuj swój dzień'.";
+            const result = "Wpisałem podane kryteria do notesu. Użyj submit_notepad, jeśli użytkownik poprosi o uruchomienie planowania.";
             pushDebug("tool_result", "search_events (notepad)", result);
             return result;
           }
@@ -476,6 +509,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       },
 
       build_day_plan: async (params: Record<string, unknown>) => {
+        if (notepadSubmissionRef.current) return notepadSubmissionRef.current;
         setActiveTool("build_day_plan");
         pushDebug("tool_call", "build_day_plan", params);
         try {
@@ -517,8 +551,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               "build_day_plan",
               `Wypełniono notes: ${[originDistrict, startTime && endTime ? `${startTime}–${endTime}` : startTime, maxBudget !== undefined ? `${maxBudget} zł` : undefined, interests].filter(Boolean).join(", ") || "parametry"}`
             );
-            const result =
-              "Wpisałem wszystkie parametry do Notesu na biurku użytkownika. Poinformuj rozmówcę, że kartka jest już wypełniona i poproś o kliknięcie przycisku 'Zaplanuj swój dzień', aby ułożyć harmonogram na mapie.";
+            const result = "Wpisałem ustawienia do notesu. Przycisk „Zaplanuj swój dzień” lub narzędzie submit_notepad uruchamia planowanie.";
             pushDebug("tool_result", "build_day_plan (notepad)", result);
             return result;
           }
@@ -608,8 +641,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               interests: instruction,
             });
             pushAction("modify_day_plan", "Zaktualizowano pola w notesie");
-            const result =
-              "Zaktualizowałem pola w Notesie na biurku. Poproś użytkownika o kliknięcie przycisku 'Zaplanuj swój dzień'.";
+            const result = "Zaktualizowałem notes. Użyj submit_notepad, jeśli użytkownik poprosi o uruchomienie planowania.";
             pushDebug("tool_result", "modify_day_plan (notepad)", result);
             return result;
           }
@@ -618,7 +650,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             optionsRef.current.activePlanId || lastPlanIdRef.current;
           if (!currentPlanId) {
             const msg =
-              "Nie mamy jeszcze aktywnego planu dnia — podaj najpierw dzielnicę startu i godziny, aby go ułożyć.";
+              "Brak aktywnego planu. Jeśli użytkownik chce go ułożyć, użyj build_day_plan i skorzystaj z punktu startu podanego w rozmowie lub widocznego w notesie.";
             pushDebug("error", "modify_day_plan (no activePlanId)", msg);
             return msg;
           }
@@ -704,6 +736,19 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       },
     },
   });
+
+  const submitNotepadFromMessage = useCallback((message: string) => {
+    if (!isNotepadSubmitCommand(message)) return;
+    const request = submitNotepad();
+    try {
+      conversation.sendContextualUpdate?.("Aplikacja już uruchamia plan z notesu na prośbę użytkownika. Do czasu otrzymania wyniku powiedz tylko, że planowanie trwa.");
+    } catch (error) {
+      pushDebug("error", "submit_notepad (context)", error);
+    }
+    void request.then((result) => {
+      conversation.sendContextualUpdate?.(`Wynik uruchomienia planu głosem: ${result}`);
+    }).catch((error: unknown) => pushDebug("error", "submit_notepad (transcript)", error));
+  }, [conversation, pushDebug, submitNotepad]);
 
   // Keep ElevenLabs agent aware of what is currently on screen
   useEffect(() => {
@@ -876,6 +921,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       const cleaned = text.trim();
       if (!/[\p{L}\p{N}]/u.test(cleaned) || conversation.status !== "connected") return;
       lastUserMessageRef.current = cleaned;
+      notepadSubmissionRef.current = null;
       const requestedLang = detectUiLanguageCommand(cleaned);
       if (requestedLang) {
         optionsRef.current.onLanguageChange?.(requestedLang);
@@ -887,6 +933,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       if (optionsRef.current.interactionStage === "notepad") {
         const age = readSpokenAge(cleaned);
         if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+        submitNotepadFromMessage(cleaned);
       }
       setTranscript((prev) => [
         ...prev,
@@ -895,7 +942,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       pushDebug("sdk", "sendUserMessage (text)", cleaned);
       conversation.sendUserMessage?.(cleaned);
     },
-    [conversation, pushDebug]
+    [conversation, pushDebug, submitNotepadFromMessage]
   );
 
   const setMicMuted = useCallback(

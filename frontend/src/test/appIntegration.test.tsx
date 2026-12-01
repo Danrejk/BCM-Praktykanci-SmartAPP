@@ -8,6 +8,7 @@ interface CapturedConversationConfig {
   onMessage?: (payload: { message: string; source: "user" | "ai" }) => void;
   onError?: (err: unknown) => void;
   clientTools?: {
+    submit_notepad: () => Promise<string>;
     search_events: (params: Record<string, unknown>) => Promise<string>;
     build_day_plan: (params: Record<string, unknown>) => Promise<string>;
     modify_day_plan: (params: Record<string, unknown>) => Promise<string>;
@@ -375,6 +376,74 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     expect(workspaceCaptions).toHaveTextContent(/Pomocnik: Już wpisuję te dane/i);
     expect(workspaceCaptions).not.toHaveTextContent(/Wypełniono notes/i);
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("submits the current notepad once when the user asks the voice assistant to click the button", async () => {
+    const samplePlan = createSamplePlanResponse();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(samplePlan.weather);
+      if (url === "/api/plan") return Response.json(samplePlan);
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({
+        source: "user",
+        message: "Zaskocz czymś. Zrób mi niespodziankę.",
+      });
+      await latestConversationConfig?.clientTools?.build_day_plan({
+        origin_district: "Przymorze Małe",
+        start_time: "14:00",
+        end_time: "19:00",
+        max_budget: 50,
+        interests: "niespodzianka",
+      });
+      latestConversationConfig?.onMessage?.({
+        source: "user",
+        message: "Nie klikaj tego przycisku.",
+      });
+    });
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/plan")).toHaveLength(0);
+
+    let reply: string | undefined;
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({
+        source: "user",
+        message: "Dobra, weź, weź kliknij ten przycisk za mnie.",
+      });
+      expect(fetchMock.mock.calls.filter(([url]) => url === "/api/plan")).toHaveLength(1);
+      reply = await latestConversationConfig?.clientTools?.submit_notepad();
+    });
+
+    expect(reply).toMatch(/Otworzyłem mapę/i);
+    expect(await screen.findByText("Spacer architektoniczny po Stoczni")).toBeInTheDocument();
+    const requests = fetchMock.mock.calls.filter(([url]) => url === "/api/plan");
+    expect(requests).toHaveLength(1);
+    expect(JSON.parse(String(requests[0][1]?.body))).toMatchObject({
+      origin_district: "Przymorze Małe",
+      start_time: "14:00",
+      end_time: "19:00",
+      max_budget: 50,
+      interests: "niespodzianka",
+    });
+  });
+
+  it("keeps the notepad open when the voice tool tries to submit invalid hours", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json(createSamplePlanResponse().weather));
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Od"), { target: { value: "19:00" } });
+    fireEvent.change(screen.getByLabelText("Do"), { target: { value: "15:00" } });
+
+    let reply: string | undefined;
+    await act(async () => {
+      reply = await latestConversationConfig?.clientTools?.submit_notepad();
+    });
+    expect(reply).toMatch(/Godzina zakończenia musi być późniejsza/i);
+    expect(screen.getByRole("button", { name: /Zaplanuj swój dzień/i })).toBeDisabled();
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/plan")).toBe(false);
   });
 
   it("renders Screen 2 postcards with strict 'brak danych', C3 detail sheet, Plan B rain swap, item swap, drawer quick commands, and voice focus_on_event", async () => {
