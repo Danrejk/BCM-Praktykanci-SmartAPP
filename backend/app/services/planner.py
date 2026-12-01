@@ -54,78 +54,124 @@ async def build_plan(
             event for event in candidates
             if haversine_km(*origin, event.lat, event.lng) <= modifiers.max_distance_km
         ]
-    def candidate_priority(event: Event) -> tuple[float, float, int, int, float, bool, str]:
-        price = catalog.known_price(event)
-        cost_priority = (price if price is not None else float("inf")) if modifiers.cheaper else 0.0
-        rel = catalog.relevance(event, request.interests)
-        rain_penalty = 0 if (not weather.will_rain or event.is_indoor is True) else 1
-        dist_km = haversine_km(*origin, event.lat, event.lng)
-        transfer_bucket = (
-            0 if dist_km <= 1.2 else (1 if dist_km <= 4.5 else 2)
-        ) if (request.avoid_transfers or modifiers.closer) else 0
-        return (
-            -round(rel, 4),
-            cost_priority,
-            rain_penalty,
-            transfer_bucket,
-            db.event_datetime(event.start_time).timestamp(),
-            event.end_time is None,
-            event.id,
-        )
+    senior = request.user_mode == "senior"
+    walk_threshold = 0.70 if senior else 1.15
 
-    candidates.sort(key=candidate_priority)
+    # Build chronological candidate nodes for multi-stop best-chain selection
+    nodes: list[dict] = []
+    for event in candidates:
+        start = db.event_datetime(event.start_time)
+        duration_min = max(30, event.estimated_duration_min or 90)
+        end = (
+            db.event_datetime(event.end_time)
+            if event.end_time
+            else min(upper, start + timedelta(minutes=duration_min))
+        )
+        if end <= start:
+            continue
+        price = catalog.known_price(event)
+        if request.max_budget is not None and (price or 0) > request.max_budget:
+            continue
+        rel = catalog.relevance(event, request.interests)
+        dist_origin = haversine_km(*origin, event.lat, event.lng)
+        score = 3.0 + min(rel, 6.0) * 1.2
+        if weather.will_rain and event.is_indoor is not True:
+            score -= 2.0
+        if modifiers.cheaper:
+            score -= 0.05 * (price if price is not None else 999.0)
+        if request.avoid_transfers or modifiers.closer:
+            score -= 0.25 * dist_origin
+        if event.end_time is not None:
+            score += 0.01
+        nodes.append({
+            "event": event,
+            "start": start,
+            "end": end,
+            "price": price,
+            "score": score,
+        })
+
+    nodes.sort(key=lambda n: (n["start"].timestamp(), n["end"].timestamp(), n["event"].id))
+
+    def _can_reach(pos: tuple[float, float], avail: object, node: dict) -> bool:
+        dest = (node["event"].lat, node["event"].lng)
+        travel, dist_km = estimate_transit_fast(*pos, *dest, senior_mode=senior)
+        if avail + timedelta(minutes=travel) > node["start"]:
+            return False
+        if request.avoid_transfers and haversine_km(*pos, *dest) * 1.28 > walk_threshold and dist_km > 5.0:
+            return False
+        return True
+
+    # Beam search over chronological nodes for best non-overlapping chain of length 1..5
+    beam: list[tuple[float, float, list[int]]] = []
+    for idx, node in enumerate(nodes):
+        if _can_reach(origin, lower, node):
+            beam.append((node["score"], node["price"] or 0.0, [idx]))
+    beam.sort(key=lambda b: (-b[0], b[1], b[2]))
+    beam = beam[:40]
+    best_chain = beam[0] if beam else (0.0, 0.0, [])
+
+    for _step in range(2, 6):
+        next_beam: list[tuple[float, float, list[int]]] = []
+        for cur_score, cur_cost, idxs in beam:
+            last = nodes[idxs[-1]]
+            last_pos = (last["event"].lat, last["event"].lng)
+            last_end = last["end"]
+            used_cats = {nodes[i]["event"].category for i in idxs}
+            for nxt_idx in range(idxs[-1] + 1, len(nodes)):
+                nxt = nodes[nxt_idx]
+                new_cost = round(cur_cost + (nxt["price"] or 0.0), 2)
+                if request.max_budget is not None and new_cost > request.max_budget:
+                    continue
+                if not _can_reach(last_pos, last_end, nxt):
+                    continue
+                div_bonus = 0.4 if nxt["event"].category not in used_cats else 0.0
+                next_beam.append((cur_score + nxt["score"] + div_bonus, new_cost, [*idxs, nxt_idx]))
+        if not next_beam:
+            break
+        next_beam.sort(key=lambda b: (-b[0], b[1], b[2]))
+        beam = next_beam[:40]
+        if beam[0][0] > best_chain[0]:
+            best_chain = beam[0]
 
     items: list[PlanItem] = []
     position = origin
     available = lower
     known_cost = 0.0
     has_unknown_prices = False
-    senior = request.user_mode == "senior"
-    while candidates and len(items) < 5:
-        for event in candidates:
-            start = db.event_datetime(event.start_time)
-            duration_min = max(30, event.estimated_duration_min or 90)
-            end = (
-                db.event_datetime(event.end_time)
-                if event.end_time
-                else min(upper, start + timedelta(minutes=duration_min))
-            )
-            if end <= start:
-                continue
-            price = catalog.known_price(event)
-            if start < available or (
-                request.max_budget is not None
-                and round(known_cost + (price or 0), 2) > request.max_budget
-            ):
-                continue
-            destination = event.lat, event.lng
-            travel, _ = estimate_transit_fast(*position, *destination, senior_mode=senior)
-            if available + timedelta(minutes=travel) > start:
-                continue
-            leg = await build_transit_leg(*position, *destination, senior_mode=senior)
-            if request.avoid_transfers and leg.mode != "walk" and leg.distance_km > 5.0:
-                continue
-            arrival = available + timedelta(minutes=leg.duration_min)
-            if arrival > start:
-                continue
-            event_with_dist = event.model_copy(
-                update={"distance_km": round(haversine_km(*origin, event.lat, event.lng), 2)}
-            )
-            items.append(PlanItem(
-                order=len(items) + 1,
-                scheduled_start=start.strftime("%H:%M"),
-                scheduled_end_est=end.strftime("%H:%M"),
-                event=event_with_dist,
-                transit_from_prev=leg,
-                break_before_min=int((start - arrival).total_seconds() // 60),
-            ))
-            known_cost = round(known_cost + (price or 0), 2)
-            has_unknown_prices |= price is None
-            position, available = destination, end
+    chosen_events = [nodes[i]["event"] for i in best_chain[2]]
+    for event in chosen_events:
+        start = db.event_datetime(event.start_time)
+        duration_min = max(30, event.estimated_duration_min or 90)
+        end = (
+            db.event_datetime(event.end_time)
+            if event.end_time
+            else min(upper, start + timedelta(minutes=duration_min))
+        )
+        price = catalog.known_price(event)
+        destination = event.lat, event.lng
+        leg = await build_transit_leg(*position, *destination, senior_mode=senior)
+        if request.avoid_transfers and leg.mode != "walk" and leg.distance_km > 5.0:
+            continue
+        arrival = available + timedelta(minutes=leg.duration_min)
+        if arrival > start:
+            continue
+        event_with_dist = event.model_copy(
+            update={"distance_km": round(haversine_km(*origin, event.lat, event.lng), 2)}
+        )
+        items.append(PlanItem(
+            order=len(items) + 1,
+            scheduled_start=start.strftime("%H:%M"),
+            scheduled_end_est=end.strftime("%H:%M"),
+            event=event_with_dist,
+            transit_from_prev=leg,
+            break_before_min=int((start - arrival).total_seconds() // 60),
+        ))
+        known_cost = round(known_cost + (price or 0), 2)
+        has_unknown_prices |= price is None
+        position, available = destination, end
+        if event in candidates:
             candidates.remove(event)
-            break
-        else:
-            break
 
     for idx, item in enumerate(items):
         needs_backup = item.event.is_indoor is False or (
