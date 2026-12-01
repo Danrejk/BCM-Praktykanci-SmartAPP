@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from typing import Any
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 
@@ -162,9 +164,9 @@ _OUTDOOR_RE = re.compile(
     re.IGNORECASE,
 )
 _INDOOR_RE = re.compile(
-    r"\b(?:bibliotek\w*|filia\b|teatr\w*|filharmoni\w*|muzeum\b|centrum\b|ratusz\b|sala\b|klub\b|kino\b|helios\b|galeria\b|"
-    r"gcsw\b|wystaw\w*|fortepian\w*|scena\b|pałac\b|nck\b|ecs\b|ikm\b|gak\b|opera\b|kościół\b|hala\b|kunszt\b|maneż\b|"
-    r"food hall\b|akademia\b|wydział\b|dwór artusa|kawiarni\w*|pub\w*|pływalni\w*|kryty (?:basen|lodowisko)|dom kultury)\b",
+    r"\b(?:bibliotek\w*|teatr\w*|filharmoni\w*|muzeum|ratusz|sala|klub|kino|galeria|"
+    r"ecs|opera|kościół|hala|kunszt|maneż|gcsw|dwór artusa|kawiarni\w*|pub\w*|"
+    r"pływalni\w*|kryty (?:basen|lodowisko)|dom kultury|helios|food hall)\b",
     re.IGNORECASE,
 )
 _EXPLICIT_INDOOR_RE = re.compile(
@@ -286,26 +288,6 @@ def _nominatim_street_variants(clean_street: str) -> list[str]:
     return variants
 
 
-def _venue_search_queries(venue_name: str, address: str | None) -> list[str]:
-    venue = venue_name.strip()
-    parts = [part.strip() for part in (address or "").split(",") if part.strip()]
-    # JSON-LD sometimes includes the venue and city before the actual street.
-    street_parts = [
-        part for part in parts
-        if strip_accents(part) not in {strip_accents(venue), "gdansk", "polska", "poland"}
-    ]
-    street = ", ".join(street_parts)
-    queries = []
-    if re.search(r"\d", street):
-        queries.append(f"{street}, Gdańsk")
-    if venue:
-        queries.append(", ".join(filter(None, (venue, street, "Gdańsk"))))
-        queries.append(f"{venue}, Gdańsk")
-    if street:
-        queries.append(f"{street}, Gdańsk")
-    return list(dict.fromkeys(queries))
-
-
 async def resolve_venue_location(
     venue_name: str,
     address: str | None = None,
@@ -336,12 +318,13 @@ async def resolve_venue_location(
                 _venue_mem_cache[cache_key] = res
                 return res
 
-    # Fallback to venue name in Gdańsk
-    geo = await geocode_gdansk(f"{venue_name}, Gdańsk", client=client)
-    if geo is not None:
-        res = (geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), clean_street)
-        _venue_mem_cache[cache_key] = res
-        return res
+    # Fallback to venue name in Gdańsk without querying the city alone.
+    if v_low:
+        geo = await geocode_gdansk(f"{venue_name}, Gdańsk", client=client)
+        if geo is not None:
+            res = (geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), clean_street)
+            _venue_mem_cache[cache_key] = res
+            return res
 
     matched_dist = match_district_name(f"{venue_name} {clean_street or ''} {address or ''}")
     if matched_dist:
@@ -353,3 +336,118 @@ async def resolve_venue_location(
     res = (GDANSK_CENTER[0], GDANSK_CENTER[1], "Śródmieście", clean_street)
     _venue_mem_cache[cache_key] = res
     return res
+
+
+_BAD_IMAGE_SUBSTRINGS = (
+    ".svg",
+    "favicon",
+    "placeholder",
+    "sprite",
+    "1x1",
+    "pixel",
+    "blank.",
+    "/logo",
+    "logo.",
+)
+
+
+def normalize_image_url(raw: str | None, base_url: str) -> str | None:
+    """Resolve and validate an event image URL strictly as http(s); reject icons/trackers."""
+    if not raw or not isinstance(raw, str):
+        return None
+    candidate = raw.strip()
+    if not candidate:
+        return None
+    # Handle srcset values like "https://.../a.jpg 1x, https://.../b.jpg 2x"
+    if "," in candidate and " " in candidate.split(",", 1)[0]:
+        candidate = candidate.split(",", 1)[0].strip()
+    if " " in candidate and not candidate.startswith("http"):
+        candidate = candidate.split(" ", 1)[0].strip()
+    elif " " in candidate:
+        first, rest = candidate.split(" ", 1)
+        if re.fullmatch(r"\d+(?:w|x)", rest.strip()):
+            candidate = first.strip()
+
+    low_raw = candidate.lower()
+    if low_raw.startswith(("data:", "javascript:", "mailto:", "tel:")):
+        return None
+
+    resolved = urljoin(base_url, candidate)
+    parsed = urlsplit(resolved)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+
+    low_path = parsed.path.lower()
+    if any(bad in low_path for bad in _BAD_IMAGE_SUBSTRINGS):
+        return None
+    return resolved
+
+
+def _extract_jsonld_image(jsonld: dict[str, Any] | None, base_url: str) -> str | None:
+    if not isinstance(jsonld, dict):
+        return None
+    img = jsonld.get("image")
+    candidates: list[str] = []
+    if isinstance(img, str):
+        candidates.append(img)
+    elif isinstance(img, list):
+        for entry in img:
+            if isinstance(entry, str):
+                candidates.append(entry)
+            elif isinstance(entry, dict) and isinstance(entry.get("url"), str):
+                candidates.append(entry["url"])
+    elif isinstance(img, dict) and isinstance(img.get("url"), str):
+        candidates.append(img["url"])
+
+    for cand in candidates:
+        normalized = normalize_image_url(cand, base_url)
+        if normalized:
+            return normalized
+    return None
+
+
+def _extract_img_tag_url(img_el: Any, base_url: str) -> str | None:
+    if img_el is None:
+        return None
+    for attr in ("data-src", "data-lazy-src", "data-original", "src", "data-srcset", "srcset"):
+        val = img_el.get(attr)
+        if isinstance(val, str) and val.strip():
+            normalized = normalize_image_url(val, base_url)
+            if normalized:
+                return normalized
+    return None
+
+
+def extract_image_url(
+    soup_or_tag: Any,
+    base_url: str,
+    *,
+    jsonld: dict[str, Any] | None = None,
+    selectors: tuple[str, ...] = (),
+) -> str | None:
+    """Extract the best real image URL from JSON-LD, OpenGraph/Twitter meta, or CSS selectors."""
+    from_ld = _extract_jsonld_image(jsonld, base_url)
+    if from_ld:
+        return from_ld
+
+    if soup_or_tag is not None:
+        for meta_sel in (
+            "meta[property='og:image']",
+            "meta[property='og:image:secure_url']",
+            "meta[name='twitter:image']",
+        ):
+            meta_el = soup_or_tag.select_one(meta_sel)
+            if meta_el is not None:
+                content = meta_el.get("content")
+                if isinstance(content, str):
+                    normalized = normalize_image_url(content, base_url)
+                    if normalized:
+                        return normalized
+
+        for sel in selectors:
+            for img_el in soup_or_tag.select(sel):
+                normalized = _extract_img_tag_url(img_el, base_url)
+                if normalized:
+                    return normalized
+
+    return None

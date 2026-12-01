@@ -112,6 +112,10 @@ export async function generateDayPlan(
   });
 }
 
+export function fetchDayPlan(planId: string, signal?: AbortSignal): Promise<DayPlanResponse> {
+  return requestJson<DayPlanResponse>(`/api/plan/${encodeURIComponent(planId)}`, { method: "GET", signal });
+}
+
 export async function modifyDayPlan(
   payload: PlanModifyRequest,
   signal?: AbortSignal

@@ -21,6 +21,7 @@ from app.services import event_catalog as catalog
 from app.services.external.geocoding import geocode_gdansk, haversine_km, match_district_name, resolve_district_coords
 from app.services.external.transit import build_transit_leg, estimate_transit_fast
 from app.services.external.weather import get_weather_for_window
+from app.services.place_itinerary import place_intent, places_only_intent, schedule_place
 from app.services.voice_formatter import build_voice_summary
 
 _FLEXIBLE_KEYWORDS = ("wystaw", "ekspozycj", "galeri", "jarmark", "targi")
@@ -91,8 +92,10 @@ async def build_plan(
     day = lower.date().isoformat()
     weather = await get_weather_for_window(day, request.start_time, request.end_time)
     transport_mode: TransportMode = request.transport_mode or "transit"
+    place_query = modifiers.place_query if modifiers.place_query is not None else request.interests
+    requested_place = bool(place_intent(place_query)) or places_only_intent(place_query)
 
-    candidates = catalog.matching_events(EventSearchRequest(
+    candidates = [] if requested_place else catalog.matching_events(EventSearchRequest(
         end_time=request.end_time,
         max_budget=request.max_budget,
         indoor_only=request.indoor_only,
@@ -385,6 +388,17 @@ async def build_plan(
         if event in candidates:
             candidates.remove(event)
 
+    if not items and (requested_place or (not has_interests and modifiers.place_query != "" and not place_query)):
+        place_item = await schedule_place(
+            place_query if requested_place else None, request, modifiers,
+            excluded_event_ids, origin, lower, upper, transport_mode,
+        )
+        if place_item:
+            items.append(place_item)
+            known_cost = catalog.known_price(place_item.event) or 0
+            has_unknown_prices = catalog.known_price(place_item.event) is None
+            total_leg_km = place_item.transit_from_prev.distance_km if place_item.transit_from_prev else 0
+
     # C4 Rain Plan B attachment
     for idx, item in enumerate(items):
         needs_backup = item.event.is_indoor is False or (
@@ -440,6 +454,11 @@ async def build_plan(
     )
     total = None if has_unknown_prices else known_cost
     summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost)
+    if requested_place and not items:
+        summary = (
+            "Nie znalazłem w katalogu miejsca pasującego do prośby i ustawionych ograniczeń. "
+            "Możesz podać inną nazwę, wydłużyć czas albo zmienić filtry."
+        )
     return DayPlanResponse(
         plan_id=plan_id,
         origin_district=district or origin_name,

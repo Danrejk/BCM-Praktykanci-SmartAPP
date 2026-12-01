@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   Building2,
   Clock,
@@ -22,7 +23,8 @@ export interface PostcardCardProps {
   isUsingRainBackup: boolean;
   isSelected: boolean;
   isModifying: boolean;
-  onSelect: () => void;
+  isHiddenForModal?: boolean;
+  onSelect: (originRect?: DOMRect | null) => void;
   onReplaceItem: () => void;
   onToggleRainBackup: () => void;
 }
@@ -33,11 +35,30 @@ export function PostcardCard({
   isUsingRainBackup,
   isSelected,
   isModifying,
+  isHiddenForModal = false,
   onSelect,
   onReplaceItem,
   onToggleRainBackup,
 }: PostcardCardProps) {
   const { t, highContrast } = useUiPreferences();
+  const cardRef = useRef<HTMLElement>(null);
+
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [displayedEvent.id, displayedEvent.image_url]);
+
+  const realPhotoUrl =
+    displayedEvent.image_url &&
+    isSafeHttpUrl(displayedEvent.image_url) &&
+    !imgFailed
+      ? displayedEvent.image_url.trim()
+      : null;
+
+  const handleOpen = () => {
+    onSelect(cardRef.current?.getBoundingClientRect() ?? null);
+  };
 
   const tiltClass =
     item.order % 2 === 1 ? "postcard-tilt-odd" : "postcard-tilt-even";
@@ -76,9 +97,12 @@ export function PostcardCard({
 
   return (
     <article
-      onClick={onSelect}
+      ref={cardRef}
+      onClick={handleOpen}
       className={`postcard-ratio rounded-lg border relative flex flex-col justify-between overflow-visible cursor-pointer ${tiltClass} ${
         isSelected ? "postcard-active ring-2 ring-desk-accent" : ""
+      } ${
+        isHiddenForModal ? "opacity-0 pointer-events-none" : ""
       } ${
         highContrast
           ? "bg-white text-black border-2 border-black"
@@ -122,10 +146,10 @@ export function PostcardCard({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onSelect();
+            handleOpen();
           }}
           aria-label={`${t.cardOpenDetailsAria}: ${displayedEvent.title}`}
-          className={`flex flex-col justify-between min-w-0 h-full text-left group pr-3 border-r border-dashed focus-visible:rounded ${
+          className={`flex flex-col min-w-0 h-full text-left group pr-3 border-r border-dashed focus-visible:rounded ${
             highContrast ? "border-black" : "border-desk-border"
           }`}
         >
@@ -152,13 +176,13 @@ export function PostcardCard({
             </span>
           </div>
 
-          {/* Middle: Event Title */}
-          <h3 className="font-serif font-bold text-sm text-desk-ink group-hover:text-desk-accent transition-colors leading-snug line-clamp-3 my-1">
+          {/* Upper-Middle: Larger Event Title positioned higher */}
+          <h3 className="font-serif font-bold text-base text-desk-ink group-hover:text-desk-accent transition-colors leading-snug line-clamp-3 mt-1.5 mb-1">
             {displayedEvent.title}
           </h3>
 
           {/* Bottom: Venue + District + Indoor/Outdoor */}
-          <div className="space-y-0.5 min-w-0">
+          <div className="mt-auto pt-1 space-y-0.5 min-w-0">
             <div className="flex items-center gap-1 text-xs text-desk-ink min-w-0">
               <MapPin
                 className="h-3.5 w-3.5 text-desk-stamp shrink-0"
@@ -183,17 +207,34 @@ export function PostcardCard({
           </div>
         </button>
 
-        {/* Right Column: Stamp + 3 Address Lines + Swap Button */}
+        {/* Right Column: Photo (or Stamp fallback) + 3 Address Lines + Swap Button */}
         <div className="pl-3 flex flex-col justify-between min-w-0 h-full">
-          {/* Top: Postage Stamp */}
-          <div className="flex justify-end">
-            <PostcardStamp
-              category={displayedEvent.category}
-              highContrast={highContrast}
-              noDataLabel={t.noData}
-              size="sm"
-            />
-          </div>
+          {/* Top: Event Photo only, falling back to PostcardStamp when no photo is available */}
+          {realPhotoUrl ? (
+            <div
+              className={`h-14 w-full rounded overflow-hidden border shrink-0 ${
+                highContrast
+                  ? "border-black bg-white"
+                  : "border-desk-border bg-desk-paperAged"
+              }`}
+            >
+              <img
+                src={realPhotoUrl}
+                alt={displayedEvent.title}
+                onError={() => setImgFailed(true)}
+                className="h-full w-full object-cover"
+              />
+            </div>
+          ) : (
+            <div className="flex justify-end">
+              <PostcardStamp
+                category={displayedEvent.category}
+                highContrast={highContrast}
+                noDataLabel={t.noData}
+                size="sm"
+              />
+            </div>
+          )}
 
           {/* Middle: 3 Horizontal Address Lines */}
           <div className="space-y-1 text-[11px] min-w-0 my-1">

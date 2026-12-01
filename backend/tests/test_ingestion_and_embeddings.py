@@ -128,3 +128,82 @@ def test_multilingual_search_pl_en_uk_csb():
     assert score_query_relevance(kids, "kids workshop") > 0
     assert score_query_relevance(kids, "діти") > 0
     assert score_query_relevance(jazz, "szachy i pływanie") == 0
+
+
+def test_image_url_extraction_and_normalization():
+    from bs4 import BeautifulSoup
+    from app.services.data.normalization import extract_image_url, normalize_image_url
+
+    assert normalize_image_url("/media/photo.jpg", "https://www.nck.org.pl/pl/wydarzenie/1") == (
+        "https://www.nck.org.pl/media/photo.jpg"
+    )
+    assert normalize_image_url("javascript:alert(1)", "https://example.com") is None
+    assert normalize_image_url("https://example.com/logo.svg", "https://example.com") is None
+    assert normalize_image_url("https://example.com/a.jpg 1x, https://example.com/b.jpg 2x", "https://example.com") == (
+        "https://example.com/a.jpg"
+    )
+
+    soup_og = BeautifulSoup(
+        '<html><head><meta property="og:image" content="https://cdn.example.com/ev.jpg"></head></html>',
+        "lxml",
+    )
+    assert extract_image_url(soup_og, "https://example.com") == "https://cdn.example.com/ev.jpg"
+
+    trm_html = """
+    <script type="application/ld+json">
+      {"@type": "Event", "url": "https://www.trojmiasto.pl/imprezy/jazz-imp1.html", "image": ["https://s-trojmiasto.pl/zdj/c/n/9/123.jpg"]}
+    </script>
+    <article class="event__item__container">
+      <a class="event__item__title" href="https://www.trojmiasto.pl/imprezy/jazz-imp1.html">Jazz na Stoczni</a>
+      <p class="event__item__date" content="2026-12-01"><span class="event__item__date__hour">19:00</span></p>
+      <span class="event__item__location__city">Gdańsk</span>
+    </article>
+    """
+    trm_items = trojmiasto.parse_listing_html(trm_html, expected_date="2026-12-01")
+    assert len(trm_items) == 1
+    assert trm_items[0]["image_url"] == "https://s-trojmiasto.pl/zdj/c/n/9/123.jpg"
+
+    wbp_html = """
+    <html>
+      <head><meta property="og:image" content="https://wbpg.org.pl/wp-content/uploads/2026/12/spotkanie.jpg"></head>
+      <body>
+        <h1 class="post-title">Klub Książki</h1>
+        <div class="sidebar-post-hour">17:30</div>
+      </body>
+    </html>
+    """
+    wbp_item = wbp.parse_detail_html(wbp_html, "2026-12-01", "https://wbpg.org.pl/wydarzenia/klub/")
+    assert wbp_item is not None
+    assert wbp_item["image_url"] == "https://wbpg.org.pl/wp-content/uploads/2026/12/spotkanie.jpg"
+
+
+async def test_run_web_events_refresh_loops_and_recovers(monkeypatch):
+    import asyncio
+    from contextlib import suppress
+    from app.services.data import ingest
+
+    calls = 0
+
+    async def fake_run_ingestion(days: int = 7):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("temporary network failure")
+        return {"stored_total": 5, "errors": {}}
+
+    sleep_calls = 0
+
+    async def fake_sleep(_seconds: float):
+        nonlocal sleep_calls
+        sleep_calls += 1
+        if sleep_calls >= 2:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(ingest, "run_ingestion", fake_run_ingestion)
+    monkeypatch.setattr(ingest.asyncio, "sleep", fake_sleep)
+
+    with suppress(asyncio.CancelledError):
+        await ingest.run_web_events_refresh(interval_seconds=60, days=7)
+
+    assert calls == 2
+    assert sleep_calls == 2

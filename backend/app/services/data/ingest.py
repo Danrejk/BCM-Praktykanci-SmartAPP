@@ -5,14 +5,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import httpx
+from bs4 import BeautifulSoup
 
 from app import db
 from app.schemas import Event
-from app.services.data.normalization import strip_accents
+from app.services.data.normalization import extract_image_url, strip_accents
 from app.services.data.sources import gdansk_pl, nck, trojmiasto, wbp
 from app.services.data.sources.allevents import (
     SOURCE,
@@ -25,18 +27,28 @@ from app.services.external.geocoding import USER_AGENT
 __all__ = [
     "SOURCE",
     "SOURCES",
+    "backfill_missing_images",
     "deduplicate_events",
     "normalize_event",
     "refresh_allevents",
     "run_allevents_refresh",
     "run_ingestion",
+    "run_web_events_refresh",
 ]
+
+logger = logging.getLogger(__name__)
 
 SOURCES = {
     "trojmiasto": trojmiasto.fetch_events,
     "wbp": wbp.fetch_events,
     "gdansk_pl": gdansk_pl.fetch_events,
     "nck": nck.fetch_events,
+}
+WEB_SOURCE_NAMES = {
+    "trojmiasto": trojmiasto.SOURCE_NAME,
+    "wbp": wbp.SOURCE_NAME,
+    "gdansk_pl": gdansk_pl.SOURCE_NAME,
+    "nck": nck.SOURCE_NAME,
 }
 
 
@@ -51,6 +63,8 @@ def _richness_score(ev: Event) -> int:
     if ev.address:
         score += 1
     if ev.is_indoor is not None:
+        score += 1
+    if ev.image_url:
         score += 1
     if any(
         v is not None
@@ -71,8 +85,14 @@ def deduplicate_events(events: list[Event]) -> list[Event]:
     for ev in events:
         key = (strip_accents(ev.title)[:35], ev.start_time[:16])
         existing = by_key.get(key)
-        if existing is None or _richness_score(ev) > _richness_score(existing):
+        if existing is None:
             by_key[key] = ev
+        elif _richness_score(ev) > _richness_score(existing):
+            if not ev.image_url and existing.image_url:
+                ev = ev.model_copy(update={"image_url": existing.image_url})
+            by_key[key] = ev
+        elif not existing.image_url and ev.image_url:
+            by_key[key] = existing.model_copy(update={"image_url": ev.image_url})
     return list(by_key.values())
 
 
@@ -108,6 +128,25 @@ async def run_ingestion(
     db.init_db()
     if deduped:
         db.upsert_events(deduped)
+    for name in per_source_raw:
+        if name in errors:
+            db.record_event_refresh_failure(WEB_SOURCE_NAMES[name])
+        elif per_source_raw[name] > 0:
+            db.record_event_refresh_success(WEB_SOURCE_NAMES[name])
+        else:
+            # Empty pages can also mean an upstream markup change. Keep the last data.
+            db.record_event_refresh_failure(WEB_SOURCE_NAMES[name])
+
+    async with httpx.AsyncClient(
+        timeout=15.0,
+        follow_redirects=True,
+        headers={"User-Agent": USER_AGENT},
+    ) as backfill_client:
+        images_filled = await backfill_missing_images(
+            backfill_client,
+            target_date,
+            target_date + timedelta(days=max(days - 1, 35)),
+        )
 
     by_source = dict(Counter(ev.source_name for ev in deduped))
     by_date = dict(sorted(Counter(ev.start_time[:10] for ev in deduped).items()))
@@ -116,10 +155,83 @@ async def run_ingestion(
         "days": days,
         "raw_counts": per_source_raw,
         "stored_total": len(deduped),
+        "images_filled": images_filled,
         "by_source": by_source,
         "by_date": by_date,
         "errors": errors,
     }
+
+
+async def backfill_missing_images(client: httpx.AsyncClient, start: date, end: date) -> int:
+    """Populate missing image_url on existing SQLite rows from sibling rows or source_url."""
+    events = db.web_events_for_image_backfill(start.isoformat(), end.isoformat())
+    by_source_url: dict[str, str] = {
+        ev.source_url: ev.image_url
+        for ev in events
+        if ev.image_url
+    }
+
+    missing = [ev for ev in events if not ev.image_url]
+    if not missing:
+        return 0
+
+    updated: list[Event] = []
+    to_fetch: list[Event] = []
+    for ev in missing:
+        known_img = by_source_url.get(ev.source_url)
+        if known_img:
+            updated.append(ev.model_copy(update={"image_url": known_img}))
+        else:
+            to_fetch.append(ev)
+
+    if to_fetch:
+        sem = asyncio.Semaphore(5)
+
+        async def _fetch_one(ev: Event) -> Event | None:
+            async with sem:
+                try:
+                    resp = await client.get(ev.source_url)
+                    resp.raise_for_status()
+                except httpx.HTTPError:
+                    return None
+                soup = BeautifulSoup(resp.text, "lxml")
+                img_url = extract_image_url(
+                    soup,
+                    ev.source_url,
+                    selectors=("article img", "main img", "img.wp-post-image"),
+                )
+                if not img_url:
+                    return None
+                return ev.model_copy(update={"image_url": img_url})
+
+        fetched = await asyncio.gather(*(_fetch_one(ev) for ev in to_fetch))
+        updated.extend(ev for ev in fetched if ev is not None)
+
+    return db.fill_event_images(updated)
+
+
+async def run_web_events_refresh(
+    interval_seconds: int = 3600,
+    days: int = 7,
+) -> None:
+    """Continuously refresh all web event sources (and image URLs) on startup and periodically."""
+    loop = asyncio.get_running_loop()
+    while True:
+        started_at = loop.time()
+        try:
+            summary = await run_ingestion(days=days)
+            logger.info(
+                "Web events auto-refresh finished: stored=%s images_filled=%s errors=%s",
+                summary.get("stored_total"),
+                summary.get("images_filled"),
+                summary.get("errors"),
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("Web events auto-refresh failed (%s: %s)", type(exc).__name__, exc)
+        elapsed = loop.time() - started_at
+        await asyncio.sleep(max(1.0, interval_seconds - elapsed))
 
 
 def main() -> None:

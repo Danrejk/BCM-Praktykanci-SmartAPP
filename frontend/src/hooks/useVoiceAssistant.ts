@@ -15,6 +15,7 @@ import type {
 
 import type { UiLanguage } from "../i18n/translations";
 import { readSpokenAge } from "../utils/spokenAge";
+import { isSpokenPlaceRequest } from "../utils/spokenPlaces";
 
 export interface TranscriptEntry {
   role: "user" | "agent" | "action";
@@ -171,6 +172,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const optionsRef = useRef(options);
   const presetRef = useRef<UserMode>(activePreset);
   const lastPlanIdRef = useRef<string | null>(options.activePlanId);
+  const lastUserMessageRef = useRef("");
+  const lastSuggestedPlaceRef = useRef<{ planId: string; instruction: string } | null>(null);
+  const placePreviewRef = useRef<{ planId: string; instruction: string; token: symbol; result: Promise<string> } | null>(null);
   const lastContextSentRef = useRef<string>("");
   const pushToTalkRef = useRef<boolean>(pushToTalk);
 
@@ -202,6 +206,35 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     ]);
   }, []);
 
+  function previewPlaces(planId: string, instruction: string): Promise<string> {
+    const pending = placePreviewRef.current;
+    if (pending?.planId === planId && pending.instruction === instruction) {
+      return pending.result;
+    }
+    const token = Symbol();
+    const result = (async () => {
+      try {
+        const response = await fetch(`${apiBaseUrl}/api/plan/modify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plan_id: planId, instruction, preview: true }),
+        });
+        if (!response.ok) return "Nie udało się sprawdzić katalogu miejsc.";
+        const proposal: DayPlanResponse = await response.json();
+        const item = proposal.items[0];
+        if (item?.place_kind && placePreviewRef.current?.token === token) {
+          lastSuggestedPlaceRef.current = { planId, instruction };
+          pushAction("search_places", `Propozycja miejsca: ${item.event.title}`);
+        }
+        return proposal.voice_summary;
+      } catch {
+        return "Nie udało się sprawdzić katalogu miejsc.";
+      }
+    })();
+    placePreviewRef.current = { planId, instruction, token, result };
+    return result;
+  }
+
   useEffect(() => {
     optionsRef.current = options;
     if (options.activePlanId) {
@@ -222,6 +255,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       setError(null);
       const cid = props?.conversationId ?? null;
       setConversationId(cid);
+      lastUserMessageRef.current = "";
+      lastSuggestedPlaceRef.current = null;
+      placePreviewRef.current = null;
       lastContextSentRef.current = "";
       const initialMuted = pushToTalkRef.current;
       setMicMutedState(initialMuted);
@@ -303,6 +339,29 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           timestamp: Date.now(),
         },
       ]);
+      if (speaker === "user") {
+        lastUserMessageRef.current = payload.message;
+        placePreviewRef.current = null;
+        if (isSpokenPlaceRequest(payload.message)) {
+          lastSuggestedPlaceRef.current = null;
+          if (optionsRef.current.interactionStage === "notepad") {
+            optionsRef.current.onNotepadDraftUpdated?.({ interests: payload.message });
+          } else {
+            const planId = optionsRef.current.activePlanId;
+            if (planId) {
+              void previewPlaces(planId, payload.message).then((summary) => {
+                if (lastUserMessageRef.current === payload.message && optionsRef.current.activePlanId === planId) {
+                  try {
+                    conversation.sendContextualUpdate?.(`Wynik wyszukania stałego miejsca: ${summary}`);
+                  } catch {
+                    // The session may have ended while searching.
+                  }
+                }
+              });
+            }
+          }
+        }
+      }
       pushDebug("sdk", `message (${speaker})`, payload.message);
     },
     onError: (err: unknown) => {
@@ -340,9 +399,15 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.category === "string"
               ? params.category.trim() || undefined
               : undefined;
+          const userMessage = lastUserMessageRef.current;
+          const placeQuery = [userMessage, query, category].find((text) => text && isSpokenPlaceRequest(text));
+          if (placeQuery && optionsRef.current.interactionStage !== "notepad") {
+            const planId = optionsRef.current.activePlanId || lastPlanIdRef.current;
+            return planId ? await previewPlaces(planId, placeQuery) : "Podaj dzielnicę startu, żebym mógł zaproponować miejsce.";
+          }
 
           if (optionsRef.current.interactionStage === "notepad") {
-            const combinedInterests = [category, query]
+            const combinedInterests = placeQuery || [category, query]
               .filter(Boolean)
               .join(", ");
             const draft: NotepadVoiceDraft = {
@@ -396,6 +461,14 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             count: data.events.length,
             voice_summary: data.voice_summary,
           });
+          const planId = optionsRef.current.activePlanId;
+          if (planId && !query && !category && !district && !startTime && !endTime
+              && maxBudget === undefined && !freeOnly && !indoorOnly && !accessibilityNeeded) {
+            const suggestion = await previewPlaces(planId, "Tylko stałe miejsca");
+            if (suggestion.startsWith("Propozycja z katalogu miejsc:")) {
+              return `${data.voice_summary} ${suggestion}`;
+            }
+          }
           return data.voice_summary;
         } finally {
           setActiveTool(null);
@@ -414,6 +487,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           const endTime = normalizeTimeParam(params.end_time);
           const maxBudget = normalizeNumberParam(params.max_budget);
           const interests =
+            isSpokenPlaceRequest(lastUserMessageRef.current) ? lastUserMessageRef.current :
             typeof params.interests === "string"
               ? params.interests.trim() || undefined
               : undefined;
@@ -445,6 +519,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             return result;
           }
 
+          const currentPlanId = optionsRef.current.activePlanId;
+          if (currentPlanId && interests && isSpokenPlaceRequest(interests)) {
+            return await previewPlaces(currentPlanId, interests);
+          }
           if (!originDistrict) {
             return "Podaj proszę dzielnicę lub miejsce startu w Gdańsku, abym mógł ułożyć plan.";
           }
@@ -504,7 +582,11 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             params.accessibility_needed
           );
           const removeItemOrder = normalizeNumberParam(params.remove_item_order);
-          const instruction =
+          const userMessage = lastUserMessageRef.current;
+          const previousSuggestion = lastSuggestedPlaceRef.current;
+          const confirmsPlace = /^(?:no\s+)?(?:tak\b|jasne\b|zgoda\b|dodaj to\b|wybieram to\b)/i.test(userMessage.trim());
+          const instruction = isSpokenPlaceRequest(userMessage) ? userMessage :
+            confirmsPlace && previousSuggestion?.planId === optionsRef.current.activePlanId ? previousSuggestion.instruction :
             typeof params.instruction === "string"
               ? params.instruction.trim() || undefined
               : undefined;
@@ -559,6 +641,11 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           }
           const updatedPlan: DayPlanResponse = await res.json();
           lastPlanIdRef.current = updatedPlan.plan_id;
+          if (updatedPlan.modification_applied === false) {
+            pushAction("modify_day_plan", "Nie zmieniono planu");
+            pushDebug("tool_result", "modify_day_plan", updatedPlan.voice_summary);
+            return updatedPlan.voice_summary;
+          }
           optionsRef.current.onPlanUpdated?.(updatedPlan);
           pushAction(
             "modify_day_plan",

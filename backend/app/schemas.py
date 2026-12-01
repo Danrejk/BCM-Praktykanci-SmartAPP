@@ -41,6 +41,7 @@ class Event(BaseModel):
     accessibility: AccessibilityInfo = Field(default_factory=AccessibilityInfo)
     source_name: str                       # np. "Gdański Archipelag Kultury"
     source_url: str                        # WYMAGANE przez regulamin
+    image_url: str | None = None           # Bezpośredni URL zdjęcia ze źródła (None -> fallback kategorii w UI)
     distance_km: float | None = None       # Opcjonalnie wyliczane względem punktu startu (B3)
 
 
@@ -92,12 +93,14 @@ class PlanModifiers(BaseModel):
     avoid_transfers: bool | None = None
     accessibility_needed: bool | None = None
     transport_mode: TransportMode | None = None
+    place_query: str | None = None
     exclude_categories: list[str] = Field(default_factory=list)
     include_categories: list[str] = Field(default_factory=list)
 
 
 class PlanModifyRequest(BaseModel):
     plan_id: str
+    preview: bool = False
     closer: bool | None = None
     cheaper: bool | None = None
     max_budget: float | None = None
@@ -138,6 +141,8 @@ class TransitLeg(BaseModel):
 
 
 class PlanItem(BaseModel):
+    place_kind: Literal["park", "cafe", "museum"] | None = None
+    place_opening_hours: str | None = None
     order: int
     scheduled_start: str                   # HH:MM
     scheduled_end_est: str                 # HH:MM (szacowane okno w planie, jeśli event.end_time == None)
@@ -158,6 +163,7 @@ class WeatherSummary(BaseModel):
 
 
 class DayPlanResponse(BaseModel):
+    modification_applied: bool | None = None
     plan_id: str
     origin_district: str
     origin_lat: float
