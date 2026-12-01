@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240">
+  <defs>
+    <linearGradient id="sky-d" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c9b18f"/>
+      <stop offset="100%" stop-color="#f2e4c9"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="240" fill="url(#sky-d)"/>
+  <!-- Town Hall Tower (Ratusz Głównego Miasta) -->
+  <rect x="218" y="52" width="44" height="148" fill="#9e4d32"/>
+  <polygon points="218,52 240,14 262,52" fill="#3b4d59"/>
+  <circle cx="240" cy="86" r="10" fill="#f6efe0" stroke="#4a2b1d" stroke-width="2"/>
+  <!-- Tenement silhouettes -->
+  <path d="M60 200 V120 L92 94 L124 120 V200 Z" fill="#b86b47"/>
+  <path d="M124 200 V112 L162 84 L200 112 V200 Z" fill="#85452d"/>
+  <path d="M280 200 V116 L316 90 L352 116 V200 Z" fill="#85452d"/>
+  <path d="M352 200 V126 L388 100 L424 126 V200 Z" fill="#b86b47"/>
+  <!-- Cobblestone square -->
+  <rect x="0" y="196" width="480" height="44" fill="#6b5848"/>
+  <rect x="8" y="8" width="464" height="224" fill="none" stroke="#5d3826" stroke-width="1.5" opacity="0.35"/>
+</svg>

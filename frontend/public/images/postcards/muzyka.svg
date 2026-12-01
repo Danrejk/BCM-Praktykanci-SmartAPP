@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240">
+  <defs>
+    <linearGradient id="sky-m" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e2d3d"/>
+      <stop offset="100%" stop-color="#4b342b"/>
+    </linearGradient>
+    <radialGradient id="spot-m" cx="50%" cy="30%" r="60%">
+      <stop offset="0%" stop-color="#f4c77b" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#f4c77b" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="480" height="240" fill="url(#sky-m)"/>
+  <ellipse cx="240" cy="110" rx="190" ry="110" fill="url(#spot-m)"/>
+  <!-- Stage curtains -->
+  <path d="M0 0 H78 Q55 120 82 240 H0 Z" fill="#7c2d12" opacity="0.88"/>
+  <path d="M480 0 H402 Q425 120 398 240 H480 Z" fill="#7c2d12" opacity="0.88"/>
+  <!-- Vinyl / Musical notes motif -->
+  <circle cx="240" cy="122" r="56" fill="#231a15" stroke="#d8b074" stroke-width="3"/>
+  <circle cx="240" cy="122" r="38" fill="none" stroke="#d8b074" stroke-width="1" opacity="0.45"/>
+  <circle cx="240" cy="122" r="18" fill="#b85a3a"/>
+  <circle cx="240" cy="122" r="5" fill="#f6efe0"/>
+  <!-- Notes -->
+  <path d="M148 92 V56 L176 48 V84" fill="none" stroke="#f3d6a2" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="143" cy="92" r="6" fill="#f3d6a2"/>
+  <circle cx="171" cy="84" r="6" fill="#f3d6a2"/>
+  <path d="M322 108 V72 L346 66 V100" fill="none" stroke="#f3d6a2" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="317" cy="108" r="6" fill="#f3d6a2"/>
+  <rect x="8" y="8" width="464" height="224" fill="none" stroke="#d8b074" stroke-width="1.5" opacity="0.35"/>
+</svg>

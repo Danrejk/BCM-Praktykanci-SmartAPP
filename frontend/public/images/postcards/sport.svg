@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240">
+  <defs>
+    <linearGradient id="sky-s" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8eb8cc"/>
+      <stop offset="100%" stop-color="#e8dec4"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="240" fill="url(#sky-s)"/>
+  <circle cx="385" cy="58" r="26" fill="#f3c56e"/>
+  <!-- Baltic Sea -->
+  <rect x="0" y="142" width="480" height="98" fill="#2f5f78"/>
+  <path d="M30 164 Q60 158 90 164 T150 164 M260 176 Q290 170 320 176 T380 176" fill="none" stroke="#d9ebf2" stroke-width="2" opacity="0.55"/>
+  <!-- Brzeźno Pier -->
+  <polygon points="110,240 215,152 265,152 370,240" fill="#c7a57a"/>
+  <line x1="142" y1="212" x2="338" y2="212" stroke="#8c6844" stroke-width="2"/>
+  <line x1="168" y1="190" x2="312" y2="190" stroke="#8c6844" stroke-width="2"/>
+  <line x1="192" y1="170" x2="288" y2="170" stroke="#8c6844" stroke-width="2"/>
+  <!-- Sailboat -->
+  <polygon points="355,138 355,96 382,132" fill="#faf5ea"/>
+  <path d="M342 140 H390 L380 150 H350 Z" fill="#7c2d12"/>
+  <rect x="8" y="8" width="464" height="224" fill="none" stroke="#2f5f78" stroke-width="1.5" opacity="0.35"/>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240">
+  <rect width="480" height="240" fill="#efe2c8"/>
+  <circle cx="240" cy="95" r="78" fill="#e2cca3"/>
+  <!-- Worktable -->
+  <rect x="0" y="176" width="480" height="64" fill="#9a6b48"/>
+  <rect x="0" y="176" width="480" height="8" fill="#7a5133"/>
+  <!-- Ceramic vase -->
+  <path d="M168 176 Q152 132 178 106 L174 88 H210 L206 106 Q232 132 216 176 Z" fill="#b85a3a"/>
+  <path d="M174 134 H210" stroke="#f6efe0" stroke-width="3" opacity="0.7"/>
+  <!-- Paintbrushes in jar -->
+  <rect x="268" y="120" width="40" height="56" rx="4" fill="#3a5e72"/>
+  <line x1="278" y1="120" x2="266" y2="66" stroke="#5d3826" stroke-width="4" stroke-linecap="round"/>
+  <line x1="288" y1="120" x2="290" y2="58" stroke="#7c2d12" stroke-width="4" stroke-linecap="round"/>
+  <line x1="298" y1="120" x2="314" y2="70" stroke="#3c2618" stroke-width="4" stroke-linecap="round"/>
+  <!-- Paper & pencil -->
+  <polygon points="74,198 134,190 144,218 82,226" fill="#faf5ea" stroke="#c8b38d" stroke-width="1.5"/>
+  <rect x="8" y="8" width="464" height="224" fill="none" stroke="#8c6d4f" stroke-width="1.5" opacity="0.35"/>
+</svg>
