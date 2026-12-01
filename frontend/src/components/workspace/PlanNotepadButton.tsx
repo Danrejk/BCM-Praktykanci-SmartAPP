@@ -14,9 +14,9 @@ export function PlanNotepadButton({
   onToggleDrawer,
   formState,
 }: PlanNotepadButtonProps) {
-  const { t, highContrast } = useUiPreferences();
+  const { t, highContrast, profile } = useUiPreferences();
   const rings = Array.from({ length: 6 });
-  const accessibleName = `${t.stripNotepadOpenButton}: ${formState.originDistrict}, ${formState.startTime}–${formState.endTime}`;
+  const accessibleName = `${t.stripNotepadOpenButton}: ${profile.originDistrict}, ${formState.startTime}–${formState.endTime}`;
 
   return (
     <button
@@ -38,7 +38,7 @@ export function PlanNotepadButton({
       <span className="workspace-notepad-content relative z-[2]">
         <span className="workspace-notepad-row gap-1.5 text-xs font-semibold">
           <MapPin className="h-3.5 w-3.5 shrink-0 text-desk-stamp" aria-hidden="true" />
-          <span className="truncate">{formState.originDistrict}</span>
+          <span className="truncate">{profile.originDistrict}</span>
         </span>
         <span className="workspace-notepad-row gap-1.5 font-mono text-xs">
           <Clock className="h-3.5 w-3.5 shrink-0 text-desk-accent" aria-hidden="true" />

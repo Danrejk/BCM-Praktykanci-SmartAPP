@@ -83,6 +83,8 @@ class PlanGenerateRequest(BaseModel):
     interests: str | None = None
     user_mode: UserMode = "standard"
     transport_mode: TransportMode | None = None
+    has_transit_pass: bool = False
+    transit_discount_pct: int = Field(default=0, ge=0, le=100)
     avoid_transfers: bool = False
     accessibility_needed: bool = False
     indoor_only: bool = False
@@ -104,6 +106,8 @@ class PlanModifiers(BaseModel):
     avoid_transfers: bool | None = None
     accessibility_needed: bool | None = None
     transport_mode: TransportMode | None = None
+    has_transit_pass: bool | None = None
+    transit_discount_pct: int | None = Field(default=None, ge=0, le=100)
     place_query: str | None = None
     exclude_categories: list[str] = Field(default_factory=list)
     include_categories: list[str] = Field(default_factory=list)
@@ -125,6 +129,8 @@ class PlanModifyRequest(BaseModel):
     avoid_transfers: bool | None = None
     accessibility_needed: bool | None = None
     transport_mode: TransportMode | None = None
+    has_transit_pass: bool | None = None
+    transit_discount_pct: int | None = Field(default=None, ge=0, le=100)
     remove_item_order: int | None = None
     exclude_event_ids: list[str] = Field(default_factory=list)
     instruction: str | None = None         # Polecenie tekstowe z UI (np. "coś bliżej i bez wieczoru")
@@ -154,6 +160,11 @@ class TransitLeg(BaseModel):
     route_url: str                         # Deep-link do Google Maps Transit / Walking
 
 
+class ReturnLeg(TransitLeg):
+    departure_time: str                    # HH:MM after the last visit
+    arrival_time: str                      # estimated HH:MM at the starting point
+
+
 class PlanItem(BaseModel):
     place_kind: Literal["park", "cafe", "museum"] | None = None
     place_opening_hours: str | None = None
@@ -164,6 +175,7 @@ class PlanItem(BaseModel):
     transit_from_prev: TransitLeg | None = None
     break_before_min: int = 0
     backup_indoor_event: Event | None = None  # Zamiennik pod dachem / Plan B (C4)
+    backup_return_leg: ReturnLeg | None = None
     is_filler: bool = False
     match_reason: str | None = None
 
@@ -186,6 +198,7 @@ class DayPlanResponse(BaseModel):
     start_time: str
     end_time: str
     transport_mode: TransportMode = "transit"
+    transport_cost_pln: float = 0.0
     transport_advisory: str | None = None
     suggested_mode: TransportMode | None = None
     total_cost_pln: float | None           # None, jeśli którekolwiek wydarzenie ma price_pln == None
@@ -193,6 +206,7 @@ class DayPlanResponse(BaseModel):
     has_unknown_prices: bool = False
     weather: WeatherSummary
     items: list[PlanItem]
+    return_leg: ReturnLeg | None = None
     voice_summary: str                     # Krótkie podsumowanie bez halucynacji dla ElevenLabs
     modification_applied: bool = True
 

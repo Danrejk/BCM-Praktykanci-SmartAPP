@@ -3,7 +3,7 @@ import * as maplibregl from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { AlertTriangle, Bike, Car, Footprints, TramFront } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
-import type { DayPlanResponse, RouteSegment, TransportMode } from "../../types/api";
+import type { DayPlanResponse, ReturnLeg, RouteSegment, TransportMode } from "../../types/api";
 import { GDANSK_CENTER } from "../../utils/gdanskDistricts";
 import type { PlanTabVariant, ResolvedPlanStop } from "./PostcardColumn";
 
@@ -19,6 +19,7 @@ const ROUTE_LAYER_IDS = [
   "desk-route-solid",
   "desk-route-dashed",
   "desk-route-dotted",
+  "desk-route-return",
 ] as const;
 
 type RouteGeoJson = {
@@ -118,6 +119,22 @@ function createOsmStyle(initialRoutes: RouteGeoJson): maplibregl.StyleSpecificat
           "line-dasharray": [1.5, 2],
         },
       },
+      {
+        id: "desk-route-return",
+        type: "line",
+        source: ROUTE_SOURCE_ID,
+        filter: ["==", ["get", "dashKind"], "return"],
+        layout: {
+          "line-join": "round",
+          "line-cap": "round",
+        },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": ["get", "weight"],
+          "line-opacity": ["get", "opacity"],
+          "line-dasharray": [2, 1, 0.4, 1],
+        },
+      },
     ],
   };
 }
@@ -193,6 +210,7 @@ function createPopupContent(lines: { text: string; bold?: boolean }[]): HTMLDivE
 export interface DeskMapProps {
   plan: DayPlanResponse;
   resolvedStops: ResolvedPlanStop[];
+  returnLeg?: ReturnLeg | null;
   activeTab: PlanTabVariant;
   selectedOrder: number | null;
   onSelectStop: (order: number) => void;
@@ -207,7 +225,7 @@ const TRANSPORT_MODES: { mode: TransportMode; label: string; Icon: typeof TramFr
   { mode: "car", label: "Auto", Icon: Car },
 ];
 
-type DashKind = "solid" | "dashed" | "dotted";
+type DashKind = "solid" | "dashed" | "dotted" | "return";
 
 function segmentStyle(
   mode: RouteSegment["mode"],
@@ -255,6 +273,7 @@ function formatSegmentTitle(seg: RouteSegment): string {
 export function DeskMap({
   plan,
   resolvedStops,
+  returnLeg,
   activeTab,
   selectedOrder,
   onSelectStop,
@@ -292,82 +311,77 @@ export function DeskMap({
     [resolvedStops]
   );
 
-  const routePositions: [number, number][] = useMemo(
-    () => [originPoint, ...validStopPoints.map((s) => s.coords)],
-    [originPoint, validStopPoints]
-  );
+  const returnColor = highContrast ? "#000000" : "#6b21a8";
 
-  const routeGeoJson = useMemo(() => {
-    const hasSegments = validStopPoints.some(
-      (s) => (s.item.transit_from_prev?.segments?.length ?? 0) > 0
-    );
+  const routeGeoJson = useMemo<RouteGeoJson>(() => {
+    const features: RouteGeoJson["features"] = validStopPoints.flatMap((stop, index) => {
+      const previous = validStopPoints[index - 1];
+      const primaryRoute = !stop.isUsingRainBackup && !previous?.isUsingRainBackup;
+      const segments = primaryRoute ? stop.item.transit_from_prev?.segments ?? [] : [];
+      const detailed: RouteGeoJson["features"] = segments.flatMap((seg) => {
+        const coordinates = seg.coordinates.filter(([lat, lng]) => isValidCoord(lat, lng));
+        if (coordinates.length < 2) return [];
+        return [{
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: coordinates.map(toLngLat) },
+          properties: {
+            ...segmentStyle(seg.mode, highContrast),
+            title: formatSegmentTitle(seg),
+            subtitle: seg.from_label || seg.to_label
+              ? `${seg.from_label ?? "Start"} -> ${seg.to_label ?? "Cel"}`
+              : "",
+            meta: `${seg.duration_min} min • ${seg.distance_km} km`,
+          },
+        }];
+      });
+      if (detailed.length) return detailed;
+      return [{
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: [previous?.coords ?? originPoint, stop.coords].map(toLngLat),
+        },
+        properties: {
+          color: highContrast ? "#000000" : activeTab === "B" ? "#0c4a6e" : "#9e2a1c",
+          weight: highContrast ? 5 : 4,
+          dashKind: "dashed",
+          opacity: 0.88,
+          title: "",
+          subtitle: "",
+          meta: "",
+        },
+      }];
+    });
 
-    if (hasSegments) {
-      const features = validStopPoints.flatMap(({ item }) =>
-        (item.transit_from_prev?.segments ?? []).flatMap((seg) => {
-          const coordinates = seg.coordinates
-            .filter(([lat, lng]) => isValidCoord(lat, lng))
-            .map(toLngLat);
-          if (coordinates.length < 2) return [];
-          const style = segmentStyle(seg.mode, highContrast);
-          return [
-            {
-              type: "Feature" as const,
-              geometry: {
-                type: "LineString" as const,
-                coordinates,
-              },
-              properties: {
-                color: style.color,
-                weight: style.weight,
-                dashKind: style.dashKind,
-                opacity: style.opacity,
-                title: formatSegmentTitle(seg),
-                subtitle:
-                  seg.from_label || seg.to_label
-                    ? `${seg.from_label ?? "Start"} -> ${seg.to_label ?? "Cel"}`
-                    : "",
-                meta: `${seg.duration_min} min • ${seg.distance_km} km`,
-              },
-            },
-          ];
-        })
-      );
-      if (features.length > 0) {
-        return { type: "FeatureCollection" as const, features };
+    if (returnLeg) {
+      const returnPaths = (returnLeg.segments ?? [])
+        .map((segment) => segment.coordinates.filter(([lat, lng]) => isValidCoord(lat, lng)))
+        .filter((coordinates) => coordinates.length >= 2);
+      const last = resolvedStops.at(-1)?.displayedEvent;
+      if (!returnPaths.length && last && isValidCoord(last.lat, last.lng) &&
+          isValidCoord(plan.origin_lat, plan.origin_lng)) {
+        returnPaths.push([[last.lat, last.lng], originPoint]);
+      }
+      for (const coordinates of returnPaths) {
+        features.push({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: coordinates.map(toLngLat) },
+          properties: {
+            color: returnColor,
+            weight: highContrast ? 6 : 5,
+            dashKind: "return",
+            opacity: 0.95,
+            title: t.returnToOrigin,
+            subtitle: plan.origin_district,
+            meta: `${t.returnEstimatedArrival} ${returnLeg.arrival_time}`,
+          },
+        });
       }
     }
 
-    if (routePositions.length > 1) {
-      return {
-        type: "FeatureCollection" as const,
-        features: [
-          {
-            type: "Feature" as const,
-            geometry: {
-              type: "LineString" as const,
-              coordinates: routePositions.map(toLngLat),
-            },
-            properties: {
-              color: highContrast
-                ? "#000000"
-                : activeTab === "B"
-                  ? "#0c4a6e"
-                  : "#9e2a1c",
-              weight: highContrast ? 5 : 4,
-              dashKind: "dashed" as DashKind,
-              opacity: 0.88,
-              title: "",
-              subtitle: "",
-              meta: "",
-            },
-          },
-        ],
-      };
-    }
-
-    return { type: "FeatureCollection" as const, features: [] };
-  }, [validStopPoints, routePositions, highContrast, activeTab]);
+    return { type: "FeatureCollection", features };
+  }, [validStopPoints, resolvedStops, originPoint, plan.origin_lat, plan.origin_lng,
+      plan.origin_district, highContrast, activeTab, returnLeg, returnColor, t]);
 
   routeGeoJsonRef.current = routeGeoJson;
 
@@ -696,6 +710,13 @@ export function DeskMap({
                   );
                 })}
               </div>
+            )}
+
+            {routeGeoJson.features.some((feature) => feature.properties.dashKind === "return") && (
+              <span className="absolute top-16 right-3 z-30 inline-flex items-center gap-1.5 border border-desk-border bg-white px-2 py-1 text-xs text-desk-ink shadow-sm">
+                <span aria-hidden="true" className="w-5 border-t-2 border-dashed" style={{ borderColor: returnColor }} />
+                {t.returnToOrigin}
+              </span>
             )}
 
             {/* Floating Soft Intelligence Transport Advisory Note */}

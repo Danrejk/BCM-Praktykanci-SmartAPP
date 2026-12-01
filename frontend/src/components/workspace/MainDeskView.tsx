@@ -25,6 +25,7 @@ export interface MainDeskViewProps {
   formState: NotepadFormState;
   onChangeForm: (updater: (prev: NotepadFormState) => NotepadFormState) => void;
   onRecalculateBasePlan: () => void;
+  onOpenProfile?: () => void;
   onModifyPlan: (mods: QuickModifyPayload) => Promise<boolean>;
   onReplaceStop: (order: number, currentEventId: string) => void;
   onRequestAnotherPlan: () => void;
@@ -52,6 +53,7 @@ export function MainDeskView({
   formState,
   onChangeForm,
   onRecalculateBasePlan,
+  onOpenProfile,
   onModifyPlan,
   onReplaceStop,
   onRequestAnotherPlan,
@@ -106,13 +108,21 @@ export function MainDeskView({
             : item.event;
 
         return {
-          item,
+          item: isUsingRainBackup && item.backup_return_leg ? {
+            ...item,
+            scheduled_start: displayedEvent.start_time.slice(11, 16),
+            scheduled_end_est: item.backup_return_leg.departure_time,
+          } : item,
           displayedEvent,
           isUsingRainBackup,
         };
       }),
     [plan.items, activeTab, manualBackupOrders]
   );
+  const lastStop = resolvedStops.at(-1);
+  const returnLeg = lastStop?.isUsingRainBackup
+    ? lastStop.item.backup_return_leg
+    : plan.return_leg;
 
   // Handle voice agent `focus_on_event(event_id)` -> select stop & open detail card on map
   useEffect(() => {
@@ -216,6 +226,7 @@ export function MainDeskView({
       <PostcardColumn
         plan={plan}
         resolvedStops={resolvedStops}
+        returnLeg={returnLeg}
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         selectedOrder={selectedOrder}
@@ -278,6 +289,7 @@ export function MainDeskView({
           <DeskMap
             plan={plan}
             resolvedStops={resolvedStops}
+            returnLeg={returnLeg}
             activeTab={activeTab}
             selectedOrder={selectedOrder}
             onSelectStop={(order) => {
@@ -319,6 +331,7 @@ export function MainDeskView({
               onRecalculateBasePlan();
               setIsDrawerOpen(false);
             }}
+            onOpenProfile={onOpenProfile}
             isModifying={isModifying}
           />
         </div>

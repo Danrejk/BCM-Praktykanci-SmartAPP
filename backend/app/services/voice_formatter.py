@@ -5,7 +5,7 @@ Guarantees compliance with task-desc.md:
 - Explicitly marks missing source fields as "brak danych".
 """
 
-from app.schemas import Event, PlanItem, UserMode, WeatherSummary
+from app.schemas import Event, PlanItem, ReturnLeg, UserMode, WeatherSummary
 
 
 def _extract_hhmm(iso_or_hhmm: str) -> str:
@@ -66,6 +66,8 @@ def build_voice_summary(
     has_unknown_prices: bool,
     user_mode: UserMode = "standard",
     known_cost_sum_pln: float = 0.0,
+    return_leg: ReturnLeg | None = None,
+    transport_cost_pln: float = 0.0,
 ) -> str:
     """Concise factual summary of a full DayPlan for ElevenLabs `build_day_plan` / `modify_day_plan`."""
     if not items:
@@ -116,11 +118,27 @@ def build_voice_summary(
             f"{transit_str}{_format_price_pl(ev)}{acc_str}{backup_str}."
         )
 
+    if return_leg:
+        parts.append(
+            f"Powrót do punktu startu: wyjście o {return_leg.departure_time}, "
+            f"dotarcie około {return_leg.arrival_time}."
+        )
+
+    if weather.will_rain and any(
+        item.event.is_indoor is not True and not item.backup_indoor_event for item in items
+    ):
+        parts.append("Dla części punktów nie znalazłem pasującego zamiennika pod dachem.")
+
+    transport_note = ""
+    if transport_cost_pln > 0:
+        t_str = f"{int(transport_cost_pln)}" if float(transport_cost_pln).is_integer() else f"{transport_cost_pln:.2f}"
+        transport_note = f" (w tym szacowany dojazd: {t_str} zł)"
+
     if has_unknown_prices or total_cost_pln is None:
         parts.append(
-            f"Suma znanych cen: {known_cost_sum_pln:.0f} zł (dla części punktów brakuje ceny)."
+            f"Suma znanych cen: {known_cost_sum_pln:.0f} zł{transport_note} (dla części punktów brakuje ceny)."
         )
     else:
-        parts.append(f"Łączny koszt planu: {total_cost_pln:.0f} zł.")
+        parts.append(f"Łączny koszt planu: {total_cost_pln:.0f} zł{transport_note}.")
 
     return " ".join(parts)
