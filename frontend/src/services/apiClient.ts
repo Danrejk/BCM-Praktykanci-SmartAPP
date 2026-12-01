@@ -7,6 +7,13 @@ import type {
   PlanModifyRequest,
   WeatherSummary,
 } from "../types/api";
+import {
+  getMockDayPlan,
+  getMockEventsSearch,
+  getMockModifiedPlan,
+  getMockWeather,
+  isUiMockEnabled,
+} from "./uiMock";
 
 export class ApiClientError extends Error {
   readonly status: number | null;
@@ -73,6 +80,9 @@ export async function fetchGdanskWeather(
   },
   signal?: AbortSignal
 ): Promise<WeatherSummary> {
+  if (isUiMockEnabled()) {
+    return getMockWeather();
+  }
   const search = new URLSearchParams();
   if (params?.date) {
     search.set("date", params.date);
@@ -92,6 +102,9 @@ export async function generateDayPlan(
   payload: PlanGenerateRequest,
   signal?: AbortSignal
 ): Promise<DayPlanResponse> {
+  if (isUiMockEnabled()) {
+    return getMockDayPlan(payload);
+  }
   return requestJson<DayPlanResponse>("/api/plan", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -103,6 +116,9 @@ export async function modifyDayPlan(
   payload: PlanModifyRequest,
   signal?: AbortSignal
 ): Promise<DayPlanResponse> {
+  if (isUiMockEnabled()) {
+    return getMockModifiedPlan(payload);
+  }
   return requestJson<DayPlanResponse>("/api/plan/modify", {
     method: "POST",
     body: JSON.stringify(payload),
@@ -114,6 +130,9 @@ export async function searchGdanskEvents(
   payload: EventSearchRequest,
   signal?: AbortSignal
 ): Promise<EventSearchResponse> {
+  if (isUiMockEnabled()) {
+    return getMockEventsSearch(payload);
+  }
   return requestJson<EventSearchResponse>("/api/events/search", {
     method: "POST",
     body: JSON.stringify(payload),
