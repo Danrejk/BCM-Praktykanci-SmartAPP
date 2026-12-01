@@ -1,12 +1,14 @@
 import {
-  Bus,
+  Bike,
+  BusFront,
+  CarFront,
   Coffee,
   ExternalLink,
   Footprints,
-  TramFront,
+  Ticket,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
-import type { TransitLeg } from "../../types/api";
+import type { RouteSegment, TransitLeg } from "../../types/api";
 import {
   formatDistance,
   formatNullableText,
@@ -19,86 +21,177 @@ export interface TransitConnectorProps {
   isFirstItem: boolean;
 }
 
+type PublicRide = RouteSegment & { mode: "bus" | "tram" };
+type TimelineMode = TransitLeg["mode"] | PublicRide["mode"];
+
+const modeIcons = {
+  walk: Footprints,
+  bus: BusFront,
+  bike: Bike,
+  car: CarFront,
+  transit: Ticket,
+};
+
+function getLegModes(leg: TransitLeg, rides: PublicRide[]): TimelineMode[] {
+  if (leg.mode !== "transit") {
+    return [leg.mode];
+  }
+  if (rides.length > 0) {
+    return [...new Set(rides.map(({ mode }) => mode))];
+  }
+
+  const stopType = leg.stop_type?.trim().toUpperCase();
+  if (stopType === "TRAM") return ["tram"];
+  if (stopType === "BUS") return ["bus"];
+  return ["transit"];
+}
+
+function TramWagon() {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      className="h-[1.625rem] w-[1.625rem]"
+      fill="none"
+      stroke="var(--timeline-tram-outline)"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3h8m-6 3 2-3 2 3" stroke="currentColor" />
+      <path d="M7 12a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v11H7Z" fill="var(--timeline-tram-roof)" />
+      <path d="M7 21h18v4a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2Z" fill="var(--timeline-tram-body)" />
+      <rect x="9.5" y="11" width="13" height="8" rx="1.25" fill="var(--timeline-tram-glass)" />
+      <path d="M16 11v8" />
+      <circle cx="10.5" cy="24" r="1.25" fill="var(--timeline-tram-glass)" />
+      <circle cx="21.5" cy="24" r="1.25" fill="var(--timeline-tram-glass)" />
+      <path d="M10 28v1.5m12-1.5v1.5" stroke="currentColor" />
+    </svg>
+  );
+}
+
+function TransportMarker({ mode }: { mode: TimelineMode }) {
+  if (mode === "tram") {
+    return (
+      <span className="plan-timeline-vehicle">
+        <TramWagon />
+      </span>
+    );
+  }
+
+  const Icon = modeIcons[mode];
+  return (
+    <span className="plan-timeline-vehicle">
+      <Icon className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
+    </span>
+  );
+}
+
 export function TransitConnector({
   leg,
   breakBeforeMin,
   isFirstItem,
 }: TransitConnectorProps) {
-  const { t, highContrast } = useUiPreferences();
+  const { t } = useUiPreferences();
 
   if (!leg && breakBeforeMin <= 0) {
     return null;
   }
 
-  const isWalk = leg?.mode === "walk";
-  const isBus = leg?.stop_type?.toUpperCase().includes("BUS") &&
-    !leg?.stop_type?.toUpperCase().includes("TRAM");
-
-  const ModeIcon = isWalk ? Footprints : isBus ? Bus : TramFront;
+  const rides = leg?.mode === "transit"
+    ? (leg.segments ?? []).filter(
+        (segment): segment is PublicRide =>
+          segment.mode === "tram" || segment.mode === "bus"
+      )
+    : [];
+  // Estimated trips at shared stops can contain a placeholder vehicle segment.
+  const hasRoutedVehicles = rides.length > 1 || rides.some(({ line_number }) => line_number?.trim());
+  const modes = leg ? getLegModes(leg, hasRoutedVehicles ? rides : []) : [];
+  const modeLabels: Record<TimelineMode, string> = {
+    walk: t.transitWalk,
+    transit: t.transitPublic,
+    tram: t.transitTram,
+    bus: t.transitBus,
+    bike: t.transitBike,
+    car: t.transitCar,
+  };
+  const lineLabel = hasRoutedVehicles
+    ? rides
+        .map(({ mode, line_number }) => {
+          const number = line_number?.trim();
+          return number ? `${modeLabels[mode]} ${number}` : modeLabels[mode];
+        })
+        .join(" → ")
+    : leg?.line_label?.trim() || modeLabels[modes[0]];
+  const transfers = rides.slice(1).map((nextRide, index) => {
+    const from = rides[index].to_label?.trim();
+    const to = nextRide.from_label?.trim();
+    return from && to && from !== to ? `${from} → ${to}` : from || to || t.noData;
+  });
+  const routeUrl = leg && isSafeHttpUrl(leg.route_url) ? leg.route_url : null;
 
   return (
-    <div
-      className={`mx-3 my-1.5 rounded-md px-3 py-1.5 text-xs border border-dashed flex flex-wrap items-center justify-between gap-2 ${
-        highContrast
-          ? "bg-slate-50 text-black border-black"
-          : "bg-[#efe4ca] text-desk-ink border-[#bfa982]"
-      }`}
-    >
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
-        {leg && (
-          <>
-            <span className="inline-flex items-center gap-1 font-semibold">
-              <ModeIcon
-                className="h-3.5 w-3.5 text-desk-stamp shrink-0"
-                aria-hidden="true"
-              />
-              <span>{isWalk ? t.transitWalk : t.transitPublic}</span>
-            </span>
-
-            <span className="font-mono font-semibold">
-              {leg.duration_min} {t.transitMinutesUnit}
-            </span>
-
-            <span className="text-desk-inkMuted">
-              ({formatDistance(leg.distance_km, t.noData)})
-            </span>
-
-            {!isWalk && (leg.from_stop || leg.to_stop) && (
-              <span className="truncate max-w-[240px] text-[11px] text-desk-inkMuted">
-                {formatNullableText(leg.from_stop, t.noData)} →{" "}
-                {formatNullableText(leg.to_stop, t.noData)}
-              </span>
-            )}
-
-            {isFirstItem && isWalk && (
-              <span className="text-[11px] text-desk-inkMuted">
-                ({t.transitFromStart})
-              </span>
-            )}
-          </>
-        )}
-
-        {breakBeforeMin > 0 && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-900 bg-amber-100/80 px-1.5 py-0.5 rounded">
-            <Coffee className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>
-              {t.transitBreakBefore}: {breakBeforeMin} {t.transitMinutesUnit}
-            </span>
+    <div className="plan-timeline-row">
+      <div aria-hidden="true" className="flex flex-col items-center gap-1">
+        {leg ? (
+          modes.map((mode) => <TransportMarker key={mode} mode={mode} />)
+        ) : (
+          <span className="plan-timeline-vehicle">
+            <Coffee className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
           </span>
         )}
       </div>
 
-      {leg && isSafeHttpUrl(leg.route_url) && (
-        <a
-          href={leg.route_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-semibold text-desk-stamp hover:underline shrink-0"
-        >
-          <span>{t.transitOpenRoute}</span>
-          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-        </a>
-      )}
+      <div className="min-w-0 space-y-0.5 text-xs leading-snug [overflow-wrap:anywhere]">
+        {leg && (
+          <>
+            <p>
+              <strong>{lineLabel}</strong>{" · "}
+              <span className="inline-block">
+                {leg.duration_min} {t.transitMinutesUnit}
+              </span>{" "}
+              <span className="plan-timeline-muted">
+                ({formatDistance(leg.distance_km, t.noData)})
+              </span>
+            </p>
+            {leg.mode !== "walk" && (leg.from_stop || leg.to_stop) && (
+              <p className="plan-timeline-muted">
+                {formatNullableText(leg.from_stop, t.noData)} →{" "}
+                {formatNullableText(leg.to_stop, t.noData)}
+              </p>
+            )}
+            {transfers.length > 0 && (
+              <p className="plan-timeline-muted">
+                {t.transitTransfers}: {transfers.join(" · ")}
+              </p>
+            )}
+            {isFirstItem && leg.mode === "walk" && (
+              <p className="plan-timeline-muted">{t.transitFromStart}</p>
+            )}
+          </>
+        )}
+
+        {(breakBeforeMin > 0 || routeUrl) && (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            {breakBeforeMin > 0 && (
+              <span className="plan-timeline-muted">
+                {t.transitBreakBefore}: {breakBeforeMin} {t.transitMinutesUnit}
+              </span>
+            )}
+            {routeUrl && (
+              <a
+                href={routeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="plan-timeline-link inline-flex max-w-full items-center gap-1 font-semibold underline underline-offset-2"
+              >
+                <span>{t.transitOpenRoute}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

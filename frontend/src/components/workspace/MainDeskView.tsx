@@ -212,7 +212,7 @@ export function MainDeskView({
   };
 
   return (
-    <main className="z-10 mx-auto grid min-h-0 w-3/4 max-w-[70rem] flex-1 grid-cols-[1fr_2fr] gap-3 overflow-hidden px-3">
+    <main className="z-10 mx-auto grid min-h-0 w-[88%] max-w-[1180px] flex-1 grid-cols-[1fr_2fr] gap-3 overflow-hidden px-3">
       <PostcardColumn
         plan={plan}
         resolvedStops={resolvedStops}

@@ -155,6 +155,11 @@ export interface TranslationDictionary {
   // Transit Connector (C1)
   transitWalk: string;
   transitPublic: string;
+  transitTram: string;
+  transitBus: string;
+  transitBike: string;
+  transitCar: string;
+  transitTransfers: string;
   transitFromStart: string;
   transitBreakBefore: string;
   transitOpenRoute: string;
@@ -369,6 +374,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
 
     transitWalk: "Spacer",
     transitPublic: "Komunikacja ZTM",
+    transitTram: "Tramwaj",
+    transitBus: "Autobus",
+    transitBike: "Rower",
+    transitCar: "Samochód",
+    transitTransfers: "Przesiadki",
     transitFromStart: "Wyruszenie z punktu startu",
     transitBreakBefore: "Przerwa przed wejściem",
     transitOpenRoute: "Trasa na mapie",
@@ -580,6 +590,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
 
     transitWalk: "Walk",
     transitPublic: "ZTM Transit",
+    transitTram: "Tram",
+    transitBus: "Bus",
+    transitBike: "Bicycle",
+    transitCar: "Car",
+    transitTransfers: "Transfers",
     transitFromStart: "Departing from origin",
     transitBreakBefore: "Break before start",
     transitOpenRoute: "Route map",
@@ -791,6 +806,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
 
     transitWalk: "Пішки",
     transitPublic: "Транспорт ZTM",
+    transitTram: "Трамвай",
+    transitBus: "Автобус",
+    transitBike: "Велосипед",
+    transitCar: "Автомобіль",
+    transitTransfers: "Пересадки",
     transitFromStart: "Виїзд із точки старту",
     transitBreakBefore: "Перерва перед початком",
     transitOpenRoute: "Маршрут на мапі",
@@ -1003,6 +1023,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
 
     transitWalk: "Pieszò",
     transitPublic: "Kòmùnikacjô ZTM",
+    transitTram: "Tramwaj",
+    transitBus: "Aùtobùs",
+    transitBike: "Rower",
+    transitCar: "Aùto",
+    transitTransfers: "Przesôdczi",
     transitFromStart: "Wërëszenié z pùnktu startu",
     transitBreakBefore: "Przestónk przed wejscym",
     transitOpenRoute: "Trasa na kôrce",

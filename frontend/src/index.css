@@ -53,23 +53,51 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Tactile wood surface pattern (disabled in High Contrast mode) */
-.desk-wood-surface {
-  background-color: var(--desk-wood);
+/* Room floor beneath the top-down desk (disabled in High Contrast mode) */
+.desk-floor-surface {
+  background-color: #0d0603;
   background-image:
-    radial-gradient(ellipse at 50% 35%, rgba(255, 232, 198, 0.1) 0%, rgba(22, 11, 4, 0.42) 100%),
-    repeating-linear-gradient(
-      92deg,
-      rgba(255, 255, 255, 0.02) 0px,
-      rgba(255, 255, 255, 0.02) 3px,
-      rgba(0, 0, 0, 0.04) 3px,
-      rgba(0, 0, 0, 0.04) 8px
-    );
+    radial-gradient(ellipse at 50% 45%, rgba(10, 5, 2, 0.68) 0%, rgba(4, 2, 1, 0.90) 100%),
+    url("/images/desk/floor-dark.jpg");
+  background-repeat: no-repeat, repeat;
+  background-size: cover, 420px 420px;
 }
 
+/* Top-down baroque dark wood desk slab with shaded stepped bevels ("frezy") */
+.desk-wood-surface {
+  background-color: var(--desk-wood-dark);
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(24, 11, 5, 0.26) 0%, rgba(14, 6, 2, 0.44) 65%, rgba(7, 3, 1, 0.68) 100%),
+    url("/images/desk/dark-wood-top.jpg");
+  background-repeat: no-repeat, repeat;
+  background-size: cover, 560px 560px;
+}
+
+.baroque-desk-slab {
+  border: 1px solid rgba(15, 7, 3, 0.92);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.78),
+    0 6px 14px rgba(0, 0, 0, 0.68),
+    inset 1px 1px 0 rgba(255, 218, 170, 0.16),
+    inset -1px -1px 0 rgba(10, 4, 1, 0.7),
+    inset 0 0 0 4px rgba(34, 17, 9, 0.45),
+    inset 0 0 0 5px rgba(10, 4, 2, 0.85),
+    inset 0 0 0 6px rgba(255, 210, 155, 0.13),
+    inset 0 0 0 10px rgba(48, 25, 13, 0.32),
+    inset 0 0 0 11px rgba(10, 4, 2, 0.75),
+    inset 0 0 0 12px rgba(181, 132, 47, 0.24),
+    inset 0 0 0 14px rgba(14, 6, 2, 0.35);
+}
+
+html[data-high-contrast="true"] .desk-floor-surface,
 html[data-high-contrast="true"] .desk-wood-surface {
   background-image: none;
   background-color: #0f172a;
+}
+
+html[data-high-contrast="true"] .baroque-desk-slab {
+  border: none;
+  box-shadow: none;
 }
 
 /* Lined notepad paper effect (disabled in High Contrast mode) */
@@ -164,6 +192,124 @@ html[data-high-contrast="true"] .workspace-notepad-content {
 html[data-high-contrast="true"] .notepad-ruled {
   background-image: none;
   border: 2px solid #000000;
+}
+
+/* One rail follows the full height of the scrollable plan. */
+.plan-timeline {
+  --timeline-gutter: 1.75rem;
+  --timeline-gap: 0.375rem;
+  --timeline-marker-size: 1.5rem;
+  --timeline-background: #3c2618;
+  --timeline-line: #c7aa91;
+  --timeline-muted: #ead6bf;
+  --timeline-accent: #ffc692;
+  --timeline-number-bg: var(--desk-accent);
+  --timeline-tram-roof: #ef812b;
+  --timeline-tram-body: #c8432c;
+  --timeline-tram-glass: #fff4e3;
+  --timeline-tram-outline: #381e12;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  color: #fff7ee;
+}
+
+.plan-timeline-line {
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--timeline-marker-size) / 2);
+  inset-inline-start: calc(var(--timeline-gutter) / 2 - 2px);
+  width: 4px;
+  height: calc(100% - var(--timeline-marker-size) / 2);
+  color: var(--timeline-line);
+  pointer-events: none;
+}
+
+.plan-timeline-row {
+  display: grid;
+  grid-template-columns: var(--timeline-gutter) minmax(0, 1fr);
+  column-gap: var(--timeline-gap);
+  align-items: center;
+}
+
+.plan-timeline-stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.plan-timeline-stop::before {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  inset-inline-start: 50%;
+  inset-inline-end: calc(0px - var(--timeline-gap));
+  height: 1px;
+  border-radius: 999px;
+  background-color: var(--timeline-line);
+  content: "";
+}
+
+.plan-timeline-number {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: var(--timeline-marker-size);
+  height: var(--timeline-marker-size);
+  border: 1px solid var(--timeline-line);
+  border-radius: 50%;
+  background-color: var(--timeline-number-bg);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-timeline-origin {
+  align-self: start;
+  background-color: var(--timeline-accent);
+  color: var(--timeline-background);
+}
+
+.plan-timeline-vehicle {
+  display: grid;
+  place-items: center;
+  width: var(--timeline-gutter);
+  height: var(--timeline-gutter);
+  border-radius: 50%;
+  background-color: var(--timeline-background);
+  color: var(--timeline-accent);
+}
+
+.plan-timeline-muted {
+  color: var(--timeline-muted);
+}
+
+.plan-timeline-link {
+  color: var(--timeline-accent);
+}
+
+.plan-timeline-link:hover {
+  color: inherit;
+}
+
+html[data-high-contrast="true"] .plan-timeline {
+  --timeline-background: #0f172a;
+  --timeline-line: #fff;
+  --timeline-muted: #fff;
+  --timeline-accent: #ffde9a;
+  --timeline-number-bg: #000;
+  --timeline-tram-roof: #fff;
+  --timeline-tram-body: #ffde9a;
+  --timeline-tram-glass: #fff;
+  --timeline-tram-outline: #000;
+  color: #fff;
+}
+
+html[data-high-contrast="true"] .plan-timeline-link:focus-visible {
+  outline-color: #fff;
 }
 
 /* Event postcards use a message area and a ruled address area. */

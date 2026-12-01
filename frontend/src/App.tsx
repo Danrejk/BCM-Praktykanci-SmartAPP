@@ -250,7 +250,7 @@ function DeskApplicationContent() {
     const budgetStr = budgetVal === null ? "bez limitu" : `${budgetVal} zł`;
     const interestsStr = buildInterestsQuery(formState) ?? "brak";
     const guidance =
-      "Język UI zmieniasz narzędziem set_ui_language(language). Prośbę o park, kawiarnię lub muzeum na mapie przekazuj przez modify_day_plan(instruction=...).";
+      "Język UI zmieniasz narzędziem set_ui_language(language). Prośbę o park, kawiarnię lub muzeum na mapie przekazuj przez modify_day_plan(instruction=...). Zmianę startu aktualnej trasy przekaż przez modify_day_plan z instruction w formie: Zmień start na <pełna ulica i numer>. Zachowaj dokładny numer budynku podany przez użytkownika.";
     if (screen === "workspace" && activePlan) {
       const stops = activePlan.items
         .map(
@@ -403,7 +403,7 @@ function DeskApplicationContent() {
   const displayWeather = activePlan?.weather ?? navWeather;
 
   return (
-    <DeskBackdrop>
+    <div className="w-screen h-screen min-w-[1180px] overflow-hidden flex flex-col">
       <TopNavbar
         weather={displayWeather}
         weatherLoading={weatherLoading && !activePlan}
@@ -416,7 +416,8 @@ function DeskApplicationContent() {
         isOnWorkspace={screen === "workspace"}
       />
 
-      {screen === "start" && (
+      <DeskBackdrop>
+        {screen === "start" && (
         <StartDeskView
           formState={formState}
           onChangeForm={setFormState}
@@ -497,7 +498,8 @@ function DeskApplicationContent() {
         onClearEvents={voice.clearDebugEvents}
         onSendTextMessage={voice.sendTextMessage}
       />
-    </DeskBackdrop>
+      </DeskBackdrop>
+    </div>
   );
 }
 

@@ -76,15 +76,7 @@ def _compute_advisory(
     return None, None
 
 
-async def build_plan(
-    plan_id: str,
-    request: PlanGenerateRequest,
-    modifiers: PlanModifiers,
-    excluded_event_ids: list[str],
-) -> DayPlanResponse:
-    catalog.validate_nonnegative(request.max_budget, "Budżet")
-    catalog.validate_nonnegative(modifiers.max_distance_km, "Maksymalna odległość")
-    lower, upper = catalog.local_window(request.date, request.start_time, request.end_time)
+async def resolve_plan_origin(request: PlanGenerateRequest) -> tuple[str, tuple[float, float]]:
     origin_name = request.origin_district.strip()
     lat, lng = request.origin_lat, request.origin_lng
     if lat is not None or lng is not None:
@@ -101,6 +93,66 @@ async def build_plan(
             if point is None:
                 raise HTTPException(422, "Podaj rozpoznawalną dzielnicę, przystanek lub adres w Gdańsku.")
             origin = point.lat, point.lng
+            origin_name = point.display_name or origin_name
+    return origin_name, origin
+
+
+async def reroute_plan(request: PlanGenerateRequest, plan: DayPlanResponse) -> DayPlanResponse:
+    origin_name, origin = await resolve_plan_origin(request)
+    lower, upper = catalog.local_window(plan.date, plan.start_time, plan.end_time)
+    mode = plan.transport_mode
+    senior = request.user_mode == "senior"
+    items = []
+    for item in plan.items:
+        event = item.event
+        leg = item.transit_from_prev
+        updates = {}
+        if not items:
+            leg = await build_transit_leg(
+                *origin, event.lat, event.lng, senior_mode=senior,
+                transport_mode=mode, avoid_transfers=request.avoid_transfers, route_date=plan.date,
+            )
+            travel = timedelta(minutes=leg.duration_min)
+            start = db.event_datetime(f"{plan.date}T{item.scheduled_start}:00")
+            end = db.event_datetime(f"{plan.date}T{item.scheduled_end_est}:00")
+            departure = start - travel
+            if item.place_kind and len(plan.items) == 1:
+                arrival = lower + travel
+                end = min(upper, arrival + (end - start))
+                if end - arrival < timedelta(minutes=15):
+                    raise HTTPException(422, "Z nowego startu brakuje czasu na wizytę w wybranym miejscu.")
+                departure = lower
+                updates.update(scheduled_start=arrival.strftime("%H:%M"), scheduled_end_est=end.strftime("%H:%M"))
+                event = event.model_copy(update={"start_time": arrival.isoformat()})
+            elif departure < lower - timedelta(minutes=25):
+                raise HTTPException(422, "Z nowego startu nie zdążysz na pierwszy punkt planu. Podaj wcześniejszą godzinę rozpoczęcia.")
+            leg.departure_time = departure.strftime("%H:%M")
+        updates.update(
+            event=event.model_copy(update={"distance_km": round(haversine_km(*origin, event.lat, event.lng), 2)}),
+            transit_from_prev=leg,
+        )
+        items.append(item.model_copy(update=updates))
+    distance = sum(item.transit_from_prev.distance_km for item in items if item.transit_from_prev)
+    advisory, suggested = _compute_advisory(mode, plan.weather, senior, request.accessibility_needed, distance)
+    summary = build_voice_summary(items, plan.weather, plan.total_cost_pln, plan.has_unknown_prices,
+                                  request.user_mode, plan.known_cost_sum_pln)
+    return plan.model_copy(update={
+        "origin_district": origin_name, "origin_lat": origin[0], "origin_lng": origin[1],
+        "items": items, "transport_advisory": advisory, "suggested_mode": suggested,
+        "modification_applied": True, "voice_summary": f"Nowy start: {origin_name}. {summary}",
+    })
+
+
+async def build_plan(
+    plan_id: str,
+    request: PlanGenerateRequest,
+    modifiers: PlanModifiers,
+    excluded_event_ids: list[str],
+) -> DayPlanResponse:
+    catalog.validate_nonnegative(request.max_budget, "Budżet")
+    catalog.validate_nonnegative(modifiers.max_distance_km, "Maksymalna odległość")
+    lower, upper = catalog.local_window(request.date, request.start_time, request.end_time)
+    origin_name, origin = await resolve_plan_origin(request)
 
     day = lower.date().isoformat()
     weather = await get_weather_for_window(day, request.start_time, request.end_time)
