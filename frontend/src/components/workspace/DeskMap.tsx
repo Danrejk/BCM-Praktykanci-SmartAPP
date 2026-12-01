@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import L from "leaflet";
 import {
   MapContainer,
@@ -80,16 +80,25 @@ function MapViewportController({
   planId,
 }: MapViewportControllerProps) {
   const map = useMap();
+  const lastViewport = useRef<{ map: L.Map; key: string } | null>(null);
 
   useEffect(() => {
     try {
-      map.invalidateSize();
+      map.invalidateSize({ pan: false });
     } catch {
       // Ignore in zero-size headless test containers
     }
   }, [map, planId]);
 
   useEffect(() => {
+    // Voice updates can rerender the map with new arrays for the same coordinates.
+    // Keep the user's pan and zoom until the plan geometry or selection changes.
+    const key = JSON.stringify([planId, originPoint, stopPoints, selectedOrder]);
+    if (lastViewport.current?.map === map && lastViewport.current.key === key) {
+      return;
+    }
+    lastViewport.current = { map, key };
+
     const container = map.getContainer();
     const canAnimate =
       Boolean(container) &&
