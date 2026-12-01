@@ -198,6 +198,26 @@ def parse_accessibility_strict(text: str | None, venue_name: str) -> Accessibili
 _venue_mem_cache: dict[tuple[str, str], tuple[float, float, str | None, str | None]] = {}
 
 
+def _venue_search_queries(venue_name: str, address: str | None) -> list[str]:
+    venue = venue_name.strip()
+    parts = [part.strip() for part in (address or "").split(",") if part.strip()]
+    # JSON-LD sometimes includes the venue and city before the actual street.
+    street_parts = [
+        part for part in parts
+        if strip_accents(part) not in {strip_accents(venue), "gdansk", "polska", "poland"}
+    ]
+    street = ", ".join(street_parts)
+    queries = []
+    if re.search(r"\d", street):
+        queries.append(f"{street}, Gdańsk")
+    if venue:
+        queries.append(", ".join(filter(None, (venue, street, "Gdańsk"))))
+        queries.append(f"{venue}, Gdańsk")
+    if street:
+        queries.append(f"{street}, Gdańsk")
+    return list(dict.fromkeys(queries))
+
+
 async def resolve_venue_location(
     venue_name: str,
     address: str | None = None,
@@ -215,17 +235,10 @@ async def resolve_venue_location(
             _venue_mem_cache[cache_key] = res
             return res
 
-    query = f"{venue_name}, {address}" if address else venue_name
-    geo = await geocode_gdansk(query, client=client)
-    if geo is not None:
-        res = (geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), address)
-        _venue_mem_cache[cache_key] = res
-        return res
-
-    if address:
-        geo_addr = await geocode_gdansk(address, client=client)
-        if geo_addr is not None:
-            res = (geo_addr.lat, geo_addr.lng, geo_addr.district or nearest_district_name(geo_addr.lat, geo_addr.lng), address)
+    for query in _venue_search_queries(venue_name, address):
+        geo = await geocode_gdansk(query, client=client)
+        if geo is not None:
+            res = (geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), address)
             _venue_mem_cache[cache_key] = res
             return res
 
