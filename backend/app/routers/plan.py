@@ -1,0 +1,73 @@
+from uuid import uuid4
+
+from fastapi import APIRouter, HTTPException
+from starlette.concurrency import run_in_threadpool
+
+from app import db
+from app.schemas import DayPlanResponse, PlanGenerateRequest, PlanModifiers, PlanModifyRequest
+from app.services.event_catalog import local_window
+from app.services.external.intent_service import parse_plan_rules
+from app.services.planner import build_plan
+
+router = APIRouter(prefix="/api/plan", tags=["plan"])
+REQUEST_FILTERS = {"start_time", "end_time", "max_budget", "indoor_only", "avoid_transfers", "accessibility_needed"}
+
+
+@router.post("", response_model=DayPlanResponse)
+async def generate_plan(request: PlanGenerateRequest) -> DayPlanResponse:
+    lower, _ = local_window(request.date, request.start_time, request.end_time)
+    active_request = request.model_copy(update={"date": lower.date().isoformat()})
+    plan_id = uuid4().hex
+    response = await build_plan(plan_id, active_request, PlanModifiers(), [])
+    await run_in_threadpool(db.insert_plan, db.PlanState(
+        original_request=request, request=active_request, response=response,
+    ))
+    return response
+
+
+@router.post("/modify", response_model=DayPlanResponse)
+async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
+    state = await run_in_threadpool(db.get_plan, request.plan_id)
+    if state is None:
+        raise HTTPException(404, "Nie znaleziono planu.")
+
+    parsed = parse_plan_rules(request.instruction) if request.instruction else PlanModifiers()
+    changes = parsed.model_dump(exclude_defaults=True)
+    explicit = request.model_dump(
+        exclude={"plan_id", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
+    )
+    changes.update(explicit)
+    if changes.get("closer") and "max_distance_km" not in changes:
+        changes["max_distance_km"] = 2.5
+
+    excluded = set(state.excluded_event_ids)
+    excluded.update(request.exclude_event_ids)
+    if request.remove_item_order is not None:
+        item = next((item for item in state.response.items if item.order == request.remove_item_order), None)
+        if item is None:
+            raise HTTPException(422, "Wybierz istniejący punkt planu.")
+        excluded.add(item.event.id)
+    if not changes and excluded == set(state.excluded_event_ids):
+        return state.response.model_copy(update={
+            "voice_summary": "Co mam zmienić w planie, na przykład godzinę zakończenia, budżet lub odległość?",
+        })
+
+    filters = {name: value for name, value in changes.items() if name in REQUEST_FILTERS}
+    active_request = state.request.model_copy(update=filters)
+    modifiers = state.modifiers.model_copy(update=changes)
+    response = await build_plan(request.plan_id, active_request, modifiers, sorted(excluded))
+    updated = state.model_copy(update={
+        "request": active_request, "response": response, "modifiers": modifiers,
+        "excluded_event_ids": sorted(excluded),
+    })
+    if not await run_in_threadpool(db.replace_plan, updated):
+        raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
+    return response
+
+
+@router.get("/{plan_id}", response_model=DayPlanResponse)
+def get_plan(plan_id: str) -> DayPlanResponse:
+    state = db.get_plan(plan_id)
+    if state is None:
+        raise HTTPException(404, "Nie znaleziono planu.")
+    return state.response

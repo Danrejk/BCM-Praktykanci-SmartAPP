@@ -155,8 +155,12 @@ async def test_weather_window_rain_detection() -> None:
     clear_weather_cache()
 
 
-async def test_elevenlabs_token_endpoint_and_key_safety() -> None:
+async def test_elevenlabs_token_endpoint_and_key_safety(monkeypatch: pytest.MonkeyPatch) -> None:
     # 1) Without .env credentials, FastAPI health works and /api/elevenlabs/token returns clean 503
+    monkeypatch.setattr(
+        "app.services.external.elevenlabs.get_settings",
+        lambda: Settings(_env_file=None, elevenlabs_api_key="", elevenlabs_agent_id=""),
+    )
     with TestClient(app) as client:
         health = client.get("/api/health")
         assert health.status_code == 200

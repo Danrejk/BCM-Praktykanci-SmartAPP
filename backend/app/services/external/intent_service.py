@@ -23,7 +23,8 @@ _CATEGORY_SYNONYMS: dict[str, list[str]] = {
 }
 
 
-def _parse_rules(instruction: str) -> PlanModifiers:
+def parse_plan_rules(instruction: str) -> PlanModifiers:
+    """Parse without the optional external intent service."""
     norm = _norm(instruction)
     mods = PlanModifiers()
 
@@ -47,7 +48,7 @@ def _parse_rules(instruction: str) -> PlanModifiers:
     elif any(kw in norm for kw in ("taniej", "za drogo", "mniejszy budzet", "cheaper")):
         mods.cheaper = True
 
-    budget_match = re.search(r"(?:do|maks(?:ymalnie)?|max|budzet)\s*(\d+(?:[.,]\d+)?)\s*(?:zl|pln)?", norm)
+    budget_match = re.search(r"(?:maks(?:ymalnie)?|max|budzet)\s*(\d+(?:[.,]\d+)?)(?![\d:.,])(?:\s*(?:zl|pln))?(?!\s*km)", norm)
     if budget_match:
         mods.max_budget = float(budget_match.group(1).replace(",", "."))
         mods.cheaper = True
@@ -151,6 +152,6 @@ async def parse_modify_instruction(instruction: str) -> PlanModifiers:
     if not cleaned:
         return PlanModifiers()
 
-    rule_mods = _parse_rules(cleaned)
+    rule_mods = parse_plan_rules(cleaned)
     jev_mods = await _try_parse_with_jev(cleaned, rule_mods)
     return jev_mods or rule_mods
