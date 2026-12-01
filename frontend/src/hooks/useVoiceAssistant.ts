@@ -587,6 +587,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             params.accessibility_needed
           );
           const removeItemOrder = normalizeNumberParam(params.remove_item_order);
+          const originDistrict =
+            typeof params.origin_district === "string" ? params.origin_district.trim() || undefined : undefined;
           const instruction = isSpokenPlaceRequest(lastUserMessageRef.current)
             ? lastUserMessageRef.current
             : typeof params.instruction === "string"
@@ -595,6 +597,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
 
           if (optionsRef.current.interactionStage === "notepad") {
             optionsRef.current.onNotepadDraftUpdated?.({
+              origin_district: originDistrict,
               date,
               start_time: startTime,
               end_time: endTime,
@@ -624,6 +627,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               plan_id: currentPlanId,
+              origin_district: originDistrict,
               date,
               different_plan: differentPlan,
               closer,
@@ -640,7 +644,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             }),
           });
           if (!res.ok) {
-            const errTxt = "Przepraszam, nie udało się zmodyfikować bieżącego planu.";
+            const error = await res.json().catch(() => null);
+            const errTxt = typeof error?.detail === "string"
+              ? error.detail
+              : "Nie udało się zmodyfikować bieżącego planu.";
             pushDebug("error", `modify_day_plan HTTP ${res.status}`, errTxt);
             return errTxt;
           }

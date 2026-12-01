@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import dataclass
 import json
 import math
+import re
 import unicodedata
 
 import httpx
@@ -207,7 +208,9 @@ async def geocode_gdansk(
         return GeocodedPoint(lat=lat, lng=lng, district=exact_district, display_name=exact_district)
 
     # 2. Persistent disk cache
-    cache_key = _strip_accents(cleaned)
+    normalized_query = _strip_accents(cleaned)
+    house = re.search(r"\s(\d+[a-z]?(?:/\d+[a-z]?)?)$", normalized_query.split(",")[0].strip())
+    cache_key = f"address:{normalized_query}" if house else normalized_query
     cache = _load_geocode_cache()
     if cache_key in cache:
         entry = cache[cache_key]
@@ -221,7 +224,7 @@ async def geocode_gdansk(
         )
 
     # 3. Nominatim OSM bounded to Gdańsk
-    search_q = cleaned if "gdansk" in cache_key else f"{cleaned}, Gdańsk, Polska"
+    search_q = cleaned if "gdansk" in normalized_query else f"{cleaned}, Gdańsk, Polska"
     owns_client = client is None
     http = client or httpx.AsyncClient(timeout=8.0)
     try:
@@ -231,7 +234,8 @@ async def geocode_gdansk(
                 params={
                     "q": search_q,
                     "format": "json",
-                    "limit": 1,
+                    "limit": 5 if house else 1,
+                    "addressdetails": 1,
                     "viewbox": "18.42,54.46,18.95,54.27",
                     "bounded": 1,
                 },
@@ -246,6 +250,11 @@ async def geocode_gdansk(
         if owns_client:
             await http.aclose()
 
+    if house:
+        items = [
+            item for item in items
+            if _strip_accents(item.get("address", {}).get("house_number", "")) == house[1]
+        ]
     if not items:
         return None
 

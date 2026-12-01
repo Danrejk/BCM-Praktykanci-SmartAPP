@@ -4,6 +4,7 @@ from app import db
 from app.main import app
 from app.schemas import Event, TransitLeg, WeatherSummary
 from app.services import planner
+from app.services.external.geocoding import GeocodedPoint
 
 DAY = "2026-12-10"
 
@@ -61,6 +62,31 @@ def test_search_and_plan_round_trip(tmp_path, monkeypatch):
         assert modified.json()["end_time"] == "17:00"
         assert db.get_plan(plan_id).request.max_budget == 20
         assert client.get(f"/api/plan/{plan_id}").json() == modified.json()
+
+        async def geocode(query):
+            assert query == "al. Grunwaldzką 141"
+            return GeocodedPoint(54.381, 18.600, display_name="al. Grunwaldzka 141, Gdańsk")
+
+        calls = []
+
+        async def reroute(*coords, **kwargs):
+            calls.append(coords)
+            return TransitLeg(mode="walk", duration_min=20, distance_km=1.2, route_url="https://example.test/new")
+
+        monkeypatch.setattr(planner, "geocode_gdansk", geocode)
+        monkeypatch.setattr(planner, "build_transit_leg", reroute)
+        changed = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Zmień start na al. Grunwaldzką 141, ale zachowaj cel.",
+        })
+        assert changed.status_code == 200
+        route = changed.json()
+        assert route["origin_district"] == "al. Grunwaldzka 141, Gdańsk"
+        assert [item["event"]["id"] for item in route["items"]] == [
+            item["event"]["id"] for item in modified.json()["items"]
+        ]
+        assert calls == [(54.381, 18.600, 54.38, 18.61)]
+        assert route["items"][0]["transit_from_prev"]["departure_time"] == "13:40"
+        assert client.get(f"/api/plan/{plan_id}").json() == route
 
 
 def test_unknown_end_time_allows_subsequent_events(tmp_path, monkeypatch):

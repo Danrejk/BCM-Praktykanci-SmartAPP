@@ -1,3 +1,4 @@
+import re
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
@@ -12,7 +13,7 @@ from app.services.external.intent_service import (
     parse_modify_instruction,
 )
 from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent
-from app.services.planner import build_plan
+from app.services.planner import build_plan, reroute_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
 REQUEST_FILTERS = {
@@ -25,6 +26,12 @@ REQUEST_FILTERS = {
     "accessibility_needed",
     "transport_mode",
 }
+START_CHANGE = re.compile(
+    r"^(?:proszę\s+)?(?:zmie[nń](?:my)?\s+(?:punkt\s+)?start(?:owy)?\s+na\s+"
+    r"|(?:start|punkt startowy)\s*:\s*|(?:ruszam|startuj[eę])\s+(?:z|ze|od)\s+)"
+    r"(?P<address>.+?)(?:\s*[,.;]?\s+(?:ale\s+)?(?:zachowaj|zostaw|bez zmiany|do tego samego)\b.*)?[.!?]?$",
+    re.IGNORECASE,
+)
 
 
 @router.post("", response_model=DayPlanResponse)
@@ -48,6 +55,26 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     state = await run_in_threadpool(db.get_plan, request.plan_id)
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
+
+    start_change = START_CHANGE.fullmatch((request.instruction or "").strip())
+    origin = request.origin_district if request.origin_district is not None else (
+        start_change["address"] if start_change else None
+    )
+    if origin is not None:
+        active_request = state.request.model_copy(update={
+            "origin_district": origin, "origin_lat": None, "origin_lng": None,
+        })
+        plan = state.response
+        if request.start_time is not None:
+            active_request = active_request.model_copy(update={"start_time": request.start_time})
+            plan = plan.model_copy(update={"start_time": request.start_time})
+        response = await reroute_plan(active_request, plan)
+        if request.preview:
+            return response.model_copy(update={"modification_applied": False})
+        updated = state.model_copy(update={"request": active_request, "response": response})
+        if not await run_in_threadpool(db.replace_plan, updated):
+            raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
+        return response
 
     asks_for_place = bool(place_intent(request.instruction)) or places_only_intent(request.instruction)
     asks_for_events = events_only_intent(request.instruction)

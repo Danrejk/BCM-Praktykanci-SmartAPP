@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import L from "leaflet";
 import { UiPreferencesProvider } from "../context/UiPreferencesContext";
+import { DeskMap } from "../components/workspace/DeskMap";
 import { EventDetailSheet } from "../components/workspace/EventDetailSheet";
 import { PostcardCard } from "../components/workspace/PostcardCard";
 import type { ResolvedPlanStop } from "../components/workspace/PostcardColumn";
-import type { Event } from "../types/api";
+import type { DayPlanResponse, Event } from "../types/api";
 import { getEventImageUrl, getFallbackEventImage } from "../utils/eventImages";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -54,6 +56,60 @@ function makeStop(event: Event): ResolvedPlanStop {
     isUsingRainBackup: false,
   };
 }
+
+it("preserves the map viewport across rerenders and focuses a newly selected stop", () => {
+  const stop = makeStop(makeEvent());
+  const plan: DayPlanResponse = {
+    plan_id: "viewport-test",
+    origin_district: "Wrzeszcz",
+    origin_lat: 54.3774,
+    origin_lng: 18.6056,
+    date: "2026-12-01",
+    start_time: "17:00",
+    end_time: "20:00",
+    total_cost_pln: 0,
+    known_cost_sum_pln: 0,
+    has_unknown_prices: false,
+    weather: {
+      will_rain: false,
+      temp_c: null,
+      max_precip_prob_pct: null,
+      rain_hours: [],
+      description: "Pogodnie",
+    },
+    items: [stop.item],
+    voice_summary: "",
+  };
+  const onSelectStop = vi.fn();
+  const view = (selectedOrder: number | null) => (
+    <UiPreferencesProvider>
+      <DeskMap
+        plan={plan}
+        resolvedStops={[stop]}
+        activeTab="A"
+        selectedOrder={selectedOrder}
+        onSelectStop={onSelectStop}
+      />
+    </UiPreferencesProvider>
+  );
+  const { rerender } = render(view(null));
+  const setView = vi.spyOn(L.Map.prototype, "setView");
+  try {
+    rerender(view(null));
+    expect(setView).not.toHaveBeenCalled();
+
+    rerender(view(1));
+    expect(setView).toHaveBeenCalledWith(
+      [stop.displayedEvent.lat, stop.displayedEvent.lng], 14, expect.objectContaining({ animate: false })
+    );
+
+    setView.mockClear();
+    rerender(view(1));
+    expect(setView).not.toHaveBeenCalled();
+  } finally {
+    setView.mockRestore();
+  }
+});
 
 describe("Postcard polish & event images", () => {
   it("resolves safe http image_url or falls back to category illustration", () => {

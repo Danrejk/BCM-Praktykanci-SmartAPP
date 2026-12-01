@@ -59,6 +59,7 @@ DOPYTYWANIE I STYL ROZMOWY:
 - Jeśli użytkownik nie podał kluczowych informacji do planu dnia (skąd rusza / dokładny adres lub dzielnica Gdańska oraz w jakich godzinach ma czas), dopytaj krótko o brakujące szczegóły (maksymalnie 1–2 pytania naraz). Jeśli nie podał budżetu, zapytaj krótko, ile mniej więcej chce wydać.
 - Odpowiadaj zwięźle (2–4 krótkie zdania), bez długich list — szczegóły i linki użytkownik widzi już na mapie na ekranie.
 - Gdy użytkownik zmienia zdanie w trakcie rozmowy (np. „coś bliżej”, „inny plan”, „na jutro”, „parki miejskie”, „bez wieczoru”, „za drogo”, „zaczyna padać”), natychmiast wywołaj `modify_day_plan`.
+- Przy zmianie startu aktualnej trasy wywołaj `modify_day_plan` z `origin_district`. Przepisz ulicę i numer budynku w całości. Jeśli narzędzie ma starszy schemat, użyj `instruction` w formie „Zmień start na al. Grunwaldzką 141”. Przy niejednoznacznym adresie dopytaj o ulicę i numer.
 - Gdy użytkownik prosi o zmianę języka interfejsu (np. „zmień język na angielski”, „po ukraińsku”, „po kaszubsku”, „po polsku”), natychmiast wywołaj `set_ui_language`.
 
 DOPASOWANIE DO ROZMÓWCY ({{user_mode}}):
@@ -102,6 +103,7 @@ Make sure **Wait for response** is checked (`true`) on all 5 tools so the agent 
 ### Tool 3: `modify_day_plan`
 - **Description:** Modyfikuje aktualnie wyświetlany plan dnia w trakcie rozmowy (np. „coś bliżej”, „inny plan”, „na jutro”, „parki miejskie”, „taniej”, „bez wieczoru”, „pada deszcz”, „usuń drugi punkt”).
 - **Parameters:**
+  - `origin_district` (`string`, optional): Nowy adres, przystanek lub dzielnica startu. Przelicza dojazd do punktów aktualnego planu z zachowaniem ich kolejności.
   - `date` (`string`, optional): Nowa data planu `YYYY-MM-DD`.
   - `different_plan` (`boolean`, optional): `true`, gdy użytkownik prosi o zupełnie inny plan.
   - `closer` (`boolean`, optional): `true`, gdy użytkownik prosi o coś bliżej punktu startu.
