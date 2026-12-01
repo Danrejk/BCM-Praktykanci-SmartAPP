@@ -365,6 +365,12 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
         screen.getByText("Spacer architektoniczny po Stoczni")
       ).toBeInTheDocument();
     });
+
+    const workspaceCaptions = screen.getByRole("log", { name: /Napisy na żywo/i });
+    expect(workspaceCaptions).toHaveTextContent(/Ty: Mieszkam na Zaspie/i);
+    expect(workspaceCaptions).toHaveTextContent(/Pomocnik: Już wpisuję te dane/i);
+    expect(workspaceCaptions).not.toHaveTextContent(/Wypełniono notes/i);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("renders Screen 2 postcards with strict 'brak danych', C3 detail sheet, Plan B rain swap, item swap, drawer quick commands, and voice focus_on_event", async () => {

@@ -248,10 +248,8 @@ export function MainDeskView({
             pushToTalk={voicePushToTalk}
             onSetMicMuted={onSetVoiceMicMuted}
             onTogglePushToTalk={onToggleVoicePushToTalk}
-            isModifying={isModifying}
             onStart={onStartVoice}
             onStop={onStopVoice}
-            onSubmitInstruction={(instruction) => onModifyPlan({ instruction })}
           />
         </div>
         <div className="relative min-h-0 flex-1 overflow-hidden">
