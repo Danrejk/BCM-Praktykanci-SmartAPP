@@ -186,6 +186,7 @@ class DayPlanResponse(BaseModel):
     weather: WeatherSummary
     items: list[PlanItem]
     voice_summary: str                     # Krótkie podsumowanie bez halucynacji dla ElevenLabs
+    modification_applied: bool = True
 
 
 class ConversationTokenResponse(BaseModel):

@@ -28,6 +28,9 @@ def parse_plan_rules(instruction: str) -> PlanModifiers:
     norm = _norm(instruction)
     mods = PlanModifiers()
 
+    if re.search(r"\b(?:inny plan|cos innego|inne propozycje|wymien plan|another plan)\b", norm):
+        mods.different_plan = True
+
     # 1. Distance ("coś bliżej", "za daleko", "niedaleko", "closer", "ближче")
     if any(kw in norm for kw in ("blizej", "za daleko", "niedaleko", "w poblizu", "closer", "nearby", "blyzhche")):
         mods.closer = True

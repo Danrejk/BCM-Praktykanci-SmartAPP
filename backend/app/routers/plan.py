@@ -47,21 +47,34 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if "different_plan" not in request.model_fields_set:
         explicit.pop("different_plan", None)
     changes.update(explicit)
+    different_plan = changes.pop("different_plan", False)
     if changes.get("closer") and "max_distance_km" not in changes:
         changes["max_distance_km"] = 2.5
     if changes.get("cheaper") and "max_budget" not in changes and state.response.known_cost_sum_pln > 0:
         cur_sum = state.response.known_cost_sum_pln
         changes["max_budget"] = 0.0 if cur_sum <= 15 else round(cur_sum * 0.5, 2)
 
-    excluded = set(state.excluded_event_ids)
-    excluded.update(request.exclude_event_ids)
+    current_ids = {item.event.id for item in state.response.items}
+    requested_exclusions = set(request.exclude_event_ids)
+    # Older clients implement "Inny plan" by sending their accumulated history.
+    legacy_different_plan = (
+        request.remove_item_order is None
+        and bool(current_ids)
+        and current_ids <= requested_exclusions
+        and "different_plan" not in request.model_fields_set
+    )
+    different_plan = different_plan or legacy_different_plan
+    excluded = set(state.excluded_event_ids) | requested_exclusions
+    if different_plan:
+        excluded.update(current_ids)
     if request.remove_item_order is not None:
         item = next((item for item in state.response.items if item.order == request.remove_item_order), None)
         if item is None:
             raise HTTPException(422, "Wybierz istniejący punkt planu.")
         excluded.add(item.event.id)
-    if not changes and excluded == set(state.excluded_event_ids):
+    if not different_plan and not changes and excluded == set(state.excluded_event_ids):
         return state.response.model_copy(update={
+            "modification_applied": False,
             "voice_summary": "Co mam zmienić w planie, na przykład godzinę zakończenia, budżet lub odległość?",
         })
 
@@ -69,6 +82,22 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     active_request = state.request.model_copy(update=filters)
     modifiers = state.modifiers.model_copy(update=changes)
     response = await build_plan(request.plan_id, active_request, modifiers, sorted(excluded))
+    if different_plan and not response.items:
+        # Cycle back to previous suggestions, keeping the visible plan excluded.
+        retry_excluded = current_ids | (set() if legacy_different_plan else requested_exclusions)
+        if retry_excluded != excluded:
+            response = await build_plan(
+                request.plan_id, active_request, modifiers, sorted(retry_excluded),
+            )
+            excluded = retry_excluded
+        if not response.items:
+            return state.response.model_copy(update={
+                "modification_applied": False,
+                "voice_summary": (
+                    "Nie ma innych propozycji w tych godzinach i z tymi filtrami. "
+                    "Zostawiam obecny plan."
+                ),
+            })
     updated = state.model_copy(update={
         "request": active_request, "response": response, "modifiers": modifiers,
         "excluded_event_ids": sorted(excluded),
