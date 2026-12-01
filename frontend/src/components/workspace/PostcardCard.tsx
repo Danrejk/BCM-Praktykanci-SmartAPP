@@ -95,9 +95,9 @@ export function PostcardCard({
             </span>
           </span>
 
-          <span className="text-[11px] text-desk-inkMuted">
+          {!item.place_kind && <span className="text-[11px] text-desk-inkMuted">
             ({t.cardOfficialEnd}: {officialEndDisplay})
-          </span>
+          </span>}
         </div>
 
         {/* Postage Stamp Category Badge */}

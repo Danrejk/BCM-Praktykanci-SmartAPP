@@ -168,10 +168,10 @@ export function EventDetailSheet({
                 {item.scheduled_start} – {item.scheduled_end_est}
               </strong>
             </div>
-            <div>
+            {!item.place_kind && <div>
               <span className="text-desk-inkMuted">{t.cardOfficialEnd}: </span>
               <strong>{formatEventTime(displayedEvent.end_time, t.noData)}</strong>
-            </div>
+            </div>}
             <div className="col-span-2 flex items-center gap-1.5">
               <Coins className="h-3.5 w-3.5 text-desk-brass" aria-hidden="true" />
               <span className="text-desk-inkMuted">{t.cardPriceLabel}: </span>

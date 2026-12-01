@@ -7,6 +7,7 @@ from app import db
 from app.schemas import DayPlanResponse, PlanGenerateRequest, PlanModifiers, PlanModifyRequest
 from app.services.event_catalog import local_window
 from app.services.external.intent_service import parse_modify_instruction
+from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent
 from app.services.planner import build_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
@@ -39,10 +40,19 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
 
-    parsed = await parse_modify_instruction(request.instruction) if request.instruction else PlanModifiers()
+    asks_for_place = bool(place_intent(request.instruction)) or places_only_intent(request.instruction)
+    asks_for_events = events_only_intent(request.instruction)
+    if asks_for_place:
+        parsed = PlanModifiers(place_query=request.instruction)
+    elif not asks_for_events:
+        parsed = await parse_modify_instruction(request.instruction) if request.instruction else PlanModifiers()
+    else:
+        parsed = PlanModifiers()
     changes = parsed.model_dump(exclude_defaults=True)
+    if asks_for_events:
+        changes["place_query"] = ""
     explicit = request.model_dump(
-        exclude={"plan_id", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
+        exclude={"plan_id", "preview", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
     )
     changes.update(explicit)
     if changes.get("closer") and "max_distance_km" not in changes:
@@ -67,6 +77,22 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     active_request = state.request.model_copy(update=filters)
     modifiers = state.modifiers.model_copy(update=changes)
     response = await build_plan(request.plan_id, active_request, modifiers, sorted(excluded))
+    if request.preview:
+        if response.items and response.items[0].place_kind:
+            item = response.items[0]
+            free = " Wstęp jest bezpłatny." if item.event.is_free else " Koszt: brak potwierdzenia."
+            summary = (
+                f"Propozycja z katalogu miejsc: {item.event.title}, "
+                f"proponowana pora {item.scheduled_start}–{item.scheduled_end_est}.{free} "
+                "Plan na mapie jeszcze się nie zmienił. Zapytaj, czy dodać to miejsce zamiast dotychczasowych punktów."
+            )
+            return response.model_copy(update={"voice_summary": summary, "modification_applied": False})
+        return response.model_copy(update={"modification_applied": False})
+    if asks_for_place and not response.items and state.response.items:
+        return state.response.model_copy(update={
+            "voice_summary": f"{response.voice_summary} Dotychczasowy plan pozostał bez zmian.",
+            "modification_applied": False,
+        })
     updated = state.model_copy(update={
         "request": active_request, "response": response, "modifiers": modifiers,
         "excluded_event_ids": sorted(excluded),

@@ -198,6 +198,7 @@ function DeskApplicationContent() {
   }, []);
 
   const contextSnapshot = useMemo(() => {
+    const placeGuidance = "Plan może zawierać stałe miejsca z katalogu: parki, kawiarnie i muzea. Prośbę o spacer lub wizytę w miejscu przekaż do narzędzia planu z nazwą miejsca. Przy zmianie aktywnego planu użyj modify_day_plan i przekaż prośbę w instruction. O punkcie na mapie mów po otrzymaniu wyniku narzędzia.";
     const budgetVal = sliderToMaxBudget(formState.budgetSlider);
     const budgetStr = budgetVal === null ? "bez limitu" : `${budgetVal} zł`;
     const interestsStr = buildInterestsQuery(formState) ?? "brak";
@@ -208,9 +209,9 @@ function DeskApplicationContent() {
             `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
         )
         .join("; ");
-      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}.`;
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. ${placeGuidance}`;
     }
-    return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj). Aktualne pola notesu: dzielnica="${formState.originDistrict}", godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}.`;
+    return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj). Aktualne pola notesu: dzielnica="${formState.originDistrict}", godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. ${placeGuidance}`;
   }, [activePlan, formState, screen]);
 
   const voice = useVoiceAssistant({
