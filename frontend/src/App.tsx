@@ -1,0 +1,371 @@
+import { useCallback, useState } from "react";
+import {
+  BUDGET_UNLIMITED_STEP,
+  buildInterestsQuery,
+  INTEREST_CATEGORIES,
+  maxBudgetToSlider,
+  sliderToMaxBudget,
+  type NotepadFormState,
+} from "./components/landing/CompactNotepad";
+import { StartDeskView } from "./components/landing/StartDeskView";
+import { DeskBackdrop } from "./components/layout/DeskBackdrop";
+import { TopNavbar } from "./components/layout/TopNavbar";
+import { ApiStatusCard } from "./components/shared/ApiStatusCard";
+import { LoadingDeskOverlay } from "./components/shared/LoadingDeskOverlay";
+import type { QuickModifyPayload } from "./components/workspace/EditPlanDrawer";
+import { MainDeskView } from "./components/workspace/MainDeskView";
+import {
+  UiPreferencesProvider,
+  useUiPreferences,
+} from "./context/UiPreferencesContext";
+import {
+  useVoiceAssistant,
+  type NotepadVoiceDraft,
+} from "./hooks/useVoiceAssistant";
+import { useWeather } from "./hooks/useWeather";
+import { generateDayPlan, modifyDayPlan } from "./services/apiClient";
+import type { DayPlanResponse, Event, PlanGenerateRequest } from "./types/api";
+import { DEFAULT_ORIGIN_DISTRICT, stripAccents } from "./utils/gdanskDistricts";
+
+type DeskScreenState = "start" | "loading" | "workspace" | "api_status";
+
+function parseVoiceInterests(rawInterests: string): {
+  matchedCategories: string[];
+  customRemainder: string;
+} {
+  const norm = stripAccents(rawInterests);
+  const matched: string[] = [];
+
+  for (const cat of INTEREST_CATEGORIES) {
+    const stem = stripAccents(cat.key.split(" ")[0]);
+    if (stem && norm.includes(stem)) {
+      matched.push(cat.key);
+    }
+  }
+
+  return {
+    matchedCategories: matched,
+    customRemainder: rawInterests.trim(),
+  };
+}
+
+function DeskApplicationContent() {
+  const {
+    language,
+    t,
+    userMode,
+    domesticProfile,
+    savedOriginDistrict,
+    setSavedOriginDistrict,
+  } = useUiPreferences();
+
+  const [screen, setScreen] = useState<DeskScreenState>("start");
+  const [formState, setFormState] = useState<NotepadFormState>(() => ({
+    originDistrict: savedOriginDistrict || DEFAULT_ORIGIN_DISTRICT,
+    age: domesticProfile === "senior" ? 68 : 30,
+    startTime: "12:00",
+    endTime: "20:00",
+    budgetSlider: BUDGET_UNLIMITED_STEP,
+    selectedCategories: [],
+    customInterest: "",
+    accessibilityNeeded: domesticProfile === "senior",
+    avoidTransfers: domesticProfile === "senior",
+    withChildren: domesticProfile === "family",
+    indoorOnly: false,
+  }));
+
+  const [activePlan, setActivePlan] = useState<DayPlanResponse | null>(null);
+  const [excludedEventIds, setExcludedEventIds] = useState<string[]>([]);
+  const [searchedEvents, setSearchedEvents] = useState<Event[]>([]);
+  const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
+  const [apiStatus, setApiStatus] = useState<{
+    kind: "error" | "empty";
+    detail?: string | null;
+  } | null>(null);
+  const [isModifying, setIsModifying] = useState<boolean>(false);
+  const [modificationNotice, setModificationNotice] = useState<string | null>(
+    null
+  );
+
+  // Voice-to-notepad visual highlight state on Screen 1
+  const [voiceFilledBanner, setVoiceFilledBanner] = useState<boolean>(false);
+  const [highlightedFields, setHighlightedFields] = useState<
+    ReadonlySet<string>
+  >(new Set());
+
+  const {
+    weather: navWeather,
+    isLoading: weatherLoading,
+    error: weatherError,
+    refresh: refreshWeather,
+  } = useWeather(formState.startTime, formState.endTime);
+
+  const handleNotepadVoiceDraft = useCallback(
+    (draft: NotepadVoiceDraft) => {
+      const updatedKeys = new Set<string>();
+
+      setFormState((prev) => {
+        const next = { ...prev };
+
+        if (draft.origin_district && draft.origin_district.trim()) {
+          next.originDistrict = draft.origin_district.trim();
+          setSavedOriginDistrict(next.originDistrict);
+          updatedKeys.add("origin_district");
+        }
+
+        if (draft.start_time && /^\d{2}:\d{2}$/.test(draft.start_time.trim())) {
+          next.startTime = draft.start_time.trim();
+          updatedKeys.add("hours");
+        }
+
+        if (draft.end_time && /^\d{2}:\d{2}$/.test(draft.end_time.trim())) {
+          next.endTime = draft.end_time.trim();
+          updatedKeys.add("hours");
+        }
+
+        if (draft.max_budget !== undefined) {
+          next.budgetSlider = maxBudgetToSlider(draft.max_budget);
+          updatedKeys.add("max_budget");
+        }
+
+        if (draft.interests && draft.interests.trim()) {
+          const parsed = parseVoiceInterests(draft.interests);
+          next.selectedCategories = Array.from(
+            new Set([...prev.selectedCategories, ...parsed.matchedCategories])
+          );
+          next.customInterest = parsed.customRemainder;
+          updatedKeys.add("interests");
+        }
+
+        if (typeof draft.avoid_transfers === "boolean") {
+          next.avoidTransfers = draft.avoid_transfers;
+        }
+
+        if (typeof draft.accessibility_needed === "boolean") {
+          next.accessibilityNeeded = draft.accessibility_needed;
+        }
+
+        if (typeof draft.indoor_only === "boolean") {
+          next.indoorOnly = draft.indoor_only;
+        }
+
+        return next;
+      });
+
+      setHighlightedFields(updatedKeys);
+      setVoiceFilledBanner(true);
+    },
+    [setSavedOriginDistrict]
+  );
+
+  const handleVoicePlanUpdated = useCallback((plan: DayPlanResponse) => {
+    if (!plan.items || plan.items.length === 0) {
+      setModificationNotice(t.emptyPlanDescription);
+      return;
+    }
+    setActivePlan(plan);
+    setModificationNotice(null);
+    setScreen("workspace");
+  }, [t.emptyPlanDescription]);
+
+  const handleVoiceEventsFound = useCallback((events: Event[]) => {
+    setSearchedEvents(events);
+  }, []);
+
+  const handleVoiceFocusEvent = useCallback((eventId: string) => {
+    setFocusedEventId(eventId);
+  }, []);
+
+  const voice = useVoiceAssistant({
+    activePlanId: activePlan?.plan_id ?? null,
+    interactionStage: screen === "workspace" ? "workspace" : "notepad",
+    uiLanguage: language,
+    onNotepadDraftUpdated: handleNotepadVoiceDraft,
+    onPlanUpdated: handleVoicePlanUpdated,
+    onEventsFound: handleVoiceEventsFound,
+    onFocusEvent: handleVoiceFocusEvent,
+  });
+
+  const buildGeneratePayload = useCallback((): PlanGenerateRequest => {
+    const origin = formState.originDistrict.trim() || DEFAULT_ORIGIN_DISTRICT;
+    setSavedOriginDistrict(origin);
+
+    return {
+      origin_district: origin,
+      start_time: formState.startTime,
+      end_time: formState.endTime,
+      max_budget: sliderToMaxBudget(formState.budgetSlider),
+      interests: buildInterestsQuery(formState),
+      user_mode: userMode,
+      avoid_transfers: formState.avoidTransfers,
+      accessibility_needed: formState.accessibilityNeeded,
+      indoor_only: formState.indoorOnly,
+    };
+  }, [formState, setSavedOriginDistrict, userMode]);
+
+  const submitGeneratePlan = useCallback(async () => {
+    setScreen("loading");
+    setApiStatus(null);
+    setModificationNotice(null);
+    setVoiceFilledBanner(false);
+    setHighlightedFields(new Set());
+    setExcludedEventIds([]);
+
+    try {
+      const payload = buildGeneratePayload();
+      const plan = await generateDayPlan(payload);
+
+      if (!plan.items || plan.items.length === 0) {
+        setActivePlan(null);
+        setApiStatus({ kind: "empty", detail: null });
+        setScreen("api_status");
+        return;
+      }
+
+      setActivePlan(plan);
+      setScreen("workspace");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : null;
+      setActivePlan(null);
+      setApiStatus({ kind: "error", detail: msg });
+      setScreen("api_status");
+    }
+  }, [buildGeneratePayload]);
+
+  const handleModifyPlan = useCallback(
+    async (mods: QuickModifyPayload) => {
+      if (!activePlan) {
+        return;
+      }
+      setIsModifying(true);
+      setModificationNotice(null);
+
+      try {
+        const updated = await modifyDayPlan({
+          plan_id: activePlan.plan_id,
+          ...mods,
+        });
+
+        if (!updated.items || updated.items.length === 0) {
+          setModificationNotice(t.emptyPlanDescription);
+          return;
+        }
+
+        setActivePlan(updated);
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : t.errorBackendDescription;
+        setModificationNotice(msg);
+      } finally {
+        setIsModifying(false);
+      }
+    },
+    [activePlan, t.emptyPlanDescription, t.errorBackendDescription]
+  );
+
+  const handleReplaceSingleStop = useCallback(
+    (order: number, currentEventId: string) => {
+      const nextExcluded = Array.from(
+        new Set([...excludedEventIds, currentEventId])
+      );
+      setExcludedEventIds(nextExcluded);
+      void handleModifyPlan({
+        remove_item_order: order,
+        exclude_event_ids: nextExcluded,
+      });
+    },
+    [excludedEventIds, handleModifyPlan]
+  );
+
+  const handleRejectWholePlan = useCallback(() => {
+    if (!activePlan) {
+      return;
+    }
+    const currentIds = activePlan.items.map((i) => i.event.id);
+    const nextExcluded = Array.from(
+      new Set([...excludedEventIds, ...currentIds])
+    );
+    setExcludedEventIds(nextExcluded);
+    void handleModifyPlan({
+      exclude_event_ids: nextExcluded,
+    });
+  }, [activePlan, excludedEventIds, handleModifyPlan]);
+
+  const displayWeather = activePlan?.weather ?? navWeather;
+
+  return (
+    <DeskBackdrop>
+      <TopNavbar
+        weather={displayWeather}
+        weatherLoading={weatherLoading && !activePlan}
+        weatherError={activePlan ? null : weatherError}
+        onRefreshWeather={refreshWeather}
+        onNavigateHome={() => {
+          setModificationNotice(null);
+          setScreen("start");
+        }}
+        isOnWorkspace={screen === "workspace"}
+      />
+
+      {screen === "start" && (
+        <StartDeskView
+          formState={formState}
+          onChangeForm={setFormState}
+          onSubmitPlan={() => void submitGeneratePlan()}
+          isSubmitting={false}
+          voiceFilledBanner={voiceFilledBanner}
+          highlightedFields={highlightedFields}
+          voiceStatus={voice.status}
+          voiceIsSpeaking={voice.isSpeaking}
+          voiceTranscript={voice.transcript}
+          voiceError={voice.error}
+          onStartVoice={() => void voice.start(userMode)}
+          onStopVoice={() => void voice.stop()}
+        />
+      )}
+
+      {screen === "loading" && <LoadingDeskOverlay />}
+
+      {screen === "api_status" && apiStatus && (
+        <ApiStatusCard
+          kind={apiStatus.kind}
+          detailMessage={apiStatus.detail}
+          onRetry={() => void submitGeneratePlan()}
+          onBackToNotepad={() => setScreen("start")}
+        />
+      )}
+
+      {screen === "workspace" && activePlan && (
+        <MainDeskView
+          plan={activePlan}
+          searchedEvents={searchedEvents}
+          focusedEventId={focusedEventId}
+          onClearFocusedEvent={() => setFocusedEventId(null)}
+          modificationNotice={modificationNotice}
+          onDismissNotice={() => setModificationNotice(null)}
+          formState={formState}
+          onChangeForm={setFormState}
+          onRecalculateBasePlan={() => void submitGeneratePlan()}
+          onModifyPlan={(mods) => void handleModifyPlan(mods)}
+          onReplaceStop={handleReplaceSingleStop}
+          onRequestAnotherPlan={handleRejectWholePlan}
+          isModifying={isModifying}
+          voiceStatus={voice.status}
+          voiceIsSpeaking={voice.isSpeaking}
+          voiceTranscript={voice.transcript}
+          voiceError={voice.error}
+          onStartVoice={() => void voice.start(userMode)}
+          onStopVoice={() => void voice.stop()}
+        />
+      )}
+    </DeskBackdrop>
+  );
+}
+
+export default function App() {
+  return (
+    <UiPreferencesProvider>
+      <DeskApplicationContent />
+    </UiPreferencesProvider>
+  );
+}
