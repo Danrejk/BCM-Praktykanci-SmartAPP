@@ -4,7 +4,12 @@ from datetime import date
 
 from app.schemas import Event
 from app.services.data.embeddings import score_query_relevance
-from app.services.data.normalization import classify_indoor, parse_accessibility_strict, parse_price_strict
+from app.services.data.normalization import (
+    classify_indoor,
+    extract_clean_street_address,
+    parse_accessibility_strict,
+    parse_price_strict,
+)
 from app.services.data.sources import gdansk_pl, nck, trojmiasto, wbp
 
 
@@ -16,6 +21,8 @@ def test_anti_hallucination_price_and_indoor():
 
     assert classify_indoor("Spacer po Stoczni", None, "Brama nr 2") is False
     assert classify_indoor("Koncert", None, "Biblioteka Oliwska") is True
+    assert extract_clean_street_address("I Like Chopin, Gdańsk, Rajska 4C", "I Like Chopin") == "Rajska 4C"
+    assert extract_clean_street_address("GAK. Winda, Gdańsk, Racławicka 17", "Winda") == "Racławicka 17"
 
 
 def test_trojmiasto_parser_ignores_midnight_jsonld_trap():
