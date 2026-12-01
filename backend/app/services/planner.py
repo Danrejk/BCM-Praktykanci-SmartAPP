@@ -1,16 +1,72 @@
-"""Build a deterministic itinerary from the normalized event catalog."""
+"""Build a deterministic smart itinerary (Anchors + Fillers + 4 Transport Modes) from the event catalog."""
 
-from datetime import timedelta
+from __future__ import annotations
+
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
 from app import db
-from app.schemas import DayPlanResponse, Event, EventSearchRequest, PlanGenerateRequest, PlanItem, PlanModifiers
+from app.schemas import (
+    DayPlanResponse,
+    Event,
+    EventSearchRequest,
+    PlanGenerateRequest,
+    PlanItem,
+    PlanModifiers,
+    TransportMode,
+    WeatherSummary,
+)
 from app.services import event_catalog as catalog
 from app.services.external.geocoding import geocode_gdansk, haversine_km, match_district_name, resolve_district_coords
 from app.services.external.transit import build_transit_leg, estimate_transit_fast
 from app.services.external.weather import get_weather_for_window
 from app.services.voice_formatter import build_voice_summary
+
+_FLEXIBLE_KEYWORDS = ("wystaw", "ekspozycj", "galeri", "jarmark", "targi")
+
+
+def _is_flexible_entry(event: Event) -> bool:
+    text = f"{event.title} {event.description or ''}".lower()
+    return any(kw in text for kw in _FLEXIBLE_KEYWORDS)
+
+
+def _compute_advisory(
+    transport_mode: TransportMode,
+    weather: WeatherSummary,
+    senior: bool,
+    accessibility_needed: bool,
+    total_km: float,
+) -> tuple[str | None, TransportMode | None]:
+    if transport_mode == "bike":
+        if weather.will_rain or (weather.temp_c is not None and weather.temp_c <= 2.0):
+            return (
+                "Uwaga na pogodę (opady lub niska temperatura) — wygodniej będzie przełączyć trasę na tramwaj.",
+                "transit",
+            )
+        if senior or accessibility_needed:
+            return (
+                "Dla pełnej wygody i dostępności zalecamy przełączenie z roweru na komunikację miejską.",
+                "transit",
+            )
+        if total_km > 18.0:
+            return (
+                f"Łączny dystans rowerem wynosi {total_km:.1f} km — możesz przełączyć na komunikację miejską.",
+                "transit",
+            )
+    elif transport_mode == "walk":
+        limit_km = 3.5 if senior else 6.5
+        if weather.will_rain and total_km > 1.5:
+            return (
+                "Prognozowane opady — rozważ przełączenie trybu pieszego na tramwaj lub autobus.",
+                "transit",
+            )
+        if total_km > limit_km:
+            return (
+                f"Trasa piesza ma {total_km:.1f} km — rozważ komunikację miejską, aby uniknąć zmęczenia.",
+                "transit",
+            )
+    return None, None
 
 
 async def build_plan(
@@ -34,6 +90,8 @@ async def build_plan(
 
     day = lower.date().isoformat()
     weather = await get_weather_for_window(day, request.start_time, request.end_time)
+    transport_mode: TransportMode = request.transport_mode or "transit"
+
     candidates = catalog.matching_events(EventSearchRequest(
         end_time=request.end_time,
         max_budget=request.max_budget,
@@ -54,10 +112,10 @@ async def build_plan(
             event for event in candidates
             if haversine_km(*origin, event.lat, event.lng) <= modifiers.max_distance_km
         ]
-    senior = request.user_mode == "senior"
-    walk_threshold = 0.70 if senior else 1.15
 
-    # Build chronological candidate nodes for multi-stop best-chain selection
+    senior = request.user_mode == "senior"
+    has_interests = bool(request.interests and request.interests.strip())
+
     nodes: list[dict] = []
     for event in candidates:
         start = db.event_datetime(event.start_time)
@@ -74,105 +132,260 @@ async def build_plan(
             continue
         rel = catalog.relevance(event, request.interests)
         dist_origin = haversine_km(*origin, event.lat, event.lng)
-        score = 3.0 + min(rel, 6.0) * 1.2
-        if weather.will_rain and event.is_indoor is not True:
-            score -= 2.0
-        if modifiers.cheaper:
-            score -= 0.05 * (price if price is not None else 999.0)
-        if request.avoid_transfers or modifiers.closer:
-            score -= 0.25 * dist_origin
-        if event.end_time is not None:
-            score += 0.01
         nodes.append({
             "event": event,
             "start": start,
             "end": end,
+            "duration_min": duration_min,
+            "flexible": _is_flexible_entry(event),
             "price": price,
-            "score": score,
+            "rel": rel,
+            "dist_origin": dist_origin,
         })
 
     nodes.sort(key=lambda n: (n["start"].timestamp(), n["end"].timestamp(), n["event"].id))
 
-    def _can_reach(pos: tuple[float, float], avail: object, node: dict) -> bool:
+    def _schedule_slot(
+        pos: tuple[float, float],
+        avail: datetime,
+        node: dict,
+        is_first: bool,
+        hard_limit: datetime | None = None,
+    ) -> tuple[datetime, datetime, int, float] | None:
         dest = (node["event"].lat, node["event"].lng)
-        travel, dist_km = estimate_transit_fast(*pos, *dest, senior_mode=senior)
-        if avail + timedelta(minutes=travel) > node["start"]:
-            return False
-        if request.avoid_transfers and haversine_km(*pos, *dest) * 1.28 > walk_threshold and dist_km > 5.0:
-            return False
-        return True
+        travel_min, dist_km = estimate_transit_fast(
+            *pos, *dest, senior_mode=senior, avoid_transfers=request.avoid_transfers, transport_mode=transport_mode,
+        )
+        if transport_mode == "transit" and request.avoid_transfers and dist_km > 5.5:
+            return None
 
-    # Beam search over chronological nodes for best non-overlapping chain of length 1..5
-    beam: list[tuple[float, float, list[int]]] = []
-    for idx, node in enumerate(nodes):
-        if _can_reach(origin, lower, node):
-            beam.append((node["score"], node["price"] or 0.0, [idx]))
-    beam.sort(key=lambda b: (-b[0], b[1], b[2]))
+        # Allow leaving up to 25 min before window start for the first stop
+        depart_floor = (avail - timedelta(minutes=25)) if is_first else avail
+        arrival = depart_floor + timedelta(minutes=travel_min)
+
+        if arrival <= node["start"]:
+            actual_start = node["start"]
+            actual_end = node["end"]
+        elif node["flexible"]:
+            actual_start = arrival
+            if node["event"].end_time is not None:
+                actual_end = node["end"]
+            else:
+                actual_end = min(upper, actual_start + timedelta(minutes=node["duration_min"]))
+            if (actual_end - actual_start) < timedelta(minutes=45):
+                return None
+        else:
+            return None
+
+        limit = hard_limit or upper
+        if actual_end > limit:
+            return None
+        return actual_start, actual_end, travel_min, dist_km
+
+    def _base_score(node: dict, anchor_mode: bool) -> float:
+        score = (10.0 * min(node["rel"], 6.0) + 2.5) if anchor_mode else (3.0 + min(node["rel"], 6.0) * 1.2)
+        if weather.will_rain and node["event"].is_indoor is not True:
+            score -= 2.0
+        if modifiers.cheaper:
+            score -= 0.05 * (node["price"] if node["price"] is not None else 999.0)
+        if request.avoid_transfers or modifiers.closer:
+            score -= 0.25 * node["dist_origin"]
+        if node["event"].end_time is not None:
+            score += 0.01
+        return score
+
+    # Phase 1: Anchor selection (strict interest priority when interests are given)
+    anchor_indices = [i for i, n in enumerate(nodes) if n["rel"] > 0] if has_interests else list(range(len(nodes)))
+    if not anchor_indices:
+        anchor_indices = list(range(len(nodes)))
+        anchor_mode = False
+    else:
+        anchor_mode = has_interests
+
+    # Beam state: (score, cost, chain=[(node_idx, actual_start, actual_end)])
+    beam: list[tuple[float, float, list[tuple[int, datetime, datetime]]]] = []
+    for idx in anchor_indices:
+        slot = _schedule_slot(origin, lower, nodes[idx], is_first=True)
+        if slot is None:
+            continue
+        a_start, a_end, t_min, dist_km = slot
+        sc = _base_score(nodes[idx], anchor_mode) - (0.03 * t_min if anchor_mode else 0.10 * dist_km)
+        beam.append((sc, nodes[idx]["price"] or 0.0, [(idx, a_start, a_end)]))
+
+    beam.sort(key=lambda b: (-b[0], b[1], b[2][0][0]))
     beam = beam[:40]
     best_chain = beam[0] if beam else (0.0, 0.0, [])
 
     for _step in range(2, 6):
-        next_beam: list[tuple[float, float, list[int]]] = []
-        for cur_score, cur_cost, idxs in beam:
-            last = nodes[idxs[-1]]
-            last_pos = (last["event"].lat, last["event"].lng)
-            last_end = last["end"]
-            used_cats = {nodes[i]["event"].category for i in idxs}
-            for nxt_idx in range(idxs[-1] + 1, len(nodes)):
+        next_beam: list[tuple[float, float, list[tuple[int, datetime, datetime]]]] = []
+        for cur_score, cur_cost, chain in beam:
+            last_idx, _, last_end = chain[-1]
+            last_pos = (nodes[last_idx]["event"].lat, nodes[last_idx]["event"].lng)
+            used_cats = {nodes[i]["event"].category for i, _, _ in chain}
+            for nxt_idx in anchor_indices:
+                if nxt_idx <= last_idx:
+                    continue
                 nxt = nodes[nxt_idx]
                 new_cost = round(cur_cost + (nxt["price"] or 0.0), 2)
                 if request.max_budget is not None and new_cost > request.max_budget:
                     continue
-                if not _can_reach(last_pos, last_end, nxt):
+                slot = _schedule_slot(last_pos, last_end, nxt, is_first=False)
+                if slot is None:
                     continue
-                div_bonus = 0.4 if nxt["event"].category not in used_cats else 0.0
-                next_beam.append((cur_score + nxt["score"] + div_bonus, new_cost, [*idxs, nxt_idx]))
+                a_start, a_end, t_min, dist_km = slot
+                gap_min = max(0, int((a_start - last_end).total_seconds() // 60) - t_min)
+                div_bonus = 0.45 if nxt["event"].category not in used_cats else 0.0
+                if anchor_mode:
+                    step_score = _base_score(nxt, True) + div_bonus - 0.03 * t_min
+                else:
+                    smooth = 0.7 if 15 <= gap_min <= 55 else (-0.015 * max(0, gap_min - 75))
+                    step_score = _base_score(nxt, False) + div_bonus + smooth - 0.10 * dist_km
+                next_beam.append((cur_score + step_score, new_cost, [*chain, (nxt_idx, a_start, a_end)]))
         if not next_beam:
             break
-        next_beam.sort(key=lambda b: (-b[0], b[1], b[2]))
+        next_beam.sort(key=lambda b: (-b[0], b[1], [c[0] for c in b[2]]))
         beam = next_beam[:40]
         if beam[0][0] > best_chain[0]:
             best_chain = beam[0]
 
+    # Phase 2: Smart Filler insertion into large gaps (>= 120 min) around anchors
+    chosen_slots: list[tuple[int, datetime, datetime, bool]] = [
+        (idx, s, e, False) for idx, s, e in best_chain[2]
+    ]
+    cur_cost = best_chain[1]
+    used_idxs = {idx for idx, _, _, _ in chosen_slots}
+
+    if anchor_mode and chosen_slots and len(chosen_slots) < 5:
+        windows: list[tuple[int, tuple[float, float], datetime, tuple[float, float] | None, datetime]] = []
+        # Gap before first anchor
+        first_idx, first_start, _ = chosen_slots[0][0], chosen_slots[0][1], chosen_slots[0][2]
+        if (first_start - lower) >= timedelta(minutes=120):
+            first_ev = nodes[first_idx]["event"]
+            windows.append((0, origin, lower, (first_ev.lat, first_ev.lng), first_start))
+        # Gaps between anchors
+        for pos_i in range(len(chosen_slots) - 1):
+            l_idx, _, l_end, _ = chosen_slots[pos_i]
+            r_idx, r_start, _, _ = chosen_slots[pos_i + 1]
+            if (r_start - l_end) >= timedelta(minutes=120):
+                l_ev, r_ev = nodes[l_idx]["event"], nodes[r_idx]["event"]
+                windows.append((pos_i + 1, (l_ev.lat, l_ev.lng), l_end, (r_ev.lat, r_ev.lng), r_start))
+        # Gap after last anchor
+        last_idx, _, last_end, _ = chosen_slots[-1]
+        if (upper - last_end) >= timedelta(minutes=120):
+            last_ev = nodes[last_idx]["event"]
+            windows.append((len(chosen_slots), (last_ev.lat, last_ev.lng), last_end, None, upper))
+
+        inserts: list[tuple[int, tuple[int, datetime, datetime, bool]]] = []
+        for insert_at, w_pos, w_start, next_pos, w_end in windows:
+            if len(chosen_slots) + len(inserts) >= 5:
+                break
+            best_filler: tuple[float, int, datetime, datetime] | None = None
+            for idx, node in enumerate(nodes):
+                if idx in used_idxs:
+                    continue
+                price = node["price"]
+                if request.max_budget is not None and round(cur_cost + (price or 0.0), 2) > request.max_budget:
+                    continue
+                slot = _schedule_slot(w_pos, w_start, node, is_first=(insert_at == 0), hard_limit=w_end)
+                if slot is None:
+                    continue
+                f_start, f_end, t_in, d_in = slot
+                if next_pos is not None:
+                    t_out, d_out = estimate_transit_fast(
+                        node["event"].lat, node["event"].lng, *next_pos,
+                        senior_mode=senior, avoid_transfers=request.avoid_transfers, transport_mode=transport_mode,
+                    )
+                    if f_end + timedelta(minutes=t_out) > w_end:
+                        continue
+                else:
+                    d_out = 0.0
+                if transport_mode == "walk" and (d_in + d_out) > 4.0:
+                    continue
+                detour_km = d_in + d_out
+                f_score = 4.0 - 0.35 * detour_km + (1.0 if (not weather.will_rain or node["event"].is_indoor is True) else -1.5)
+                if best_filler is None or f_score > best_filler[0]:
+                    best_filler = (f_score, idx, f_start, f_end)
+            if best_filler is not None:
+                _, f_idx, f_s, f_e = best_filler
+                used_idxs.add(f_idx)
+                cur_cost = round(cur_cost + (nodes[f_idx]["price"] or 0.0), 2)
+                inserts.append((insert_at, (f_idx, f_s, f_e, True)))
+
+        for offset, (ins_pos, item_tuple) in enumerate(inserts):
+            chosen_slots.insert(ins_pos + offset, item_tuple)
+
+    # Materialize final itinerary with full ZTM/OSRM segment geometries
     items: list[PlanItem] = []
     position = origin
     available = lower
     known_cost = 0.0
     has_unknown_prices = False
-    chosen_events = [nodes[i]["event"] for i in best_chain[2]]
-    for event in chosen_events:
-        start = db.event_datetime(event.start_time)
-        duration_min = max(30, event.estimated_duration_min or 90)
-        end = (
-            db.event_datetime(event.end_time)
-            if event.end_time
-            else min(upper, start + timedelta(minutes=duration_min))
-        )
+    total_leg_km = 0.0
+
+    for idx, slot_start, slot_end, is_filler in chosen_slots:
+        event = nodes[idx]["event"]
         price = catalog.known_price(event)
         destination = event.lat, event.lng
-        leg = await build_transit_leg(*position, *destination, senior_mode=senior)
-        if request.avoid_transfers and leg.mode != "walk" and leg.distance_km > 5.0:
+        leg = await build_transit_leg(
+            *position, *destination,
+            senior_mode=senior,
+            transport_mode=transport_mode,
+            avoid_transfers=request.avoid_transfers,
+            route_date=day,
+        )
+        if transport_mode == "transit" and request.avoid_transfers and leg.mode != "walk" and leg.distance_km > 5.5:
             continue
-        arrival = available + timedelta(minutes=leg.duration_min)
-        if arrival > start:
-            continue
+
+        is_first_item = len(items) == 0
+        depart_floor = (lower - timedelta(minutes=25)) if is_first_item else available
+        arrival = depart_floor + timedelta(minutes=leg.duration_min)
+
+        actual_start = slot_start
+        actual_end = slot_end
+        if arrival > actual_start:
+            if _is_flexible_entry(event):
+                actual_start = arrival
+                dur = max(30, event.estimated_duration_min or 90)
+                actual_end = db.event_datetime(event.end_time) if event.end_time else min(upper, actual_start + timedelta(minutes=dur))
+                if (actual_end - actual_start) < timedelta(minutes=45):
+                    continue
+            else:
+                continue
+
+        if is_first_item:
+            ideal_depart = max(lower - timedelta(minutes=25), actual_start - timedelta(minutes=leg.duration_min))
+            leg.departure_time = ideal_depart.strftime("%H:%M")
+            break_min = 0
+        else:
+            leg.departure_time = available.strftime("%H:%M")
+            break_min = max(0, int((actual_start - arrival).total_seconds() // 60))
+
         event_with_dist = event.model_copy(
             update={"distance_km": round(haversine_km(*origin, event.lat, event.lng), 2)}
         )
+        reason = (
+            "Propozycja po drodze w wolnym oknie"
+            if is_filler
+            else ("Pasuje do Twoich zainteresowań" if has_interests and nodes[idx]["rel"] > 0 else None)
+        )
         items.append(PlanItem(
             order=len(items) + 1,
-            scheduled_start=start.strftime("%H:%M"),
-            scheduled_end_est=end.strftime("%H:%M"),
+            scheduled_start=actual_start.strftime("%H:%M"),
+            scheduled_end_est=actual_end.strftime("%H:%M"),
             event=event_with_dist,
             transit_from_prev=leg,
-            break_before_min=int((start - arrival).total_seconds() // 60),
+            break_before_min=break_min,
+            is_filler=is_filler,
+            match_reason=reason,
         ))
         known_cost = round(known_cost + (price or 0), 2)
         has_unknown_prices |= price is None
-        position, available = destination, end
+        total_leg_km += leg.distance_km
+        position, available = destination, actual_end
         if event in candidates:
             candidates.remove(event)
 
+    # C4 Rain Plan B attachment
     for idx, item in enumerate(items):
         needs_backup = item.event.is_indoor is False or (
             weather.will_rain and item.event.is_indoor is not True
@@ -222,12 +435,26 @@ async def build_plan(
             )
             candidates.remove(best_backup)
 
+    advisory, suggested = _compute_advisory(
+        transport_mode, weather, senior, request.accessibility_needed, total_leg_km,
+    )
     total = None if has_unknown_prices else known_cost
     summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost)
     return DayPlanResponse(
-        plan_id=plan_id, origin_district=district or origin_name,
-        origin_lat=origin[0], origin_lng=origin[1], date=day,
-        start_time=request.start_time, end_time=request.end_time, total_cost_pln=total,
-        known_cost_sum_pln=known_cost, has_unknown_prices=has_unknown_prices,
-        weather=weather, items=items, voice_summary=summary,
+        plan_id=plan_id,
+        origin_district=district or origin_name,
+        origin_lat=origin[0],
+        origin_lng=origin[1],
+        date=day,
+        start_time=request.start_time,
+        end_time=request.end_time,
+        transport_mode=transport_mode,
+        transport_advisory=advisory,
+        suggested_mode=suggested,
+        total_cost_pln=total,
+        known_cost_sum_pln=known_cost,
+        has_unknown_prices=has_unknown_prices,
+        weather=weather,
+        items=items,
+        voice_summary=summary,
     )

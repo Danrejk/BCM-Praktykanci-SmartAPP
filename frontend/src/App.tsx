@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
 import {
   BUDGET_UNLIMITED_STEP,
@@ -13,6 +13,7 @@ import { DeskBackdrop } from "./components/layout/DeskBackdrop";
 import { TopNavbar } from "./components/layout/TopNavbar";
 import { ApiStatusCard } from "./components/shared/ApiStatusCard";
 import { LoadingDeskOverlay } from "./components/shared/LoadingDeskOverlay";
+import { VoiceDevToolsPanel } from "./components/shared/VoiceDevToolsPanel";
 import type { QuickModifyPayload } from "./components/workspace/EditPlanDrawer";
 import { MainDeskView } from "./components/workspace/MainDeskView";
 import {
@@ -94,6 +95,14 @@ function DeskApplicationContent() {
   const [highlightedFields, setHighlightedFields] = useState<
     ReadonlySet<string>
   >(new Set());
+  const [isVoiceDevToolsOpen, setIsVoiceDevToolsOpen] = useState<boolean>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get("debug");
+      return p === "1" || p === "true";
+    } catch {
+      return false;
+    }
+  });
 
   const {
     weather: navWeather,
@@ -188,10 +197,27 @@ function DeskApplicationContent() {
     setFocusedEventId(eventId);
   }, []);
 
+  const contextSnapshot = useMemo(() => {
+    const budgetVal = sliderToMaxBudget(formState.budgetSlider);
+    const budgetStr = budgetVal === null ? "bez limitu" : `${budgetVal} zł`;
+    const interestsStr = buildInterestsQuery(formState) ?? "brak";
+    if (screen === "workspace" && activePlan) {
+      const stops = activePlan.items
+        .map(
+          (it) =>
+            `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
+        )
+        .join("; ");
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}.`;
+    }
+    return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj). Aktualne pola notesu: dzielnica="${formState.originDistrict}", godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}.`;
+  }, [activePlan, formState, screen]);
+
   const voice = useVoiceAssistant({
     activePlanId: activePlan?.plan_id ?? null,
     interactionStage: screen === "workspace" ? "workspace" : "notepad",
     uiLanguage: language,
+    contextSnapshot,
     onNotepadDraftUpdated: handleNotepadVoiceDraft,
     onPlanUpdated: handleVoicePlanUpdated,
     onEventsFound: handleVoiceEventsFound,
@@ -331,6 +357,13 @@ function DeskApplicationContent() {
           voiceIsSpeaking={voice.isSpeaking}
           voiceTranscript={voice.transcript}
           voiceError={voice.error}
+          voiceInputVolume={voice.inputVolume}
+          voiceActiveTool={voice.activeTool}
+          voiceMicMuted={voice.micMuted}
+          voicePushToTalk={voice.pushToTalk}
+          onSetVoiceMicMuted={voice.setMicMuted}
+          onToggleVoicePushToTalk={voice.setPushToTalk}
+          onOpenVoiceDevTools={() => setIsVoiceDevToolsOpen((prev) => !prev)}
           onStartVoice={() => void voice.start(userMode)}
           onStopVoice={() => void voice.stop()}
         />
@@ -366,10 +399,35 @@ function DeskApplicationContent() {
           voiceIsSpeaking={voice.isSpeaking}
           voiceTranscript={voice.transcript}
           voiceError={voice.error}
+          voiceInputVolume={voice.inputVolume}
+          voiceActiveTool={voice.activeTool}
+          voiceMicMuted={voice.micMuted}
+          voicePushToTalk={voice.pushToTalk}
+          onSetVoiceMicMuted={voice.setMicMuted}
+          onToggleVoicePushToTalk={voice.setPushToTalk}
+          onOpenVoiceDevTools={() => setIsVoiceDevToolsOpen((prev) => !prev)}
           onStartVoice={() => void voice.start(userMode)}
           onStopVoice={() => void voice.stop()}
         />
       )}
+
+      <VoiceDevToolsPanel
+        isOpen={isVoiceDevToolsOpen}
+        onClose={() => setIsVoiceDevToolsOpen(false)}
+        status={voice.status}
+        mode={voice.mode}
+        isSpeaking={voice.isSpeaking}
+        conversationId={voice.conversationId}
+        activeTool={voice.activeTool}
+        pingMs={voice.pingMs}
+        vadScore={voice.vadScore}
+        inputVolume={voice.inputVolume}
+        outputVolume={voice.outputVolume}
+        contextSnapshot={contextSnapshot}
+        debugEvents={voice.debugEvents}
+        onClearEvents={voice.clearDebugEvents}
+        onSendTextMessage={voice.sendTextMessage}
+      />
     </DeskBackdrop>
   );
 }

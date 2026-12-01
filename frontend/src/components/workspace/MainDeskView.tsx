@@ -32,6 +32,13 @@ export interface MainDeskViewProps {
   voiceIsSpeaking: boolean;
   voiceTranscript: TranscriptEntry[];
   voiceError: string | null;
+  voiceInputVolume?: number;
+  voiceActiveTool?: string | null;
+  voiceMicMuted?: boolean;
+  voicePushToTalk?: boolean;
+  onSetVoiceMicMuted?: (muted: boolean) => void;
+  onToggleVoicePushToTalk?: (enabled: boolean) => void;
+  onOpenVoiceDevTools?: () => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
 }
@@ -54,6 +61,13 @@ export function MainDeskView({
   voiceIsSpeaking,
   voiceTranscript,
   voiceError,
+  voiceInputVolume,
+  voiceActiveTool,
+  voiceMicMuted,
+  voicePushToTalk,
+  onSetVoiceMicMuted,
+  onToggleVoicePushToTalk,
+  onOpenVoiceDevTools,
   onStartVoice,
   onStopVoice,
 }: MainDeskViewProps) {
@@ -251,6 +265,8 @@ export function MainDeskView({
             setStandaloneFocusedEvent(null);
             setSelectedOrder(order);
           }}
+          onModifyPlan={onModifyPlan}
+          isModifying={isModifying}
         />
 
         {selectedStop && (
@@ -294,6 +310,13 @@ export function MainDeskView({
         voiceIsSpeaking={voiceIsSpeaking}
         voiceTranscript={voiceTranscript}
         voiceError={voiceError}
+        voiceInputVolume={voiceInputVolume}
+        voiceActiveTool={voiceActiveTool}
+        voiceMicMuted={voiceMicMuted}
+        voicePushToTalk={voicePushToTalk}
+        onSetVoiceMicMuted={onSetVoiceMicMuted}
+        onToggleVoicePushToTalk={onToggleVoicePushToTalk}
+        onOpenVoiceDevTools={onOpenVoiceDevTools}
         onStartVoice={onStartVoice}
         onStopVoice={onStopVoice}
       />

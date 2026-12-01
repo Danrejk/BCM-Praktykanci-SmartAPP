@@ -3,10 +3,13 @@ import {
   AlertCircle,
   AudioLines,
   Captions,
+  Cog,
   Loader2,
   Mic,
+  MicOff,
   PhoneCall,
   PhoneOff,
+  Wrench,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
@@ -17,6 +20,13 @@ export interface CordedPhoneProps {
   isSpeaking: boolean;
   transcript: TranscriptEntry[];
   error: string | null;
+  inputVolume?: number;
+  activeTool?: string | null;
+  micMuted?: boolean;
+  pushToTalk?: boolean;
+  onSetMicMuted?: (muted: boolean) => void;
+  onTogglePushToTalk?: (enabled: boolean) => void;
+  onOpenDevTools?: () => void;
   onStart: () => void;
   onStop: () => void;
 }
@@ -27,6 +37,13 @@ export function CordedPhone({
   isSpeaking,
   transcript,
   error,
+  inputVolume = 0,
+  activeTool = null,
+  micMuted = false,
+  pushToTalk = true,
+  onSetMicMuted,
+  onTogglePushToTalk,
+  onOpenDevTools,
   onStart,
   onStop,
 }: CordedPhoneProps) {
@@ -45,15 +62,56 @@ export function CordedPhone({
     }
   }, [transcript.length]);
 
-  const recentEntries =
-    variant === "strip-compact" ? transcript.slice(-3) : transcript.slice(-5);
+  useEffect(() => {
+    if (!isConnected || !pushToTalk || !onSetMicMuted) return;
+
+    const isTextTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target.isContentEditable
+      );
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !e.repeat && !isTextTarget(e.target)) {
+        e.preventDefault();
+        onSetMicMuted(false);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !isTextTarget(e.target)) {
+        e.preventDefault();
+        onSetMicMuted(true);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [isConnected, pushToTalk, onSetMicMuted]);
+
+  const micPercent = Math.min(100, Math.round(inputVolume * 100));
 
   const statusText = isConnecting
     ? t.phoneConnecting
     : isConnected
-      ? isSpeaking
-        ? t.phoneSpeaking
-        : t.phoneListening
+      ? activeTool
+        ? `Wykonuję: ${activeTool}...`
+        : isSpeaking
+          ? t.phoneSpeaking
+          : micMuted
+            ? pushToTalk
+              ? "Trzymaj Spację lub przycisk, aby mówić"
+              : "Mikrofon wyciszony"
+            : t.phoneListening
       : variant === "desk-large"
         ? t.phoneIdleHintStart
         : t.phoneIdleHintWorkspace;
@@ -78,6 +136,17 @@ export function CordedPhone({
               {t.phoneSubtitleWorkspace}
             </p>
           </div>
+          {onOpenDevTools && (
+            <button
+              type="button"
+              onClick={onOpenDevTools}
+              title="Otwórz Voice DevTools"
+              aria-label="Otwórz Voice DevTools"
+              className="p-1 rounded border border-desk-border text-desk-inkMuted hover:text-desk-ink hover:bg-desk-paperAged shrink-0"
+            >
+              <Wrench className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {/* SVG Handset + Coiled Cord Illustration */}
@@ -161,15 +230,26 @@ export function CordedPhone({
             ) : null}
             <span className="line-clamp-2">{statusText}</span>
           </div>
+          {isConnected && (
+            <div
+              aria-label="Poziom mikrofonu"
+              className="w-24 h-1.5 mt-1 rounded-full bg-desk-border/50 overflow-hidden"
+            >
+              <div
+                className="h-full bg-emerald-600 transition-all duration-100"
+                style={{ width: `${micPercent}%` }}
+              />
+            </div>
+          )}
         </div>
 
-        {/* Compact Live Captions Box (Always rendered for Deaf/HoH & Screen Readers) */}
+        {/* Full Scrollable Live Captions & Action Log */}
         <div
           role="log"
           aria-live="polite"
           aria-atomic="false"
           aria-label={t.liveCaptionsLabel}
-          className={`rounded border p-1.5 text-[11px] flex-1 min-h-[3.5rem] overflow-y-auto desk-scroll ${
+          className={`rounded border p-1.5 text-[11px] flex-1 min-h-[5.5rem] overflow-y-auto desk-scroll ${
             highContrast
               ? "bg-slate-50 border-black text-black"
               : "bg-desk-paperAged border-desk-border text-desk-ink"
@@ -179,20 +259,30 @@ export function CordedPhone({
             <Captions className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{t.liveCaptionsLabel}</span>
           </div>
-          {recentEntries.length === 0 ? (
+          {transcript.length === 0 ? (
             <p className="text-desk-inkMuted italic leading-snug">
               {t.liveCaptionsEmpty}
             </p>
           ) : (
             <div className="space-y-1">
-              {recentEntries.map((entry, idx) => (
-                <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
-                  <span className="font-bold">
-                    {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
-                  </span>
-                  <span>{entry.message}</span>
-                </p>
-              ))}
+              {transcript.map((entry, idx) =>
+                entry.role === "action" ? (
+                  <p
+                    key={`${entry.timestamp}-${idx}`}
+                    className="leading-snug px-1.5 py-0.5 rounded bg-amber-100/80 border border-amber-300 text-amber-950 text-[10px] flex items-center gap-1"
+                  >
+                    <Cog className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                    <span>{entry.message}</span>
+                  </p>
+                ) : (
+                  <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
+                    <span className="font-bold">
+                      {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
+                    </span>
+                    <span>{entry.message}</span>
+                  </p>
+                )
+              )}
               <div ref={captionsEndRef} />
             </div>
           )}
@@ -205,6 +295,72 @@ export function CordedPhone({
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
             <span className="line-clamp-3">{error}</span>
+          </div>
+        )}
+
+        {isConnected && onSetMicMuted && (
+          <div className="mt-1.5 space-y-1 shrink-0">
+            {pushToTalk ? (
+              <button
+                type="button"
+                onPointerDown={() => onSetMicMuted(false)}
+                onPointerUp={() => onSetMicMuted(true)}
+                onPointerLeave={() => {
+                  if (!micMuted) onSetMicMuted(true);
+                }}
+                onPointerCancel={() => onSetMicMuted(true)}
+                className={`w-full py-2 px-2 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 select-none transition-colors ${
+                  micMuted
+                    ? "bg-emerald-700 hover:bg-emerald-800 text-white"
+                    : "bg-red-600 text-white ring-2 ring-red-300 animate-pulse"
+                }`}
+              >
+                {micMuted ? (
+                  <>
+                    <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Trzymaj i mów (Spacja)</span>
+                  </>
+                ) : (
+                  <>
+                    <AudioLines className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Mówisz... (puść, aby wysłać)</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSetMicMuted(!micMuted)}
+                className={`w-full py-1.5 px-2 rounded-md font-semibold text-[11px] flex items-center justify-center gap-1.5 border transition-colors ${
+                  micMuted
+                    ? "bg-amber-100 border-amber-400 text-amber-950"
+                    : "bg-desk-paperAged border-desk-border text-desk-ink hover:bg-white"
+                }`}
+              >
+                {micMuted ? (
+                  <>
+                    <MicOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Odcisz mikrofon</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Skończyłem mówić (Wycisz)</span>
+                  </>
+                )}
+              </button>
+            )}
+            {onTogglePushToTalk && (
+              <label className="flex items-center justify-between text-[10px] text-desk-inkMuted cursor-pointer px-0.5">
+                <span>Push-to-Talk (Spacja)</span>
+                <input
+                  type="checkbox"
+                  checked={pushToTalk}
+                  onChange={(e) => onTogglePushToTalk(e.target.checked)}
+                  className="accent-desk-accent"
+                />
+              </label>
+            )}
           </div>
         )}
 
@@ -246,13 +402,27 @@ export function CordedPhone({
       }`}
     >
       <div>
-        <div className="border-b border-desk-border pb-3">
-          <h2 className="font-serif font-bold text-lg text-desk-ink">
-            {t.phoneTitleStart}
-          </h2>
-          <p className="text-xs text-desk-inkMuted mt-0.5">
-            {t.phoneSubtitleStart}
-          </p>
+        <div className="border-b border-desk-border pb-3 flex items-start justify-between gap-2">
+          <div>
+            <h2 className="font-serif font-bold text-lg text-desk-ink">
+              {t.phoneTitleStart}
+            </h2>
+            <p className="text-xs text-desk-inkMuted mt-0.5">
+              {t.phoneSubtitleStart}
+            </p>
+          </div>
+          {onOpenDevTools && (
+            <button
+              type="button"
+              onClick={onOpenDevTools}
+              title="Otwórz Voice DevTools"
+              aria-label="Otwórz Voice DevTools"
+              className="px-2 py-1 rounded border border-desk-border text-[11px] font-semibold text-desk-inkMuted hover:text-desk-ink hover:bg-desk-paperAged inline-flex items-center gap-1 shrink-0"
+            >
+              <Wrench className="h-3 w-3" aria-hidden="true" />
+              <span>DevTools</span>
+            </button>
+          )}
         </div>
 
         {/* Classic Desk Telephone & Coiled Spring Cable SVG */}
@@ -369,17 +539,28 @@ export function CordedPhone({
             ) : null}
             <span>{statusText}</span>
           </div>
+          {isConnected && (
+            <div
+              aria-label="Poziom mikrofonu"
+              className="w-36 h-1.5 mt-1.5 rounded-full bg-desk-border/50 overflow-hidden"
+            >
+              <div
+                className="h-full bg-emerald-600 transition-all duration-100"
+                style={{ width: `${micPercent}%` }}
+              />
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Live Captions Panel (Accessible for Deaf/HoH & Screen Readers) */}
+      {/* Live Captions & Action Log (Accessible for Deaf/HoH & Screen Readers) */}
       <div className="space-y-3">
         <div
           role="log"
           aria-live="polite"
           aria-atomic="false"
           aria-label={t.liveCaptionsLabel}
-          className={`rounded-lg border p-3 text-xs h-32 overflow-y-auto desk-scroll ${
+          className={`rounded-lg border p-3 text-xs h-36 overflow-y-auto desk-scroll ${
             highContrast
               ? "bg-slate-50 border-2 border-black text-black"
               : "bg-desk-paperAged border-desk-border text-desk-ink"
@@ -389,18 +570,28 @@ export function CordedPhone({
             <Captions className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t.liveCaptionsLabel}</span>
           </div>
-          {recentEntries.length === 0 ? (
+          {transcript.length === 0 ? (
             <p className="text-desk-inkMuted italic">{t.liveCaptionsEmpty}</p>
           ) : (
             <div className="space-y-1.5">
-              {recentEntries.map((entry, idx) => (
-                <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
-                  <span className="font-bold">
-                    {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
-                  </span>
-                  <span>{entry.message}</span>
-                </p>
-              ))}
+              {transcript.map((entry, idx) =>
+                entry.role === "action" ? (
+                  <p
+                    key={`${entry.timestamp}-${idx}`}
+                    className="leading-snug px-2 py-1 rounded bg-amber-100/80 border border-amber-300 text-amber-950 text-[11px] flex items-center gap-1.5"
+                  >
+                    <Cog className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{entry.message}</span>
+                  </p>
+                ) : (
+                  <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
+                    <span className="font-bold">
+                      {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
+                    </span>
+                    <span>{entry.message}</span>
+                  </p>
+                )
+              )}
               <div ref={captionsEndRef} />
             </div>
           )}
@@ -413,6 +604,72 @@ export function CordedPhone({
           >
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {isConnected && onSetMicMuted && (
+          <div className="space-y-1.5">
+            {pushToTalk ? (
+              <button
+                type="button"
+                onPointerDown={() => onSetMicMuted(false)}
+                onPointerUp={() => onSetMicMuted(true)}
+                onPointerLeave={() => {
+                  if (!micMuted) onSetMicMuted(true);
+                }}
+                onPointerCancel={() => onSetMicMuted(true)}
+                className={`w-full py-2.5 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 select-none transition-colors shadow-sm ${
+                  micMuted
+                    ? "bg-emerald-700 hover:bg-emerald-800 text-white"
+                    : "bg-red-600 text-white ring-2 ring-red-300 animate-pulse"
+                }`}
+              >
+                {micMuted ? (
+                  <>
+                    <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Przytrzymaj i mów (Spacja)</span>
+                  </>
+                ) : (
+                  <>
+                    <AudioLines className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Mówisz... (puść, aby wysłać)</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSetMicMuted(!micMuted)}
+                className={`w-full py-2 px-3 rounded-lg font-semibold text-xs flex items-center justify-center gap-2 border transition-colors ${
+                  micMuted
+                    ? "bg-amber-100 border-amber-400 text-amber-950"
+                    : "bg-desk-paperAged border-desk-border text-desk-ink hover:bg-white"
+                }`}
+              >
+                {micMuted ? (
+                  <>
+                    <MicOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Odcisz mikrofon</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Skończyłem mówić (Wycisz szmer)</span>
+                  </>
+                )}
+              </button>
+            )}
+            {onTogglePushToTalk && (
+              <label className="flex items-center justify-between text-[11px] text-desk-inkMuted cursor-pointer px-1">
+                <span>Tryb sali: Push-to-Talk (Spacja)</span>
+                <input
+                  type="checkbox"
+                  checked={pushToTalk}
+                  onChange={(e) => onTogglePushToTalk(e.target.checked)}
+                  className="accent-desk-accent"
+                />
+              </label>
+            )}
           </div>
         )}
 

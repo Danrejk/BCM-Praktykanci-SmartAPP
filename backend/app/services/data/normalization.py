@@ -59,22 +59,58 @@ KNOWN_VENUES_GDANSK: dict[str, tuple[float, float, str, str]] = {
     "instytut kultury miejskiej": (54.3512, 18.6458, "Śródmieście", "Targ Rakowy 11"),
     "kunszt wodny": (54.3512, 18.6458, "Śródmieście", "Targ Rakowy 11"),
     "gak plama": (54.3941, 18.6042, "Zaspa", "ul. Pilotów 11"),
+    "gak. plama": (54.3941, 18.6042, "Zaspa", "ul. Pilotów 11"),
+    "plama": (54.3941, 18.6042, "Zaspa", "ul. Pilotów 11"),
     "gak stacja orunia": (54.3245, 18.6388, "Orunia", "ul. Dworcowa 9"),
+    "gak. stacja orunia": (54.3245, 18.6388, "Orunia", "ul. Dworcowa 9"),
     "gak wyspa skarbów": (54.3342, 18.8285, "Wyspa Sobieszewska", "ul. Turystyczna 3"),
     "gak projektornia": (54.4076, 18.6305, "Brzeźno", "ul. Dworska 29a"),
+    "gak. projektornia": (54.4076, 18.6305, "Brzeźno", "ul. Dworska 29a"),
+    "projektornia": (54.4076, 18.6305, "Brzeźno", "ul. Dworska 29a"),
     "gak winda": (54.3820, 18.6130, "Wrzeszcz", "ul. Racławicka 17"),
+    "gak. winda": (54.3820, 18.6130, "Wrzeszcz", "ul. Racławicka 17"),
+    "winda": (54.3820, 18.6130, "Wrzeszcz", "ul. Racławicka 17"),
     "gak scena muzyczna": (54.3270, 18.6350, "Orunia", "ul. Nowiny 2b"),
+    "gak. scena muzyczna": (54.3270, 18.6350, "Orunia", "ul. Nowiny 2b"),
+    "scena muzyczna": (54.3270, 18.6350, "Orunia", "ul. Nowiny 2b"),
     "polska filharmonia bałtycka": (54.3523, 18.6598, "Śródmieście", "ul. Ołowianka 1"),
+    "filharmonia bałtycka": (54.3523, 18.6598, "Śródmieście", "ul. Ołowianka 1"),
     "teatr wybrane": (54.3496, 18.6479, "Śródmieście", "ul. Św. Ducha 2"),
     "teatr wybrzeże": (54.3496, 18.6479, "Śródmieście", "ul. Św. Ducha 2"),
+    "malarnia": (54.3499, 18.6476, "Śródmieście", "ul. Teatralna 2"),
+    "stara apteka": (54.3501, 18.6478, "Śródmieście", "ul. Teatralna 2"),
     "teatr mini": (54.3774, 18.6056, "Wrzeszcz", "al. Grunwaldzka 16"),
     "teatr miniatura": (54.3774, 18.6056, "Wrzeszcz", "al. Grunwaldzka 16"),
     "stary maneż": (54.3802, 18.5960, "Wrzeszcz", "ul. Juliusza Słowackiego 23"),
     "klub żak": (54.3865, 18.6045, "Wrzeszcz", "al. Grunwaldzka 195/197"),
     "muzeum ii wojny światowej": (54.3563, 18.6602, "Śródmieście", "pl. Władysława Bartoszewskiego 1"),
+    "muzeum narodowe": (54.3455, 18.6481, "Śródmieście", "ul. Toruńska 1"),
     "hevelianum": (54.3578, 18.6401, "Śródmieście", "ul. Gradowa 6"),
     "olivia star": (54.4032, 18.5714, "Oliwa", "al. Grunwaldzka 472C"),
     "polsat plus arena gdańsk": (54.3898, 18.6416, "Letnica", "ul. Pokoleń Lechii Gdańsk 1"),
+    "i like chopin": (54.3556, 18.6494, "Śródmieście", "ul. Rajska 4C"),
+    "scena teatralna not": (54.3558, 18.6489, "Śródmieście", "ul. Rajska 6"),
+    "gcsw piwna": (54.3497, 18.6512, "Główne Miasto", "ul. Piwna 27/29"),
+    "gcsw szeroka": (54.3514, 18.6525, "Główne Miasto", "ul. Szeroka 37"),
+    "gcsw powroźnicza": (54.3484, 18.6548, "Główne Miasto", "ul. Powroźnicza 13/15"),
+    "stacja food hall": (54.3812, 18.6042, "Wrzeszcz", "ul. Jana Kilińskiego 4"),
+    "peron 5": (54.3812, 18.6042, "Wrzeszcz", "ul. Jana Kilińskiego 4"),
+    "helios metropolia": (54.3812, 18.6042, "Wrzeszcz", "ul. Jana Kilińskiego 4"),
+    "helios forum gdańsk": (54.3504, 18.6442, "Śródmieście", "ul. Targ Sienny 7"),
+    "drizzly grizzly": (54.3646, 18.6502, "Młyniska", "ul. Elektryków 1"),
+    "doki 4": (54.3618, 18.6499, "Młyniska", "ul. Doki 4"),
+    "parlament": (54.3495, 18.6484, "Główne Miasto", "ul. Świętego Ducha 2"),
+    "patio asp": (54.3500, 18.6472, "Główne Miasto", "Targ Węglowy 6"),
+    "pałac opatów": (54.4112, 18.5624, "Oliwa", "ul. Cystersów 18"),
+    "scena monk": (54.3536, 18.6498, "Stare Miasto", "ul. Garncarska 18/20"),
+    "nomus": (54.3612, 18.6531, "Młyniska", "ul. Stefana Jaracza 14"),
+    "american corner": (54.3547, 18.6470, "Śródmieście", "Targ Rakowy 5/6"),
+    "dwór bractwa św. jerzego": (54.3496, 18.6480, "Główne Miasto", "Targ Węglowy 27"),
+    "paszcza lwa": (54.4092, 18.5646, "Oliwa", "ul. Kwietna 39"),
+    "oria magic house": (54.3566, 18.6579, "Śródmieście", "ul. Stara Stocznia 4/1"),
+    "fundacja palma": (54.3772, 18.6033, "Wrzeszcz", "ul. Jaśkowa Dolina 4/11"),
+    "wydział nauk społecznych ug": (54.3982, 18.5735, "Oliwa", "ul. Jana Bażyńskiego 4"),
+    "nck": (54.3547, 18.6484, "Śródmieście", "ul. Korzenna 33/35"),
 }
 
 # Verified public-institution accessibility declarations (C3)
@@ -128,7 +164,7 @@ _OUTDOOR_RE = re.compile(
 _INDOOR_RE = re.compile(
     r"\b(?:bibliotek\w*|teatr\w*|filharmoni\w*|muzeum|ratusz|sala|klub|kino|galeria|"
     r"ecs|opera|kościół|hala|kunszt|maneż|gcsw|dwór artusa|kawiarni\w*|pub\w*|"
-    r"pływalni\w*|kryty (?:basen|lodowisko)|dom kultury)\b",
+    r"pływalni\w*|kryty (?:basen|lodowisko)|dom kultury|helios|food hall)\b",
     re.IGNORECASE,
 )
 _EXPLICIT_INDOOR_RE = re.compile(
@@ -224,26 +260,30 @@ def parse_accessibility_strict(text: str | None, venue_name: str) -> Accessibili
 
 
 _venue_mem_cache: dict[tuple[str, str], tuple[float, float, str | None, str | None]] = {}
+_GDANSK_PREFIX_RE = re.compile(r"^.*?,\s*gda[ńn]sk\s*,\s*(.+)$", re.IGNORECASE)
 
 
-def _venue_search_queries(venue_name: str, address: str | None) -> list[str]:
-    venue = venue_name.strip()
-    parts = [part.strip() for part in (address or "").split(",") if part.strip()]
-    # JSON-LD sometimes includes the venue and city before the actual street.
-    street_parts = [
-        part for part in parts
-        if strip_accents(part) not in {strip_accents(venue), "gdansk", "polska", "poland"}
-    ]
-    street = ", ".join(street_parts)
-    queries = []
-    if re.search(r"\d", street):
-        queries.append(f"{street}, Gdańsk")
-    if venue:
-        queries.append(", ".join(filter(None, (venue, street, "Gdańsk"))))
-        queries.append(f"{venue}, Gdańsk")
-    if street:
-        queries.append(f"{street}, Gdańsk")
-    return list(dict.fromkeys(queries))
+def extract_clean_street_address(address: str | None, venue_name: str = "") -> str | None:
+    """Strip Trójmiasto-style '<Venue>, Gdańsk, <Street>' prefixes into a clean street address."""
+    if not address or not address.strip():
+        return None
+    cleaned = address.strip()
+    m = _GDANSK_PREFIX_RE.match(cleaned)
+    if m:
+        cleaned = m.group(1).strip()
+    elif venue_name and cleaned.lower().startswith(venue_name.strip().lower() + ","):
+        cleaned = cleaned[len(venue_name.strip()) + 1 :].strip()
+    return cleaned or None
+
+
+def _nominatim_street_variants(clean_street: str) -> list[str]:
+    """Generate clean Nominatim query variants (dropping parentheticals and slash ranges)."""
+    base = re.sub(r"\([^)]*\)", "", clean_street).strip(" ,")
+    variants = [base] if base else []
+    no_slash = re.sub(r"(\d+)\s*/\s*\d+", r"\1", base).strip()
+    if no_slash and no_slash not in variants:
+        variants.append(no_slash)
+    return variants
 
 
 async def resolve_venue_location(
@@ -251,32 +291,46 @@ async def resolve_venue_location(
     address: str | None = None,
     client: httpx.AsyncClient | None = None,
 ) -> tuple[float, float, str | None, str | None]:
-    """Resolve (lat, lng, district, address) using local known venues, Nominatim, or district fallback."""
+    """Resolve (lat, lng, district, clean_address) using known venues, clean-street Nominatim, or district fallback."""
     v_low = venue_name.strip().lower()
-    cache_key = (v_low, (address or "").strip().lower())
+    clean_street = extract_clean_street_address(address, venue_name)
+    cache_key = (v_low, (clean_street or "").lower())
     if cache_key in _venue_mem_cache:
         return _venue_mem_cache[cache_key]
 
-    for key, (lat, lng, dist, known_addr) in KNOWN_VENUES_GDANSK.items():
-        if key in v_low:
-            res = (lat, lng, dist, address or known_addr)
+    combined_low = f"{v_low} {(address or '').strip().lower()}"
+    # Prefer longest matching venue key so specific names beat short aliases like "nck"
+    for key in sorted(KNOWN_VENUES_GDANSK.keys(), key=len, reverse=True):
+        if key in v_low or (len(key) >= 6 and key in combined_low):
+            lat, lng, dist, known_addr = KNOWN_VENUES_GDANSK[key]
+            res = (lat, lng, dist, clean_street or known_addr)
             _venue_mem_cache[cache_key] = res
             return res
 
-    for query in _venue_search_queries(venue_name, address):
-        geo = await geocode_gdansk(query, client=client)
+    # Geocode clean street address first (avoids Nominatim failing on duplicated venue prefixes!)
+    if clean_street:
+        for variant in _nominatim_street_variants(clean_street):
+            geo_addr = await geocode_gdansk(f"{variant}, Gdańsk", client=client)
+            if geo_addr is not None:
+                res = (geo_addr.lat, geo_addr.lng, geo_addr.district or nearest_district_name(geo_addr.lat, geo_addr.lng), clean_street)
+                _venue_mem_cache[cache_key] = res
+                return res
+
+    # Fallback to venue name in Gdańsk without querying the city alone.
+    if v_low:
+        geo = await geocode_gdansk(f"{venue_name}, Gdańsk", client=client)
         if geo is not None:
-            res = (geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), address)
+            res = (geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), clean_street)
             _venue_mem_cache[cache_key] = res
             return res
 
-    matched_dist = match_district_name(f"{venue_name} {address or ''}")
+    matched_dist = match_district_name(f"{venue_name} {clean_street or ''} {address or ''}")
     if matched_dist:
         lat, lng = resolve_district_coords(matched_dist)
-        res = (lat, lng, matched_dist, address)
+        res = (lat, lng, matched_dist, clean_street)
         _venue_mem_cache[cache_key] = res
         return res
 
-    res = (GDANSK_CENTER[0], GDANSK_CENTER[1], "Śródmieście", address)
+    res = (GDANSK_CENTER[0], GDANSK_CENTER[1], "Śródmieście", clean_street)
     _venue_mem_cache[cache_key] = res
     return res
