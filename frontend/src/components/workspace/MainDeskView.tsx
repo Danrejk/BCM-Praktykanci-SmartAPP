@@ -13,7 +13,7 @@ import {
   type PlanTabVariant,
   type ResolvedPlanStop,
 } from "./PostcardColumn";
-import { PlanNotepadButton, RightToolStrip } from "./RightToolStrip";
+import { PlanNotepadButton } from "./PlanNotepadButton";
 
 export interface MainDeskViewProps {
   plan: DayPlanResponse;
@@ -212,7 +212,7 @@ export function MainDeskView({
   };
 
   return (
-    <main className="z-10 mx-auto grid min-h-0 w-[87.5%] max-w-7xl flex-1 grid-cols-[7fr_14fr_3fr] overflow-hidden">
+    <main className="z-10 mx-auto grid min-h-0 w-3/4 max-w-[70rem] flex-1 grid-cols-[1fr_2fr] gap-3 overflow-hidden px-3">
       <PostcardColumn
         plan={plan}
         resolvedStops={resolvedStops}
@@ -231,8 +231,8 @@ export function MainDeskView({
         isModifying={isModifying}
       />
 
-      <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-        <div className="flex shrink-0 items-center gap-2 px-3 pt-3">
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
+        <div className="flex shrink-0 items-center gap-2 pt-3">
           <PlanCommandBubble
             status={voiceStatus}
             isSpeaking={voiceIsSpeaking}
@@ -325,8 +325,6 @@ export function MainDeskView({
           />
         </div>
       </div>
-
-      <RightToolStrip />
     </main>
   );
 }

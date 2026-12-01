@@ -219,7 +219,7 @@ export function DeskMap({
   );
 
   return (
-    <div className="h-full w-full p-3 flex flex-col relative desk-map-container">
+    <div className="h-full w-full py-3 flex flex-col relative desk-map-container">
       {/* Physical Paper Map Sheet Frame on the Desk */}
       <div
         className={`flex-1 min-h-0 rounded-xl overflow-hidden flex flex-col border relative ${

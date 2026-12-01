@@ -52,8 +52,3 @@ export function PlanNotepadButton({
     </button>
   );
 }
-
-/** Retains the empty wood margin to the right of the map. */
-export function RightToolStrip() {
-  return <aside aria-hidden="true" className="h-full min-h-0" />;
-}
