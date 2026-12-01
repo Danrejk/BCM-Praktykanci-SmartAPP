@@ -47,6 +47,11 @@ def init_db() -> None:
                 source TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS snapshot_events_by_source ON snapshot_events (source);
+            CREATE TABLE IF NOT EXISTS event_refresh_status (
+                source TEXT PRIMARY KEY,
+                last_success_at REAL,
+                last_failure_at REAL
+            );
             CREATE TABLE IF NOT EXISTS plans (
                 id TEXT PRIMARY KEY,
                 revision INTEGER NOT NULL,
@@ -89,7 +94,9 @@ def _upsert_events(conn: sqlite3.Connection, events: Iterable[Event]) -> None:
     """, rows)
 
 
-def replace_event_snapshot(source: str, events: list[Event], expires_at: datetime) -> None:
+def replace_event_snapshot(
+    source: str, events: list[Event], fetched_at: datetime, expires_at: datetime,
+) -> None:
     with closing(_connect()) as conn, conn:
         conn.execute("DELETE FROM events WHERE id IN (SELECT id FROM snapshot_events WHERE source = ?)", (source,))
         conn.execute("DELETE FROM snapshot_events WHERE source = ?", (source,))
@@ -99,6 +106,29 @@ def replace_event_snapshot(source: str, events: list[Event], expires_at: datetim
             INSERT INTO event_snapshots VALUES (?, ?)
             ON CONFLICT(source) DO UPDATE SET expires_at = excluded.expires_at
         """, (source, expires_at.timestamp()))
+        conn.execute("""
+            INSERT INTO event_refresh_status (source, last_success_at) VALUES (?, ?)
+            ON CONFLICT(source) DO UPDATE SET last_success_at = excluded.last_success_at
+        """, (source, fetched_at.timestamp()))
+
+
+def record_event_refresh_failure(source: str) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute("""
+            INSERT INTO event_refresh_status (source, last_failure_at) VALUES (?, ?)
+            ON CONFLICT(source) DO UPDATE SET last_failure_at = excluded.last_failure_at
+        """, (source, time()))
+
+
+def event_refresh_times(source: str) -> tuple[float | None, float | None, float | None]:
+    with closing(_connect()) as conn:
+        row = conn.execute("""
+            SELECT last_success_at, last_failure_at, expires_at
+            FROM (SELECT ? AS source)
+            LEFT JOIN event_refresh_status USING (source)
+            LEFT JOIN event_snapshots USING (source)
+        """, (source,)).fetchone()
+    return row
 
 
 _VISIBLE_EVENTS = """
