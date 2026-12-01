@@ -105,7 +105,7 @@ def _parse_topology_payload(routes_list: list[dict], sit_list: list[dict]) -> li
         rid = r.get("routeId")
         short = str(r.get("routeShortName") or "").strip()
         rtype = str(r.get("routeType") or "BUS").upper()
-        if rid is not None and short:
+        if rid is not None and short and not short.upper().startswith("N"):
             vtype = "tram" if rtype == "TRAM" else "bus"
             route_meta[int(rid)] = (short, vtype)
 

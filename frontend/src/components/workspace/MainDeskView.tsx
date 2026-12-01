@@ -267,16 +267,18 @@ export function MainDeskView({
             </div>
           )}
 
-          <DeskMap
-            plan={plan}
-            resolvedStops={resolvedStops}
-            activeTab={activeTab}
-            selectedOrder={selectedOrder}
-            onSelectStop={(order) => {
-              setStandaloneFocusedEvent(null);
-              setSelectedOrder(order);
-            }}
-          />
+        <DeskMap
+          plan={plan}
+          resolvedStops={resolvedStops}
+          activeTab={activeTab}
+          selectedOrder={selectedOrder}
+          onSelectStop={(order) => {
+            setStandaloneFocusedEvent(null);
+            setSelectedOrder(order);
+          }}
+          onModifyPlan={onModifyPlan}
+          isModifying={isModifying}
+        />
 
           {selectedStop && (
             <EventDetailSheet

@@ -8,9 +8,9 @@ import {
   TileLayer,
   useMap,
 } from "react-leaflet";
-import { Compass, MapPin } from "lucide-react";
+import { AlertTriangle, Bike, Car, Compass, Footprints, MapPin, TramFront } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
-import type { DayPlanResponse } from "../../types/api";
+import type { DayPlanResponse, RouteSegment, TransportMode } from "../../types/api";
 import { GDANSK_CENTER } from "../../utils/gdanskDistricts";
 import type { PlanTabVariant, ResolvedPlanStop } from "./PostcardColumn";
 
@@ -139,6 +139,39 @@ export interface DeskMapProps {
   activeTab: PlanTabVariant;
   selectedOrder: number | null;
   onSelectStop: (order: number) => void;
+  onModifyPlan?: (mods: { transport_mode: TransportMode }) => void;
+  isModifying?: boolean;
+}
+
+const TRANSPORT_MODES: { mode: TransportMode; label: string; Icon: typeof TramFront }[] = [
+  { mode: "transit", label: "ZTM", Icon: TramFront },
+  { mode: "walk", label: "Pieszo", Icon: Footprints },
+  { mode: "bike", label: "Rower", Icon: Bike },
+  { mode: "car", label: "Auto", Icon: Car },
+];
+
+function segmentStyle(mode: RouteSegment["mode"], highContrast: boolean) {
+  if (highContrast) {
+    return {
+      color: mode === "tram" ? "#991b1b" : mode === "bike" ? "#065f46" : "#000000",
+      weight: mode === "walk" ? 4 : 5,
+      dashArray: mode === "walk" ? "4 6" : mode === "bike" ? "10 5" : undefined,
+      opacity: 0.95,
+    };
+  }
+  switch (mode) {
+    case "tram":
+      return { color: "#9e2a1c", weight: 5, opacity: 0.92 };
+    case "bus":
+      return { color: "#1d4d73", weight: 4.5, opacity: 0.9 };
+    case "bike":
+      return { color: "#15803d", weight: 4.5, dashArray: "10 5", opacity: 0.9 };
+    case "car":
+      return { color: "#475569", weight: 4.5, opacity: 0.88 };
+    case "walk":
+    default:
+      return { color: "#5c4938", weight: 3.5, dashArray: "4 6", opacity: 0.85 };
+  }
 }
 
 export function DeskMap({
@@ -147,6 +180,8 @@ export function DeskMap({
   activeTab,
   selectedOrder,
   onSelectStop,
+  onModifyPlan,
+  isModifying = false,
 }: DeskMapProps) {
   const { t, highContrast } = useUiPreferences();
 
@@ -206,7 +241,38 @@ export function DeskMap({
             <span>{t.mapSheetTitle}</span>
           </div>
 
-          <div className="flex items-center gap-4 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            {onModifyPlan && (
+              <div
+                role="group"
+                aria-label="Tryb transportu na mapie"
+                className="inline-flex items-center rounded-md border border-desk-border bg-desk-paperAged p-0.5 gap-0.5"
+              >
+                {TRANSPORT_MODES.map(({ mode, label, Icon }) => {
+                  const active = (plan.transport_mode ?? "transit") === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      disabled={isModifying}
+                      aria-pressed={active}
+                      onClick={() => onModifyPlan({ transport_mode: mode })}
+                      className={`px-2 py-1 rounded text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                        active
+                          ? highContrast
+                            ? "bg-black text-white"
+                            : "bg-desk-accent text-white shadow-sm"
+                          : "text-desk-ink hover:bg-white/70"
+                      } disabled:opacity-50`}
+                    >
+                      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-desk-stamp text-white text-[10px] font-bold">
                 S
@@ -224,6 +290,28 @@ export function DeskMap({
             </span>
           </div>
         </div>
+
+        {/* Soft Intelligence Transport Advisory Banner */}
+        {plan.transport_advisory && (
+          <div className="px-3.5 py-1.5 bg-amber-50 border-b border-amber-300 text-amber-950 text-xs flex items-center justify-between gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+              <span>{plan.transport_advisory}</span>
+            </span>
+            {onModifyPlan && plan.suggested_mode && (
+              <button
+                type="button"
+                disabled={isModifying}
+                onClick={() => onModifyPlan({ transport_mode: plan.suggested_mode! })}
+                className="px-2 py-0.5 rounded bg-amber-700 hover:bg-amber-800 text-white font-semibold text-[11px] shrink-0 disabled:opacity-50"
+              >
+                Przełącz na{" "}
+                {TRANSPORT_MODES.find((m) => m.mode === plan.suggested_mode)?.label ??
+                  plan.suggested_mode}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Leaflet Map Canvas */}
         <div className="flex-1 min-h-0 relative z-0">
@@ -248,20 +336,61 @@ export function DeskMap({
               planId={plan.plan_id}
             />
 
-            {routePositions.length > 1 && (
-              <Polyline
-                positions={routePositions}
-                pathOptions={{
-                  color: highContrast
-                    ? "#000000"
-                    : activeTab === "B"
-                      ? "#0c4a6e"
-                      : "#9e2a1c",
-                  weight: highContrast ? 5 : 4,
-                  dashArray: activeTab === "B" ? "8 6" : "6 6",
-                  opacity: 0.88,
-                }}
-              />
+            {/* Multi-segment real route geometries (ZTM tram/bus + OSRM walk/bike/car) */}
+            {validStopPoints.some(
+              (s) => (s.item.transit_from_prev?.segments?.length ?? 0) > 0
+            ) ? (
+              validStopPoints.flatMap(({ item }) =>
+                (item.transit_from_prev?.segments ?? [])
+                  .filter((seg) => seg.coordinates.length >= 2)
+                  .map((seg, segIdx) => (
+                    <Polyline
+                      key={`seg-${item.order}-${segIdx}-${seg.mode}`}
+                      positions={seg.coordinates}
+                      pathOptions={segmentStyle(seg.mode, highContrast)}
+                    >
+                      <Popup>
+                        <div className="text-xs font-sans space-y-0.5">
+                          <div className="font-bold">
+                            {seg.mode === "tram"
+                              ? `Tramwaj ${seg.line_number ?? ""}`
+                              : seg.mode === "bus"
+                                ? `Autobus ${seg.line_number ?? ""}`
+                                : seg.mode === "bike"
+                                  ? "Rowerem"
+                                  : seg.mode === "car"
+                                    ? "Autem"
+                                    : "Pieszo"}
+                          </div>
+                          {(seg.from_label || seg.to_label) && (
+                            <div>
+                              {seg.from_label ?? "Start"} → {seg.to_label ?? "Cel"}
+                            </div>
+                          )}
+                          <div>
+                            {seg.duration_min} min • {seg.distance_km} km
+                          </div>
+                        </div>
+                      </Popup>
+                    </Polyline>
+                  ))
+              )
+            ) : (
+              routePositions.length > 1 && (
+                <Polyline
+                  positions={routePositions}
+                  pathOptions={{
+                    color: highContrast
+                      ? "#000000"
+                      : activeTab === "B"
+                        ? "#0c4a6e"
+                        : "#9e2a1c",
+                    weight: highContrast ? 5 : 4,
+                    dashArray: activeTab === "B" ? "8 6" : "6 6",
+                    opacity: 0.88,
+                  }}
+                />
+              )
             )}
 
             {/* Origin Marker */}
