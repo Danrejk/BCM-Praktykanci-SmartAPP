@@ -57,6 +57,7 @@ export function StartDeskView({
       />
 
       <CordedPhone
+        variant="desk-large"
         status={voiceStatus}
         isSpeaking={voiceIsSpeaking}
         transcript={voiceTranscript}
