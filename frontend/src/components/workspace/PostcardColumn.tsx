@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import {
   CloudRain,
   Coins,
@@ -8,7 +7,7 @@ import {
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { DayPlanResponse, Event, PlanItem } from "../../types/api";
-import { formatPrice } from "../../utils/formatters";
+import { formatNullableText, formatPrice } from "../../utils/formatters";
 import { PostcardCard } from "./PostcardCard";
 import { TransitConnector } from "./TransitConnector";
 
@@ -226,31 +225,64 @@ export function PostcardColumn({
         </div>
       </div>
 
-      {/* Scrollable Postcards + Transit Connectors Timeline */}
-      <div className="flex-1 min-h-0 overflow-y-auto desk-scroll pt-5 px-3 pb-4 space-y-4">
-        {resolvedStops.map(
-          ({ item, displayedEvent, isUsingRainBackup }, index) => (
-            <Fragment key={`${item.order}-${displayedEvent.id}`}>
-              <TransitConnector
-                leg={item.transit_from_prev}
-                breakBeforeMin={item.break_before_min}
-                isFirstItem={index === 0}
+      <div className="desk-scroll min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 pt-3">
+        {resolvedStops.length > 0 && (
+          <div className="plan-timeline">
+            <svg className="plan-timeline-line" aria-hidden="true">
+              <line
+                x1="2"
+                x2="2"
+                y1="0"
+                y2="100%"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeDasharray="5 6"
+                strokeLinecap="round"
               />
-              <PostcardCard
-                item={item}
-                displayedEvent={displayedEvent}
-                isUsingRainBackup={isUsingRainBackup}
-                isSelected={selectedOrder === item.order}
-                isHiddenForModal={selectedOrder === item.order}
-                isModifying={isModifying}
-                onSelect={(originRect) => onSelectStop(item.order, originRect)}
-                onReplaceItem={() =>
-                  onReplaceStop(item.order, displayedEvent.id)
-                }
-                onToggleRainBackup={() => onToggleStopBackup(item.order)}
-              />
-            </Fragment>
-          )
+            </svg>
+
+            <div className="plan-timeline-row">
+              <span className="plan-timeline-number plan-timeline-origin" aria-hidden="true">
+                S
+              </span>
+              <p className="min-w-0 py-1 text-xs leading-snug [overflow-wrap:anywhere]">
+                <strong>{t.mapOriginMarker}:</strong>{" "}
+                {formatNullableText(plan.origin_district, t.noData)}
+              </p>
+            </div>
+
+            <ol role="list" className="space-y-2.5">
+              {resolvedStops.map(
+                ({ item, displayedEvent, isUsingRainBackup }, index) => (
+                  <li key={`${item.order}-${displayedEvent.id}`} className="space-y-2">
+                    <TransitConnector
+                      leg={item.transit_from_prev}
+                      breakBeforeMin={item.break_before_min}
+                      isFirstItem={index === 0}
+                    />
+                    <div className="plan-timeline-row">
+                      <div className="plan-timeline-stop" aria-hidden="true">
+                        <span className="plan-timeline-number">{item.order}</span>
+                      </div>
+                      <PostcardCard
+                        item={item}
+                        displayedEvent={displayedEvent}
+                        isUsingRainBackup={isUsingRainBackup}
+                        isSelected={selectedOrder === item.order}
+                        isHiddenForModal={selectedOrder === item.order}
+                        isModifying={isModifying}
+                        onSelect={(originRect) => onSelectStop(item.order, originRect)}
+                        onReplaceItem={() =>
+                          onReplaceStop(item.order, displayedEvent.id)
+                        }
+                        onToggleRainBackup={() => onToggleStopBackup(item.order)}
+                      />
+                    </div>
+                  </li>
+                )
+              )}
+            </ol>
+          </div>
         )}
       </div>
     </section>
