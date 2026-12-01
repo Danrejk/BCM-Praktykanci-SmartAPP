@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayPlanResponse } from "../types/api";
@@ -19,6 +20,7 @@ const startSessionMock = vi.fn().mockResolvedValue("conv-123");
 const endSessionMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@elevenlabs/react", () => ({
+  ConversationProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   useConversation: (cfg: CapturedConversationConfig) => {
     latestConversationConfig = cfg;
     return {

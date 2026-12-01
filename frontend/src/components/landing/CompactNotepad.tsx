@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   CalendarClock,
   CheckCircle2,
@@ -124,6 +124,24 @@ export function CompactNotepad({
       formState.indoorOnly
   );
 
+  useEffect(() => {
+    if (
+      formState.accessibilityNeeded ||
+      formState.avoidTransfers ||
+      formState.withChildren ||
+      formState.indoorOnly ||
+      highlightedFields?.has("more_options")
+    ) {
+      setMoreOpen(true);
+    }
+  }, [
+    formState.accessibilityNeeded,
+    formState.avoidTransfers,
+    formState.withChildren,
+    formState.indoorOnly,
+    highlightedFields,
+  ]);
+
   const validHours = isTimeWindowValid(formState.startTime, formState.endTime);
 
   const handleAgeUpdate = (rawAge: number) => {
@@ -132,6 +150,7 @@ export function CompactNotepad({
       ...prev,
       age: clamped,
       avoidTransfers: clamped >= 60 ? true : prev.avoidTransfers,
+      accessibilityNeeded: clamped >= 60 ? true : prev.accessibilityNeeded,
     }));
     if (clamped >= 60 && domesticProfile !== "senior") {
       setDomesticProfile("senior");
@@ -245,12 +264,21 @@ export function CompactNotepad({
             onChange((prev) => ({ ...prev, originDistrict: nextOrigin }))
           }
           highlighted={isFieldHighlighted("origin_district")}
+          compact={compactMode}
         />
 
         {/* Row of Field 2 (Age) + Field 3 (Hours From - To) */}
-        <div className="grid grid-cols-12 gap-3">
+        <div
+          className={
+            compactMode ? "grid grid-cols-1 gap-3" : "grid grid-cols-12 gap-3"
+          }
+        >
           {/* Field 2: Age (Numeric + Stepper) */}
-          <div className={`col-span-5 ${fieldBoxClass(isFieldHighlighted("age"))}`}>
+          <div
+            className={`${compactMode ? "" : "col-span-5"} ${fieldBoxClass(
+              isFieldHighlighted("age")
+            )}`}
+          >
             <label
               htmlFor="notepad-age-input"
               className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-1.5"
@@ -319,7 +347,7 @@ export function CompactNotepad({
 
           {/* Field 3: Time Window (From - To) */}
           <div
-            className={`col-span-7 ${fieldBoxClass(
+            className={`${compactMode ? "" : "col-span-7"} ${fieldBoxClass(
               isFieldHighlighted("hours")
             )}`}
           >
@@ -503,10 +531,16 @@ export function CompactNotepad({
 
           {moreOpen && (
             <div
-              className={`mt-2 grid grid-cols-2 gap-2 rounded-lg p-2.5 border ${
-                highContrast
-                  ? "bg-slate-50 border-2 border-black"
-                  : "bg-desk-paperAged/80 border-desk-border"
+              className={`mt-2 grid ${
+                compactMode ? "grid-cols-1" : "grid-cols-2"
+              } gap-2 rounded-lg p-2.5 border transition-colors ${
+                isFieldHighlighted("more_options")
+                  ? highContrast
+                    ? "border-2 border-blue-700 bg-amber-50"
+                    : "border-amber-500 bg-amber-50/80 ring-2 ring-amber-400/50"
+                  : highContrast
+                    ? "bg-slate-50 border-2 border-black"
+                    : "bg-desk-paperAged/80 border-desk-border"
               }`}
             >
               <label className="flex items-center gap-2 text-xs text-desk-ink cursor-pointer">

@@ -62,14 +62,14 @@ export function CordedPhone({
     return (
       <section
         aria-label={t.phoneTitleWorkspace}
-        className={`flex flex-col justify-between h-full p-2.5 rounded-lg border relative overflow-hidden ${
+        className={`flex flex-col justify-between h-full min-h-0 p-2.5 rounded-lg border relative overflow-y-auto desk-scroll ${
           highContrast
             ? "bg-white text-black border-2 border-black"
             : "bg-desk-paper border-desk-border shadow-paper"
         }`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-1.5 border-b border-desk-border pb-1.5">
+        <div className="flex items-center justify-between gap-1.5 border-b border-desk-border pb-1.5 shrink-0">
           <div className="min-w-0">
             <h2 className="font-serif font-bold text-xs text-desk-ink truncate">
               {t.phoneTitleWorkspace}
@@ -81,10 +81,10 @@ export function CordedPhone({
         </div>
 
         {/* SVG Handset + Coiled Cord Illustration */}
-        <div className="flex flex-col items-center justify-center my-1.5">
+        <div className="flex flex-col items-center justify-center my-1 shrink-0">
           <svg
             viewBox="0 0 140 88"
-            className="w-28 h-16 shrink-0"
+            className="w-24 h-14 shrink-0"
             aria-hidden="true"
           >
             {/* Cradle Base */}
@@ -169,7 +169,7 @@ export function CordedPhone({
           aria-live="polite"
           aria-atomic="false"
           aria-label={t.liveCaptionsLabel}
-          className={`rounded border p-1.5 text-[11px] h-24 overflow-y-auto desk-scroll ${
+          className={`rounded border p-1.5 text-[11px] flex-1 min-h-[3.5rem] overflow-y-auto desk-scroll ${
             highContrast
               ? "bg-slate-50 border-black text-black"
               : "bg-desk-paperAged border-desk-border text-desk-ink"
@@ -201,7 +201,7 @@ export function CordedPhone({
         {error && (
           <div
             role="alert"
-            className="mt-1 rounded bg-red-50 border border-red-400 p-1.5 text-[10px] text-red-900 flex items-start gap-1"
+            className="mt-1 shrink-0 rounded bg-red-50 border border-red-400 p-1.5 text-[10px] text-red-900 flex items-start gap-1"
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
             <span className="line-clamp-3">{error}</span>
@@ -213,7 +213,7 @@ export function CordedPhone({
           type="button"
           disabled={isConnecting}
           onClick={isConnected ? onStop : onStart}
-          className={`mt-2 w-full py-2 px-2 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors ${
+          className={`mt-2 w-full shrink-0 py-2 px-2 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors ${
             isConnected
               ? "bg-slate-800 hover:bg-slate-900 text-white"
               : "bg-desk-accent hover:bg-desk-accentHover text-white"

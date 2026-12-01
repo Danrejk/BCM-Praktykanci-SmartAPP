@@ -19,12 +19,14 @@ export interface LocationSelectorProps {
   value: string;
   onChange: (nextOrigin: string) => void;
   highlighted?: boolean;
+  compact?: boolean;
 }
 
 export function LocationSelector({
   value,
   onChange,
   highlighted = false,
+  compact = false,
 }: LocationSelectorProps) {
   const { t, highContrast, setSavedOriginDistrict } = useUiPreferences();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -101,61 +103,71 @@ export function LocationSelector({
           <span>{t.fieldOriginLabel}</span>
         </label>
 
-        <span className="inline-flex items-center gap-1 text-[11px] text-desk-inkMuted">
+        <span className="inline-flex items-center gap-1 text-[11px] text-desk-inkMuted shrink-0">
           <BookmarkCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span>{t.originSavedBadge}</span>
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div
+        className={
+          compact
+            ? "flex flex-col gap-1.5"
+            : "flex flex-wrap items-center gap-2"
+        }
+      >
         <input
           id="origin-location-input"
           type="text"
           value={value}
           onChange={(e) => handleOriginUpdate(e.target.value)}
           placeholder={t.fieldOriginPlaceholder}
-          className={`flex-1 min-w-0 rounded-md px-3 py-1.5 text-sm border ${
+          className={`${
+            compact ? "w-full" : "flex-1 min-w-[180px]"
+          } rounded-md px-3 py-1.5 text-sm border ${
             highContrast
               ? "bg-white text-black border-2 border-black"
               : "bg-desk-paper text-desk-ink border-desk-border"
           }`}
         />
 
-        <button
-          type="button"
-          onClick={handleUseGps}
-          disabled={isLocating}
-          className={`shrink-0 px-2.5 py-1.5 rounded-md text-xs font-semibold border flex items-center gap-1.5 transition-colors ${
-            highContrast
-              ? "bg-slate-900 text-white border-black hover:bg-black"
-              : "bg-desk-stamp text-white border-desk-stamp hover:opacity-90"
-          } disabled:opacity-60`}
-        >
-          {isLocating ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
-          ) : (
-            <LocateFixed className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          )}
-          <span>{isLocating ? t.originLocatingGps : t.originUseGps}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleUseGps}
+            disabled={isLocating}
+            className={`shrink-0 px-2.5 py-1.5 rounded-md text-xs font-semibold border flex items-center gap-1.5 transition-colors ${
+              highContrast
+                ? "bg-slate-900 text-white border-black hover:bg-black"
+                : "bg-desk-stamp text-white border-desk-stamp hover:opacity-90"
+            } disabled:opacity-60`}
+          >
+            {isLocating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
+            ) : (
+              <LocateFixed className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span>{isLocating ? t.originLocatingGps : t.originUseGps}</span>
+          </button>
 
-        <button
-          type="button"
-          aria-expanded={isDropdownOpen}
-          onClick={() => setIsDropdownOpen((prev) => !prev)}
-          className={`shrink-0 px-2.5 py-1.5 rounded-md text-xs font-medium border flex items-center gap-1 transition-colors ${
-            highContrast
-              ? "bg-white text-black border-2 border-black hover:bg-slate-100"
-              : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e8dcc0]"
-          }`}
-        >
-          <span>{t.originChooseDistrict}</span>
-          {isDropdownOpen ? (
-            <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          )}
-        </button>
+          <button
+            type="button"
+            aria-expanded={isDropdownOpen}
+            onClick={() => setIsDropdownOpen((prev) => !prev)}
+            className={`shrink-0 px-2.5 py-1.5 rounded-md text-xs font-medium border flex items-center gap-1 transition-colors ${
+              highContrast
+                ? "bg-white text-black border-2 border-black hover:bg-slate-100"
+                : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e8dcc0]"
+            }`}
+          >
+            <span>{t.originChooseDistrict}</span>
+            {isDropdownOpen ? (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       <p className="mt-1 text-[11px] text-desk-inkMuted">
@@ -199,7 +211,11 @@ export function LocationSelector({
             />
           </div>
 
-          <div className="grid grid-cols-4 gap-1.5 max-h-36 overflow-y-auto desk-scroll pr-1">
+          <div
+            className={`grid ${
+              compact ? "grid-cols-2" : "grid-cols-4"
+            } gap-1.5 max-h-36 overflow-y-auto desk-scroll pr-1`}
+          >
             {filteredDistricts.map((district) => {
               const selected =
                 stripAccents(value.trim()) === stripAccents(district.name);

@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { ConversationProvider } from "@elevenlabs/react";
 import {
   BUDGET_UNLIMITED_STEP,
   buildInterestsQuery,
@@ -365,7 +366,9 @@ function DeskApplicationContent() {
 export default function App() {
   return (
     <UiPreferencesProvider>
-      <DeskApplicationContent />
+      <ConversationProvider>
+        <DeskApplicationContent />
+      </ConversationProvider>
     </UiPreferencesProvider>
   );
 }

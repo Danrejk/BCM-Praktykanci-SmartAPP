@@ -106,19 +106,19 @@ export function TopNavbar({
       }`}
     >
       {/* Left: Brand Logo + Weather Widget */}
-      <div className="flex items-center gap-4 min-w-0">
+      <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={onNavigateHome}
           aria-label={t.backToStartAria}
-          className={`flex items-center gap-2.5 rounded-md px-2.5 py-1 transition-colors text-left ${
+          className={`shrink-0 flex items-center gap-2 rounded-md px-2 py-1 transition-colors text-left ${
             highContrast
               ? "hover:bg-slate-800 border border-white"
               : "hover:bg-[#3d2618]"
           }`}
         >
           <span
-            className={`flex h-8 w-8 items-center justify-center rounded-full border ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
               highContrast
                 ? "border-white bg-slate-900 text-amber-300"
                 : "border-[#c99b49] bg-[#9e2a1c] text-[#fcf8ee]"
@@ -127,7 +127,7 @@ export function TopNavbar({
           >
             <Compass className="h-4 w-4" />
           </span>
-          <span className="flex flex-col leading-tight">
+          <span className="flex flex-col leading-tight whitespace-nowrap">
             <span className="font-serif font-bold tracking-wide text-sm">
               {t.appTitle}
             </span>
@@ -143,7 +143,7 @@ export function TopNavbar({
 
         {/* Live Weather Pill (/api/weather) */}
         <div
-          className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs border ${
+          className={`min-w-0 flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs border ${
             highContrast
               ? "bg-slate-950 border-white text-white"
               : "bg-[#382316] border-[#5d3e28] text-[#f5ebd6]"
@@ -152,18 +152,20 @@ export function TopNavbar({
         >
           {renderWeatherIcon()}
           {weatherLoading ? (
-            <span>{t.weatherLoading}</span>
+            <span className="truncate">{t.weatherLoading}</span>
           ) : weatherError || !weather ? (
-            <span className="truncate max-w-[210px]">{t.weatherUnavailable}</span>
+            <span className="truncate max-w-[180px]">{t.weatherUnavailable}</span>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="font-semibold">{formatTemp(weather.temp_c)}</span>
-              <span className="opacity-75">|</span>
-              <span className="truncate max-w-[160px]" title={weather.description}>
-                {weather.description || t.noData}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-semibold whitespace-nowrap">
+                {formatTemp(weather.temp_c)}
               </span>
               <span className="opacity-75">|</span>
-              <span>
+              <span className="truncate max-w-[130px]" title={weather.description}>
+                {weather.description || t.noData}
+              </span>
+              <span className="opacity-75 shrink-0">|</span>
+              <span className="whitespace-nowrap">
                 {t.weatherRainChance}: {formatPrecip(weather.max_precip_prob_pct)}
               </span>
             </div>
@@ -173,7 +175,7 @@ export function TopNavbar({
             onClick={onRefreshWeather}
             aria-label={t.weatherRetryAria}
             title={t.weatherRetryAria}
-            className={`ml-1 p-1 rounded transition-colors ${
+            className={`ml-0.5 p-1 rounded shrink-0 transition-colors ${
               highContrast
                 ? "hover:bg-slate-800 text-white"
                 : "hover:bg-[#4e3322] text-[#e4d3b2]"

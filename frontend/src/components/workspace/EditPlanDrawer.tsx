@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Building2,
   Coins,
@@ -38,6 +38,19 @@ export function EditPlanDrawer({
   const { t, highContrast } = useUiPreferences();
   const [instructionText, setInstructionText] = useState("");
 
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) {
     return null;
   }
@@ -54,6 +67,8 @@ export function EditPlanDrawer({
 
   return (
     <aside
+      role="dialog"
+      aria-modal="false"
       aria-label={t.drawerHeading}
       className={`absolute right-0 top-0 bottom-0 w-[440px] max-w-full z-[1150] flex flex-col border-l overflow-hidden ${
         highContrast

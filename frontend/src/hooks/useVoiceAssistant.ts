@@ -122,11 +122,18 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     onConnect: () => {
       setError(null);
     },
-    onMessage: (payload: { message: string; source: "user" | "ai" }) => {
+    onMessage: (payload: {
+      message: string;
+      role?: "user" | "agent";
+      source?: "user" | "ai";
+    }) => {
       setTranscript((prev) => [
         ...prev,
         {
-          role: payload.source === "user" ? "user" : "agent",
+          role:
+            payload.role === "user" || payload.source === "user"
+              ? "user"
+              : "agent",
           message: payload.message,
           timestamp: Date.now(),
         },
@@ -136,7 +143,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       const msg =
         typeof err === "string"
           ? err
-          : "Błąd połączenia głosowego ElevenLabs.";
+          : err instanceof Error
+            ? err.message
+            : "Błąd połączenia głosowego ElevenLabs.";
       setError(msg);
     },
     clientTools: {
@@ -296,7 +305,13 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           );
         }
 
-        await navigator.mediaDevices.getUserMedia({ audio: true });
+        try {
+          await navigator.mediaDevices.getUserMedia({ audio: true });
+        } catch {
+          throw new Error(
+            "Brak dostępu do mikrofonu w przeglądarce. Zezwól na mikrofon lub skorzystaj z notesu."
+          );
+        }
 
         const tokenRes = await fetch(`${apiBaseUrl}/api/elevenlabs/token`);
         if (!tokenRes.ok) {
@@ -327,25 +342,27 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
 
         const selectedVoiceId = voices?.[preset];
 
-        await conversation.startSession({
-          conversationToken: token,
-          connectionType: "webrtc",
-          dynamicVariables: {
-            user_mode: preset,
-          },
-          overrides: {
-            agent: {
-              firstMessage: greetingMessage,
+        await Promise.resolve(
+          conversation.startSession({
+            conversationToken: token,
+            connectionType: "webrtc",
+            dynamicVariables: {
+              user_mode: preset,
             },
-            ...(selectedVoiceId
-              ? {
-                  tts: {
-                    voiceId: selectedVoiceId,
-                  },
-                }
-              : {}),
-          },
-        });
+            overrides: {
+              agent: {
+                firstMessage: greetingMessage,
+              },
+              ...(selectedVoiceId
+                ? {
+                    tts: {
+                      voiceId: selectedVoiceId,
+                    },
+                  }
+                : {}),
+            },
+          })
+        );
       } catch (err: unknown) {
         const message =
           err instanceof Error

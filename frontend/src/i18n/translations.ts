@@ -180,6 +180,13 @@ export interface TranslationDictionary {
   drawerApplyCommandButton: string;
   drawerBasePrefsHeading: string;
   drawerRecalculateButton: string;
+
+  // Additional localized ARIA & status labels
+  dismissNoticeAria: string;
+  planVariantsAria: string;
+  transitRainSwapNote: string;
+  micPermissionDenied: string;
+  mapFocusedSearchPin: string;
 }
 
 export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
@@ -364,6 +371,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     drawerApplyCommandButton: "Zastosuj korektę",
     drawerBasePrefsHeading: "Zmień parametry bazowe i przelicz od nowa",
     drawerRecalculateButton: "Ułóż plan od nowa",
+
+    dismissNoticeAria: "Zamknij komunikat",
+    planVariantsAria: "Warianty planu dnia",
+    transitRainSwapNote:
+      "Zmieniono atrakcję na Plan B — przelicz dzień pod dachem, aby odświeżyć przystanki ZTM",
+    micPermissionDenied:
+      "Brak dostępu do mikrofonu w przeglądarce. Zezwól na mikrofon lub skorzystaj z notesu.",
+    mapFocusedSearchPin: "Wybrane wydarzenie",
   },
 
   en: {
@@ -372,7 +387,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     langLabelShort: "EN",
     langLabelFull: "English",
 
-    noData: "brak danych",
+    noData: "no data",
     freePrice: "Free",
     currencyPln: "PLN",
     yes: "Yes",
@@ -487,7 +502,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     anotherPlanButton: "Another plan",
     costSummaryLabel: "Estimated day cost",
     costKnownPrefix: "Known prices",
-    costHasUnknownNote: "some items: brak danych",
+    costHasUnknownNote: "some items: no data",
     postcardsCountLabel: "Itinerary stops",
 
     cardScheduledWindow: "Scheduled",
@@ -546,6 +561,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     drawerApplyCommandButton: "Apply change",
     drawerBasePrefsHeading: "Edit base parameters & rebuild",
     drawerRecalculateButton: "Rebuild plan",
+
+    dismissNoticeAria: "Dismiss notice",
+    planVariantsAria: "Day plan variants",
+    transitRainSwapNote:
+      "Switched to Plan B venue — rebuild indoor plan to refresh ZTM stops",
+    micPermissionDenied:
+      "Microphone access denied or unavailable. Enable microphone permissions or use the notepad.",
+    mapFocusedSearchPin: "Selected event",
   },
 
   ua: {
@@ -554,7 +577,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     langLabelShort: "UA",
     langLabelFull: "Українська",
 
-    noData: "brak danych",
+    noData: "немає даних",
     freePrice: "Безкоштовно",
     currencyPln: "зл",
     yes: "Так",
@@ -669,7 +692,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     anotherPlanButton: "Інший план",
     costSummaryLabel: "Орієнтовна вартість дня",
     costKnownPrefix: "Відомі ціни",
-    costHasUnknownNote: "частина подій: brak danych",
+    costHasUnknownNote: "частина подій: немає даних",
     postcardsCountLabel: "Пункти плану",
 
     cardScheduledWindow: "Розклад",
@@ -728,6 +751,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     drawerApplyCommandButton: "Застосувати зміну",
     drawerBasePrefsHeading: "Змінити базові параметри та перерахувати",
     drawerRecalculateButton: "Скласти план наново",
+
+    dismissNoticeAria: "Закрити повідомлення",
+    planVariantsAria: "Варіанти плану дня",
+    transitRainSwapNote:
+      "Змінено місце на План Б — перерахуйте день під дахом для зупинок ZTM",
+    micPermissionDenied:
+      "Немає доступу до мікрофона у браузері. Дозвольте мікрофон або скористайтеся записником.",
+    mapFocusedSearchPin: "Обрана подія",
   },
 
   csb: {
@@ -863,7 +894,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     cardSourceLabel: "Zdrzódło",
     cardIndoorTag: "Pòd dachã",
     cardOutdoorTag: "Bùten",
-    cardReplaceItem: "Wëmienié pùnkt",
+    cardReplaceItem: "Wëmieni pùnkt",
     cardRainBackupClip: "Spinôcz Planu B: zamiennik na deszcz",
     cardRainBackupActive: "Aktiwny zamiennik na deszcz (Plan B)",
     cardOpenDetailsAria: "Òtemkni kôrtã detalów wëdarzenia na kôrce",
@@ -892,7 +923,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     a11yInductionLoopLabel: "Indukcëjnô pãtla",
     a11yNotesLabel: "Ùwôdżi ò barierach",
     detailBackupHeading: "Rëchtowóny zamiennik na deszcz (Plan B)",
-    detailUseBackupButton: "Pòdmienié na tã òpcjã pòd dachã",
+    detailUseBackupButton: "Pòdmieni na tã òpcjã pòd dachã",
     detailRestorePrimaryButton: "Wrócë do propozycji z Planu A",
     detailVisitSourceButton: "Òtemkni stronã zdrzódła",
 
@@ -911,5 +942,13 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     drawerApplyCommandButton: "Zastosëjë kòrektã",
     drawerBasePrefsHeading: "Zmiéń bazowé parametrë i przelëczë òd nowa",
     drawerRecalculateButton: "Ùłożë plan òd nowa",
+
+    dismissNoticeAria: "Zamkni kòmùnikat",
+    planVariantsAria: "Wariantë planu dnia",
+    transitRainSwapNote:
+      "Zmieniono atrakcjã na Plan B — przelëczë dzéń pòd dachã dlô przëstónków ZTM",
+    micPermissionDenied:
+      "Felënk przëstãpù do mikrofónu w przezérnikù. Zezwòlë na mikrofón abò ùżëjë notésu.",
+    mapFocusedSearchPin: "Wëbróné wëdarzenié",
   },
 };

@@ -92,6 +92,14 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
     ) {
       return raw;
     }
+    const rawLang = readStorage(STORAGE_KEYS.language);
+    if (rawLang === "en" || rawLang === "ua") {
+      return "en_ua";
+    }
+    const rawProfile = readStorage(STORAGE_KEYS.profile);
+    if (rawProfile === "senior" || rawProfile === "family") {
+      return rawProfile;
+    }
     return "standard";
   });
 
