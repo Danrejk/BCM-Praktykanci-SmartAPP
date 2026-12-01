@@ -14,6 +14,11 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
+import {
+  addDaysIso,
+  getWarsawTodayIso,
+  nextWeekdayIso,
+} from "../../utils/dateUtils";
 import { DEFAULT_ORIGIN_DISTRICT } from "../../utils/gdanskDistricts";
 import { LocationSelector, type OriginCoords } from "./LocationSelector";
 
@@ -22,6 +27,7 @@ export const BUDGET_UNLIMITED_STEP = 210;
 export interface NotepadFormState {
   originDistrict: string;
   originCoords?: OriginCoords;
+  date: string;
   age: number;
   startTime: string;
   endTime: string;
@@ -116,8 +122,7 @@ export function CompactNotepad({
   compactMode = false,
   submitLabelOverride,
 }: CompactNotepadProps) {
-  const { t, highContrast, domesticProfile, setDomesticProfile } =
-    useUiPreferences();
+  const { t, highContrast } = useUiPreferences();
   const [moreOpen, setMoreOpen] = useState<boolean>(
     formState.accessibilityNeeded ||
       formState.avoidTransfers ||
@@ -144,18 +149,20 @@ export function CompactNotepad({
   ]);
 
   const validHours = isTimeWindowValid(formState.startTime, formState.endTime);
+  const todayIso = getWarsawTodayIso();
+  const datePresets = [
+    { label: t.dateToday, value: todayIso },
+    { label: t.dateTomorrow, value: addDaysIso(todayIso, 1) },
+    { label: t.dateSaturday, value: nextWeekdayIso(todayIso, 6) },
+    { label: t.dateSunday, value: nextWeekdayIso(todayIso, 0) },
+  ];
 
   const handleAgeUpdate = (rawAge: number) => {
     const clamped = Math.max(1, Math.min(120, Math.round(rawAge)));
     onChange((prev) => ({
       ...prev,
       age: clamped,
-      avoidTransfers: clamped >= 60 ? true : prev.avoidTransfers,
-      accessibilityNeeded: clamped >= 60 ? true : prev.accessibilityNeeded,
     }));
-    if (clamped >= 60 && domesticProfile !== "senior") {
-      setDomesticProfile("senior");
-    }
   };
 
   const toggleCategory = (catKey: string) => {
@@ -338,12 +345,6 @@ export function CompactNotepad({
                 {t.fieldAgeUnit}
               </span>
             </div>
-
-            {formState.age >= 60 && (
-              <p className="mt-1 text-[11px] font-medium text-emerald-800">
-                {t.ageSeniorHint}
-              </p>
-            )}
           </div>
 
           {/* Field 3: Time Window (From - To) */}
@@ -409,6 +410,68 @@ export function CompactNotepad({
                 {t.hoursValidationError}
               </p>
             )}
+          </div>
+        </div>
+
+        {/* Date Selector (Today / Tomorrow / Weekend / Calendar) */}
+        <div className={fieldBoxClass(isFieldHighlighted("date"))}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="notepad-date-input"
+              className="text-xs font-bold text-desk-ink flex items-center gap-1.5"
+            >
+              <CalendarClock
+                className="h-3.5 w-3.5 text-desk-accent shrink-0"
+                aria-hidden="true"
+              />
+              <span>{t.fieldDateLabel}</span>
+            </label>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {datePresets.map((preset) => {
+                const active = formState.date === preset.value;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      onChange((prev) => ({ ...prev, date: preset.value }))
+                    }
+                    className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                      active
+                        ? highContrast
+                          ? "bg-amber-300 text-black border-2 border-black font-bold"
+                          : "bg-desk-stamp text-white border-desk-stamp"
+                        : highContrast
+                          ? "bg-white text-black border-black hover:bg-slate-100"
+                          : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+
+              <input
+                id="notepad-date-input"
+                aria-label={t.fieldDateLabel}
+                type="date"
+                min={todayIso}
+                value={formState.date}
+                onChange={(e) => {
+                  const nextDate = e.target.value;
+                  if (nextDate) {
+                    onChange((prev) => ({ ...prev, date: nextDate }));
+                  }
+                }}
+                className={`rounded px-2 py-1 text-xs font-mono border ${
+                  highContrast
+                    ? "bg-white text-black border-2 border-black"
+                    : "bg-desk-paper text-desk-ink border-desk-border"
+                }`}
+              />
+            </div>
           </div>
         </div>
 
@@ -581,9 +644,6 @@ export function CompactNotepad({
                   onChange={(e) => {
                     const checked = e.target.checked;
                     onChange((prev) => ({ ...prev, withChildren: checked }));
-                    if (checked) {
-                      setDomesticProfile("family");
-                    }
                   }}
                   className="h-4 w-4 accent-[#9e2a1c]"
                 />

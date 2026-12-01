@@ -11,7 +11,8 @@ export interface UseWeatherState {
 
 export function useWeather(
   startTime = "12:00",
-  endTime = "20:00"
+  endTime = "20:00",
+  date?: string
 ): UseWeatherState {
   const [weather, setWeather] = useState<WeatherSummary | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -28,7 +29,7 @@ export function useWeather(
     setError(null);
 
     fetchGdanskWeather(
-      { start_time: startTime, end_time: endTime },
+      { date, start_time: startTime, end_time: endTime },
       controller.signal
     )
       .then((data) => {
@@ -49,7 +50,7 @@ export function useWeather(
     return () => {
       controller.abort();
     };
-  }, [startTime, endTime, reloadTick]);
+  }, [date, startTime, endTime, reloadTick]);
 
   return { weather, isLoading, error, refresh };
 }

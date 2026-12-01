@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Loader2, Mic, MicOff, Send } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
@@ -36,7 +36,41 @@ export function PlanCommandBubble({
   const microphoneLabel = isConnected ? t.stopMicrophone : t.startMicrophone;
   const latestMessage = transcript[transcript.length - 1];
   const MicrophoneIcon = isTransitioning ? Loader2 : isConnected ? MicOff : Mic;
-  const statusText = isSpeaking ? t.phoneSpeaking : micMuted ? "" : t.phoneListening;
+  const statusText = isSpeaking
+    ? t.phoneSpeaking
+    : micMuted
+      ? t.phoneHoldToTalkSpace
+      : t.phoneListening;
+
+  useEffect(() => {
+    if (!isConnected) return;
+    const isTextTarget = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+        target.isContentEditable);
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === "Space" && !event.repeat && !isTextTarget(event.target)) {
+        event.preventDefault();
+        onSetMicMuted(false);
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === "Space" && !isTextTarget(event.target)) {
+        event.preventDefault();
+        onSetMicMuted(true);
+      }
+    };
+    const mute = () => onSetMicMuted(true);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", mute);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", mute);
+    };
+  }, [isConnected, onSetMicMuted]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -115,7 +149,7 @@ export function PlanCommandBubble({
               }}
               className={`rounded-md px-2 py-1 text-xs text-white ${micMuted ? "bg-emerald-700" : "bg-red-700"}`}
             >
-              {micMuted ? "Trzymaj i mów" : "Puść, aby wyciszyć"}
+              {micMuted ? t.phoneHoldToTalk : t.phoneReleaseToMute}
             </button>
           )}
           <button

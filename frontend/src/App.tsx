@@ -27,7 +27,9 @@ import {
 import { useWeather } from "./hooks/useWeather";
 import { generateDayPlan, modifyDayPlan } from "./services/apiClient";
 import type { DayPlanResponse, Event, PlanGenerateRequest } from "./types/api";
+import { getWarsawTodayIso } from "./utils/dateUtils";
 import { DEFAULT_ORIGIN_DISTRICT, stripAccents } from "./utils/gdanskDistricts";
+import { detectUiLanguageCommand } from "./utils/uiLanguageCommand";
 
 type DeskScreenState = "start" | "loading" | "workspace" | "api_status";
 
@@ -54,10 +56,9 @@ function parseVoiceInterests(rawInterests: string): {
 function DeskApplicationContent() {
   const {
     language,
+    setLanguage,
     t,
     userMode,
-    domesticProfile,
-    setDomesticProfile,
     savedOriginDistrict,
     setSavedOriginDistrict,
   } = useUiPreferences();
@@ -65,15 +66,16 @@ function DeskApplicationContent() {
   const [screen, setScreen] = useState<DeskScreenState>("start");
   const [formState, setFormState] = useState<NotepadFormState>(() => ({
     originDistrict: savedOriginDistrict || DEFAULT_ORIGIN_DISTRICT,
-    age: domesticProfile === "senior" ? 68 : 30,
+    date: getWarsawTodayIso(),
+    age: 30,
     startTime: "12:00",
     endTime: "20:00",
     budgetSlider: BUDGET_UNLIMITED_STEP,
     selectedCategories: [],
     customInterest: "",
-    accessibilityNeeded: domesticProfile === "senior",
-    avoidTransfers: domesticProfile === "senior",
-    withChildren: domesticProfile === "family",
+    accessibilityNeeded: false,
+    avoidTransfers: false,
+    withChildren: false,
     indoorOnly: false,
   }));
 
@@ -109,19 +111,23 @@ function DeskApplicationContent() {
     isLoading: weatherLoading,
     error: weatherError,
     refresh: refreshWeather,
-  } = useWeather(formState.startTime, formState.endTime);
+  } = useWeather(formState.startTime, formState.endTime, formState.date);
 
   const handleNotepadVoiceDraft = useCallback(
     (draft: NotepadVoiceDraft) => {
       const updatedKeys = new Set<string>();
       const age = draft.age;
       if (age !== undefined) updatedKeys.add("age");
-      if (age !== undefined && age >= 60) setDomesticProfile("senior");
 
       setFormState((prev) => {
         const next = { ...prev };
         if (age !== undefined) {
           next.age = age;
+        }
+
+        if (draft.date && /^\d{4}-\d{2}-\d{2}$/.test(draft.date.trim())) {
+          next.date = draft.date.trim();
+          updatedKeys.add("date");
         }
 
         if (draft.origin_district && draft.origin_district.trim()) {
@@ -166,18 +172,13 @@ function DeskApplicationContent() {
         if (typeof draft.indoor_only === "boolean") {
           next.indoorOnly = draft.indoor_only;
         }
-
-        if (age !== undefined && age >= 60) {
-          next.avoidTransfers = true;
-          next.accessibilityNeeded = true;
-        }
         return next;
       });
 
       setHighlightedFields(updatedKeys);
       setVoiceFilledBanner(true);
     },
-    [setDomesticProfile, setSavedOriginDistrict]
+    [setSavedOriginDistrict]
   );
 
   const handleVoicePlanUpdated = useCallback((plan: DayPlanResponse) => {
@@ -202,6 +203,8 @@ function DeskApplicationContent() {
     const budgetVal = sliderToMaxBudget(formState.budgetSlider);
     const budgetStr = budgetVal === null ? "bez limitu" : `${budgetVal} zł`;
     const interestsStr = buildInterestsQuery(formState) ?? "brak";
+    const guidance =
+      "Język UI zmieniasz narzędziem set_ui_language(language). Prośbę o park, kawiarnię lub muzeum na mapie przekazuj przez modify_day_plan(instruction=...).";
     if (screen === "workspace" && activePlan) {
       const stops = activePlan.items
         .map(
@@ -209,10 +212,10 @@ function DeskApplicationContent() {
             `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
         )
         .join("; ");
-      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Dla spaceru, kawiarni, muzeum albo prośby bez wydarzeń możesz zaproponować stałe miejsce przez search_events. Jeśli użytkownik prosi o ułożenie planu albo akceptuje propozycję, użyj modify_day_plan i podaj w instruction typ lub nazwę miejsca oraz warunki rozmówcy. Prośby o coś blisko lub dalej też przekazuj przez modify_day_plan. Korzystaj z podsumowania narzędzia.`;
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, język=${language}, data=${activePlan.date}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Dla spaceru, kawiarni, muzeum albo prośby bez wydarzeń możesz zaproponować stałe miejsce przez search_events. Jeśli użytkownik prosi o ułożenie planu albo akceptuje propozycję, użyj modify_day_plan i podaj w instruction typ lub nazwę miejsca oraz warunki rozmówcy. Prośby o coś blisko lub dalej też przekazuj przez modify_day_plan. Korzystaj z podsumowania narzędzia. ${guidance}`;
     }
-    return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj). Aktualne pola notesu: dzielnica="${formState.originDistrict}", godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. Jeżeli użytkownik prosi o coś blisko, dalej lub podaje promień w kilometrach, zachowaj tę prośbę w polu interests.`;
-  }, [activePlan, formState, screen]);
+    return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj, język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${formState.originDistrict}", wiek=${formState.age}, z_dziecmi=${formState.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. Jeżeli użytkownik prosi o coś blisko, dalej lub podaje promień w kilometrach, zachowaj tę prośbę w polu interests. ${guidance}`;
+  }, [activePlan, formState, language, screen]);
 
   const voice = useVoiceAssistant({
     activePlanId: activePlan?.plan_id ?? null,
@@ -223,6 +226,7 @@ function DeskApplicationContent() {
     onPlanUpdated: handleVoicePlanUpdated,
     onEventsFound: handleVoiceEventsFound,
     onFocusEvent: handleVoiceFocusEvent,
+    onLanguageChange: setLanguage,
   });
 
   const buildGeneratePayload = useCallback((): PlanGenerateRequest => {
@@ -233,10 +237,13 @@ function DeskApplicationContent() {
       origin_district: origin,
       origin_lat: formState.originCoords?.lat,
       origin_lng: formState.originCoords?.lng,
+      date: formState.date,
       start_time: formState.startTime,
       end_time: formState.endTime,
       max_budget: sliderToMaxBudget(formState.budgetSlider),
       interests: buildInterestsQuery(formState),
+      age: formState.age,
+      with_children: formState.withChildren,
       user_mode: userMode,
       avoid_transfers: formState.avoidTransfers,
       accessibility_needed: formState.accessibilityNeeded,
@@ -275,6 +282,14 @@ function DeskApplicationContent() {
 
   const handleModifyPlan = useCallback(
     async (mods: QuickModifyPayload) => {
+      if (mods.instruction) {
+        const requestedLang = detectUiLanguageCommand(mods.instruction);
+        if (requestedLang) {
+          setLanguage(requestedLang);
+          setModificationNotice(t.languageSwitchedNotice);
+          return true;
+        }
+      }
       if (!activePlan) {
         return false;
       }
@@ -307,7 +322,13 @@ function DeskApplicationContent() {
         setIsModifying(false);
       }
     },
-    [activePlan, t.emptyPlanDescription, t.errorBackendDescription]
+    [
+      activePlan,
+      setLanguage,
+      t.emptyPlanDescription,
+      t.errorBackendDescription,
+      t.languageSwitchedNotice,
+    ]
   );
 
   const handleReplaceSingleStop = useCallback(
@@ -328,15 +349,10 @@ function DeskApplicationContent() {
     if (!activePlan) {
       return;
     }
-    const currentIds = activePlan.items.map((i) => i.event.id);
-    const nextExcluded = Array.from(
-      new Set([...excludedEventIds, ...currentIds])
-    );
-    setExcludedEventIds(nextExcluded);
     void handleModifyPlan({
-      exclude_event_ids: nextExcluded,
+      different_plan: true,
     });
-  }, [activePlan, excludedEventIds, handleModifyPlan]);
+  }, [activePlan, handleModifyPlan]);
 
   const displayWeather = activePlan?.weather ?? navWeather;
 

@@ -56,6 +56,11 @@ export interface TranslationDictionary {
   hoursFrom: string;
   hoursTo: string;
   hoursValidationError: string;
+  fieldDateLabel: string;
+  dateToday: string;
+  dateTomorrow: string;
+  dateSaturday: string;
+  dateSunday: string;
 
   fieldBudgetLabel: string;
   budgetFreeOnly: string;
@@ -97,6 +102,14 @@ export interface TranslationDictionary {
   phoneListening: string;
   phoneIdleHintStart: string;
   phoneIdleHintWorkspace: string;
+  phoneHoldToTalk: string;
+  phoneHoldToTalkSpace: string;
+  phoneReleaseToMute: string;
+  phoneMicMuted: string;
+  phoneUnmuteMic: string;
+  phoneMuteMic: string;
+  phonePttLabel: string;
+  languageSwitchedNotice: string;
   liveCaptionsLabel: string;
   liveCaptionsEmpty: string;
   speakerUser: string;
@@ -257,6 +270,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hoursTo: "Do",
     hoursValidationError:
       "Godzina zakończenia musi być późniejsza niż godzina rozpoczęcia.",
+    fieldDateLabel: "Dzień planu",
+    dateToday: "Dziś",
+    dateTomorrow: "Jutro",
+    dateSaturday: "Sobota",
+    dateSunday: "Niedziela",
 
     fieldBudgetLabel: "4. Maksymalny budżet",
     budgetFreeOnly: "0 zł (Tylko bezpłatne)",
@@ -298,6 +316,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneIdleHintStart:
       "Kliknij słuchawkę, powiedz skąd ruszasz i ile masz czasu, a następnie zatwierdź kartkę.",
     phoneIdleHintWorkspace: "Rozmowa z agentem",
+    phoneHoldToTalk: "Trzymaj i mów",
+    phoneHoldToTalkSpace: "Przytrzymaj i mów (Spacja)",
+    phoneReleaseToMute: "Puść, aby wyciszyć",
+    phoneMicMuted: "Mikrofon wyciszony",
+    phoneUnmuteMic: "Odcisz mikrofon",
+    phoneMuteMic: "Wycisz mikrofon",
+    phonePttLabel: "Push-to-Talk (Spacja)",
+    languageSwitchedNotice: "Zmieniono język interfejsu.",
     liveCaptionsLabel: "Napisy na żywo",
     liveCaptionsEmpty: "Napisy rozmowy pojawią się tutaj natychmiast po połączeniu.",
     speakerUser: "Ty",
@@ -455,6 +481,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hoursFrom: "From",
     hoursTo: "Until",
     hoursValidationError: "End time must be later than start time.",
+    fieldDateLabel: "Plan date",
+    dateToday: "Today",
+    dateTomorrow: "Tomorrow",
+    dateSaturday: "Saturday",
+    dateSunday: "Sunday",
 
     fieldBudgetLabel: "4. Maximum budget",
     budgetFreeOnly: "0 PLN (Free events only)",
@@ -496,6 +527,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneIdleHintStart:
       "Pick up the handset, tell us your starting district and free hours, then click Plan your day.",
     phoneIdleHintWorkspace: "Talk to agent",
+    phoneHoldToTalk: "Hold to talk",
+    phoneHoldToTalkSpace: "Hold to talk (Space)",
+    phoneReleaseToMute: "Release to mute",
+    phoneMicMuted: "Microphone muted",
+    phoneUnmuteMic: "Unmute microphone",
+    phoneMuteMic: "Mute microphone",
+    phonePttLabel: "Push-to-Talk (Space)",
+    languageSwitchedNotice: "Interface language updated.",
     liveCaptionsLabel: "Live captions",
     liveCaptionsEmpty: "Live conversation captions appear here once connected.",
     speakerUser: "You",
@@ -653,6 +692,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hoursFrom: "Від",
     hoursTo: "До",
     hoursValidationError: "Час завершення має бути пізнішим за час початку.",
+    fieldDateLabel: "День плану",
+    dateToday: "Сьогодні",
+    dateTomorrow: "Завтра",
+    dateSaturday: "Субота",
+    dateSunday: "Неділя",
 
     fieldBudgetLabel: "4. Максимальний бюджет",
     budgetFreeOnly: "0 зл (Лише безкоштовні)",
@@ -694,6 +738,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneIdleHintStart:
       "Натисніть слухавку, скажіть звідки вирушаєте та скільки маєте часу, а потім підтвердьте картку.",
     phoneIdleHintWorkspace: "Розмова з агентом",
+    phoneHoldToTalk: "Тримайте і говоріть",
+    phoneHoldToTalkSpace: "Тримайте і говоріть (Пробіл)",
+    phoneReleaseToMute: "Відпустіть, щоб вимкнути",
+    phoneMicMuted: "Мікрофон вимкнено",
+    phoneUnmuteMic: "Увімкнути мікрофон",
+    phoneMuteMic: "Вимкнути мікрофон",
+    phonePttLabel: "Push-to-Talk (Пробіл)",
+    languageSwitchedNotice: "Мову інтерфейсу змінено.",
     liveCaptionsLabel: "Субтитри наживо",
     liveCaptionsEmpty: "Текст розмови з'явиться тут одразу після з'єднання.",
     speakerUser: "Ви",
@@ -852,6 +904,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hoursTo: "Do",
     hoursValidationError:
       "Gòdzëna zakùńczenia mùszi bëc pózniészô jak gòdzëna zaczãcô.",
+    fieldDateLabel: "Dzéń planu",
+    dateToday: "Dzys",
+    dateTomorrow: "Witro",
+    dateSaturday: "Sobòta",
+    dateSunday: "Niedzela",
 
     fieldBudgetLabel: "4. Maksymalny bùdżet",
     budgetFreeOnly: "0 zł (Blós za darmo)",
@@ -893,6 +950,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneIdleHintStart:
       "Klëkni słëchôwkã, pòwiédz skądka rëszôsz i wiele môsz czasu, a pòtemù zatwierdzë kôrtkã.",
     phoneIdleHintWorkspace: "Rozmòwa z agentã",
+    phoneHoldToTalk: "Trzëmôj i gôdôj",
+    phoneHoldToTalkSpace: "Trzëmôj i gôdôj (Spacjô)",
+    phoneReleaseToMute: "Pùscë, żebë wëcëszëc",
+    phoneMicMuted: "Mikrofón wëcëszony",
+    phoneUnmuteMic: "Òdcëszë mikrofón",
+    phoneMuteMic: "Wëcëszë mikrofón",
+    phonePttLabel: "Push-to-Talk (Spacjô)",
+    languageSwitchedNotice: "Zmieniono jãzëk interfejsu.",
     liveCaptionsLabel: "Napisë na żëwò",
     liveCaptionsEmpty: "Napisë rozmòwë pòkôżą sã tuwò zarô pò pòłączenim.",
     speakerUser: "Të",
