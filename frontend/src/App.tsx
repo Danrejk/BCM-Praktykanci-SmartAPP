@@ -115,13 +115,13 @@ function DeskApplicationContent() {
     (draft: NotepadVoiceDraft) => {
       const updatedKeys = new Set<string>();
       const age = draft.age;
+      if (age !== undefined) updatedKeys.add("age");
       if (age !== undefined && age >= 60) setDomesticProfile("senior");
 
       setFormState((prev) => {
         const next = { ...prev };
         if (age !== undefined) {
           next.age = age;
-          updatedKeys.add("age");
         }
 
         if (draft.origin_district && draft.origin_district.trim()) {

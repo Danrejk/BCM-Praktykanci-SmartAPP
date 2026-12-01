@@ -734,6 +734,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     (text: string) => {
       const cleaned = text.trim();
       if (!cleaned || conversation.status !== "connected") return;
+      if (optionsRef.current.interactionStage === "notepad") {
+        const age = readSpokenAge(cleaned);
+        if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+      }
       setTranscript((prev) => [
         ...prev,
         { role: "user", message: cleaned, timestamp: Date.now() },
