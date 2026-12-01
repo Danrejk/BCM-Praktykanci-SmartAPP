@@ -179,6 +179,7 @@ export interface TranslationDictionary {
   stripNotepadSubtitle: string;
   stripNotepadOpenButton: string;
   stripNotepadCloseButton: string;
+  stripNotepadEditPrompt: string;
   drawerHeading: string;
   drawerQuickCommandsHeading: string;
   cmdCloser: string;
@@ -378,6 +379,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadSubtitle: "Szybka korekta i filtry",
     stripNotepadOpenButton: "Otwórz korektę",
     stripNotepadCloseButton: "Schowaj kartkę",
+    stripNotepadEditPrompt: "Zrób korektę",
     drawerHeading: "Korekta planu dnia na żywo",
     drawerQuickCommandsHeading: "Szybkie komendy (1 kliknięcie)",
     cmdCloser: "Coś bliżej",
@@ -576,6 +578,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadSubtitle: "Quick edits & filters",
     stripNotepadOpenButton: "Open edits",
     stripNotepadCloseButton: "Hide sheet",
+    stripNotepadEditPrompt: "Make changes",
     drawerHeading: "Adjust your day plan live",
     drawerQuickCommandsHeading: "Quick commands (1-click)",
     cmdCloser: "Closer to me",
@@ -774,6 +777,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadSubtitle: "Швидкі зміни та фільтри",
     stripNotepadOpenButton: "Відкрити зміни",
     stripNotepadCloseButton: "Сховати картку",
+    stripNotepadEditPrompt: "Зробити зміни",
     drawerHeading: "Коригування плану наживо",
     drawerQuickCommandsHeading: "Швидкі команди (1 клік)",
     cmdCloser: "Щось ближче",
@@ -973,6 +977,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadSubtitle: "Chùtkô kòrekta i filtrë",
     stripNotepadOpenButton: "Òtemkni kòrektã",
     stripNotepadCloseButton: "Schòwôj kôrtkã",
+    stripNotepadEditPrompt: "Zrób korektã",
     drawerHeading: "Kòrekta planu dnia na żëwò",
     drawerQuickCommandsHeading: "Chùtczé kòmendy (1 klëkniãcé)",
     cmdCloser: "Cos blëżi",

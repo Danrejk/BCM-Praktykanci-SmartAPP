@@ -83,7 +83,7 @@ export function PlanCommandBubble({
   return (
     <section
       aria-label={t.phoneTitleWorkspace}
-      className="flex shrink-0 items-center gap-3 px-3 pt-3"
+      className="flex min-w-0 flex-1 items-center gap-3"
     >
       <WorkspaceHandset isConnected={isConnected} />
       <form
