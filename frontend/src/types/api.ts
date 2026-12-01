@@ -137,6 +137,11 @@ export interface TransitLeg {
   route_url: string;
 }
 
+export interface ReturnLeg extends TransitLeg {
+  departure_time: string;
+  arrival_time: string;
+}
+
 export interface PlanItem {
   place_kind?: "park" | "cafe" | "museum" | null;
   place_opening_hours?: string | null;
@@ -147,6 +152,7 @@ export interface PlanItem {
   transit_from_prev: TransitLeg | null;
   break_before_min: number;
   backup_indoor_event: Event | null;
+  backup_return_leg?: ReturnLeg | null;
   is_filler?: boolean;
   match_reason?: string | null;
 }
@@ -176,6 +182,7 @@ export interface DayPlanResponse {
   has_unknown_prices: boolean;
   weather: WeatherSummary;
   items: PlanItem[];
+  return_leg?: ReturnLeg | null;
   voice_summary: string;
 }
 

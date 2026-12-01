@@ -1,6 +1,7 @@
 """Transit & walking estimation using ZTM Gdańsk Open Data (stopsingdansk.json) + OSRM foot routing."""
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 import json
 import os
 import time
@@ -10,7 +11,7 @@ from urllib.parse import urlencode
 import httpx
 
 from app.config import get_settings
-from app.schemas import RouteSegment, TransitLeg, TransportMode
+from app.schemas import ReturnLeg, RouteSegment, TransitLeg, TransportMode
 from app.services.external.geocoding import USER_AGENT, haversine_km
 
 ZTM_STOPS_URL = (
@@ -32,6 +33,17 @@ SENIOR_BIKE_SPEED_KMH = 12.0
 CAR_AVG_SPEED_KMH = 29.0
 TRANSIT_AVG_SPEED_KMH = 21.0
 STOPS_CACHE_TTL_SEC = 86_400  # 24 hours
+
+
+def schedule_return_leg(leg: TransitLeg, departure: datetime, deadline: datetime) -> ReturnLeg | None:
+    arrival = departure + timedelta(minutes=leg.duration_min)
+    if arrival > deadline:
+        return None
+    return ReturnLeg(
+        **leg.model_dump(exclude={"departure_time"}),
+        departure_time=departure.strftime("%H:%M"),
+        arrival_time=arrival.strftime("%H:%M"),
+    )
 
 
 @dataclass(frozen=True)

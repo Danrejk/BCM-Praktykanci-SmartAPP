@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
 import {
   BUDGET_UNLIMITED_STEP,
   buildInterestsQuery,
   INTEREST_CATEGORIES,
+  isTimeWindowValid,
   maxBudgetToSlider,
   sliderToMaxBudget,
   type NotepadFormState,
@@ -81,6 +82,7 @@ function DeskApplicationContent() {
   }));
 
   const [activePlan, setActivePlan] = useState<DayPlanResponse | null>(null);
+  const planGeneration = useRef<Promise<string> | null>(null);
   const activePlanId = activePlan?.plan_id;
   useEffect(() => {
     if (screen !== "workspace" || !activePlanId || isUiMockEnabled()) return;
@@ -250,7 +252,7 @@ function DeskApplicationContent() {
     const budgetStr = budgetVal === null ? "bez limitu" : `${budgetVal} zł`;
     const interestsStr = buildInterestsQuery(formState) ?? "brak";
     const guidance =
-      "Język UI zmieniasz narzędziem set_ui_language(language). Prośbę o park, kawiarnię lub muzeum na mapie przekazuj przez modify_day_plan(instruction=...). Zmianę startu aktualnej trasy przekaż przez modify_day_plan z instruction w formie: Zmień start na <pełna ulica i numer>. Zachowaj dokładny numer budynku podany przez użytkownika.";
+      "Przy jasnej prośbie od razu użyj właściwego narzędzia. Korzystaj z danych podanych w rozmowie i widocznych na ekranie. Zachowaj bieżące wartości pól, których użytkownik nie zmienia. Jeśli brakuje wartości opcjonalnej, użyj domyślnej lub pomiń parametr. Zadaj jedno konkretne pytanie tylko wtedy, gdy bez odpowiedzi nie da się wykonać prośby. Po działaniu krótko podaj wynik bez pytania o akceptację. Język UI zmieniasz narzędziem set_ui_language(language). Zmianę startu aktualnej trasy przekaż przez modify_day_plan z instruction w formie „Zmień start na <pełna ulica i numer>”. Zachowaj dokładny numer budynku podany przez użytkownika.";
     if (screen === "workspace" && activePlan) {
       const stops = activePlan.items
         .map(
@@ -258,22 +260,10 @@ function DeskApplicationContent() {
             `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
         )
         .join("; ");
-      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, język=${language}, data=${activePlan.date}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Dla spaceru, kawiarni, muzeum albo prośby bez wydarzeń możesz zaproponować stałe miejsce przez search_events. Jeśli użytkownik prosi o ułożenie planu albo akceptuje propozycję, użyj modify_day_plan i podaj w instruction typ lub nazwę miejsca oraz warunki rozmówcy. Prośby o coś blisko lub dalej też przekazuj przez modify_day_plan. Korzystaj z podsumowania narzędzia. ${guidance}`;
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, język=${language}, data=${activePlan.date}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Gdy prosi o ułożenie lub zmianę planu albo chce dodać miejsce, od razu użyj modify_day_plan i przekaż w instruction typ lub nazwę miejsca oraz warunki rozmówcy. Prośby o coś blisko lub dalej też przekazuj przez modify_day_plan. Korzystaj z podsumowania narzędzia. ${guidance}`;
     }
-    return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj, język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${formState.originDistrict}", wiek=${formState.age}, z_dziecmi=${formState.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. Jeżeli użytkownik prosi o coś blisko, dalej lub podaje promień w kilometrach, zachowaj tę prośbę w polu interests. ${guidance}`;
+    return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${formState.originDistrict}", wiek=${formState.age}, z_dziecmi=${formState.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Prośbę o coś blisko, dalej lub promień w kilometrach zachowaj w polu interests. ${guidance}`;
   }, [activePlan, formState, language, screen]);
-
-  const voice = useVoiceAssistant({
-    activePlanId: activePlan?.plan_id ?? null,
-    interactionStage: screen === "workspace" ? "workspace" : "notepad",
-    uiLanguage: language,
-    contextSnapshot,
-    onNotepadDraftUpdated: handleNotepadVoiceDraft,
-    onPlanUpdated: handleVoicePlanUpdated,
-    onEventsFound: handleVoiceEventsFound,
-    onFocusEvent: handleVoiceFocusEvent,
-    onLanguageChange: setLanguage,
-  });
 
   const buildGeneratePayload = useCallback((): PlanGenerateRequest => {
     const origin = formState.originDistrict.trim() || DEFAULT_ORIGIN_DISTRICT;
@@ -297,7 +287,7 @@ function DeskApplicationContent() {
     };
   }, [formState, setSavedOriginDistrict, userMode]);
 
-  const submitGeneratePlan = useCallback(async () => {
+  const generatePlanFromNotepad = useCallback(async () => {
     setScreen("loading");
     setApiStatus(null);
     setModificationNotice(null);
@@ -313,18 +303,52 @@ function DeskApplicationContent() {
         setActivePlan(null);
         setApiStatus({ kind: "empty", detail: plan.voice_summary });
         setScreen("api_status");
-        return;
+        return "Nie znalazłem punktów do planu w podanych warunkach.";
       }
 
       setActivePlan(plan);
       setScreen("workspace");
+      return "Otworzyłem mapę z gotowym planem dnia.";
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : null;
       setActivePlan(null);
       setApiStatus({ kind: "error", detail: msg });
       setScreen("api_status");
+      return "Nie udało się ułożyć planu dnia. Możesz ponowić próbę.";
     }
   }, [buildGeneratePayload]);
+
+  const submitGeneratePlan = useCallback(() => {
+    if (planGeneration.current) return planGeneration.current;
+    const request = generatePlanFromNotepad().finally(() => {
+      planGeneration.current = null;
+    });
+    planGeneration.current = request;
+    return request;
+  }, [generatePlanFromNotepad]);
+
+  const submitNotepadByVoice = useCallback(async () => {
+    if (planGeneration.current) return planGeneration.current;
+    if (screen === "workspace") return "Mapa z planem jest już otwarta.";
+    if (screen !== "start") return "Wróć do notesu, żeby uruchomić planowanie.";
+    if (!isTimeWindowValid(formState.startTime, formState.endTime)) {
+      return "Godzina zakończenia musi być późniejsza niż godzina rozpoczęcia. Podaj poprawny przedział godzin.";
+    }
+    return submitGeneratePlan();
+  }, [formState.startTime, formState.endTime, screen, submitGeneratePlan]);
+
+  const voice = useVoiceAssistant({
+    activePlanId: activePlanId ?? null,
+    interactionStage: screen === "workspace" ? "workspace" : "notepad",
+    uiLanguage: language,
+    contextSnapshot,
+    onNotepadDraftUpdated: handleNotepadVoiceDraft,
+    onSubmitNotepad: submitNotepadByVoice,
+    onPlanUpdated: handleVoicePlanUpdated,
+    onEventsFound: handleVoiceEventsFound,
+    onFocusEvent: handleVoiceFocusEvent,
+    onLanguageChange: setLanguage,
+  });
 
   const handleModifyPlan = useCallback(
     async (mods: QuickModifyPayload) => {
