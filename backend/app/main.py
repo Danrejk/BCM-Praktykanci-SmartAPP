@@ -1,17 +1,28 @@
 """FastAPI entrypoint for SmartApp: Gdańsk na dziś."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import db
 from app.config import get_settings
-from app.routers import voice, weather
+from app.routers import events, plan, voice, weather
 
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db.init_db()
+    yield
+
 
 app = FastAPI(
     title="SmartApp: Gdańsk na dziś API",
     version="0.1.0",
     description="Daily activity & full-day itinerary assistant for Gdańsk residents.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -26,21 +37,8 @@ app.add_middleware(
 app.include_router(voice.router)
 app.include_router(weather.router)
 
-# TODO(backend-teammate): Create app/routers/events.py and app/routers/plan.py.
-# They will be mounted automatically as soon as those modules exist:
-try:
-    from app.routers import events  # type: ignore[attr-defined]
-
-    app.include_router(events.router)
-except ImportError:
-    pass
-
-try:
-    from app.routers import plan  # type: ignore[attr-defined]
-
-    app.include_router(plan.router)
-except ImportError:
-    pass
+app.include_router(events.router)
+app.include_router(plan.router)
 
 
 @app.get("/api/health", tags=["system"])

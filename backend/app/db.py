@@ -1,0 +1,110 @@
+"""SQLite persistence for normalized events and active itinerary snapshots."""
+
+import sqlite3
+from collections.abc import Iterable
+from contextlib import closing
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, Field
+
+from app.config import BACKEND_DIR
+from app.schemas import DayPlanResponse, Event, PlanGenerateRequest, PlanModifiers
+
+DB_PATH = BACKEND_DIR / "gdansk.db"
+WARSAW = ZoneInfo("Europe/Warsaw")
+
+
+class PlanState(BaseModel):
+    original_request: PlanGenerateRequest
+    request: PlanGenerateRequest
+    response: DayPlanResponse
+    modifiers: PlanModifiers = Field(default_factory=PlanModifiers)
+    excluded_event_ids: list[str] = Field(default_factory=list)
+    revision: int = 0
+
+
+def _connect() -> sqlite3.Connection:
+    return sqlite3.connect(DB_PATH, timeout=5)
+
+
+def init_db() -> None:
+    with closing(_connect()) as conn, conn:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS events (
+                id TEXT PRIMARY KEY,
+                event_date TEXT NOT NULL,
+                payload TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS events_by_date ON events (event_date);
+            CREATE TABLE IF NOT EXISTS plans (
+                id TEXT PRIMARY KEY,
+                revision INTEGER NOT NULL,
+                payload TEXT NOT NULL
+            );
+        """)
+
+
+def event_datetime(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    if "T" not in value and " " not in value:
+        raise ValueError("An event timestamp must include a time")
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=WARSAW)
+    return parsed.astimezone(WARSAW)
+
+
+def upsert_events(events: Iterable[Event]) -> None:
+    """Store an import atomically, accepting local and offset-aware timestamps."""
+    rows = []
+    for event in events:
+        start = event_datetime(event.start_time)
+        end = event_datetime(event.end_time) if event.end_time else None
+        if end is not None and end.timestamp() <= start.timestamp():
+            raise ValueError(f"Event {event.id} must end after it starts")
+        normalized = event.model_copy(update={
+            "start_time": start.isoformat(),
+            "end_time": end.isoformat() if end is not None else None,
+        })
+        rows.append((event.id, start.date().isoformat(), normalized.model_dump_json()))
+    with closing(_connect()) as conn, conn:
+        conn.executemany("""
+            INSERT INTO events (id, event_date, payload) VALUES (?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                event_date = excluded.event_date, payload = excluded.payload
+        """, rows)
+
+
+def list_events(event_date: str) -> list[Event]:
+    with closing(_connect()) as conn:
+        rows = conn.execute("SELECT payload FROM events WHERE event_date = ?", (event_date,)).fetchall()
+    return [Event.model_validate_json(payload) for (payload,) in rows]
+
+
+def get_event(event_id: str) -> Event | None:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT payload FROM events WHERE id = ?", (event_id,)).fetchone()
+    return Event.model_validate_json(row[0]) if row else None
+
+
+def insert_plan(state: PlanState) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute("INSERT INTO plans VALUES (?, ?, ?)", (
+            state.response.plan_id, state.revision, state.model_dump_json(),
+        ))
+
+
+def get_plan(plan_id: str) -> PlanState | None:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT payload FROM plans WHERE id = ?", (plan_id,)).fetchone()
+    return PlanState.model_validate_json(row[0]) if row else None
+
+
+def replace_plan(state: PlanState) -> bool:
+    """Write only if no concurrent request has modified the same plan."""
+    updated = state.model_copy(update={"revision": state.revision + 1})
+    with closing(_connect()) as conn, conn:
+        result = conn.execute("""
+            UPDATE plans SET revision = ?, payload = ? WHERE id = ? AND revision = ?
+        """, (updated.revision, updated.model_dump_json(), state.response.plan_id, state.revision))
+        return result.rowcount == 1
