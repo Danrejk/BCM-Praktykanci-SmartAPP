@@ -53,6 +53,64 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Keep the desktop arrangement on small windows; the page can scroll in either
+   direction instead of squeezing the objects or clipping the board. */
+.app-shell {
+  --desk-side-margin: clamp(120px, 10vw, 200px);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: max(1180px, calc(60rem + var(--desk-side-margin) + var(--desk-side-margin)));
+  height: 100vh;
+  height: 100dvh;
+  min-height: 44rem;
+}
+
+.desk-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  /* Visible floor around the desk, independent of the clearance inside its frame. */
+  padding: clamp(16px, 2vh, 24px) var(--desk-side-margin);
+}
+
+.desk-board {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  /* The 14px bevel is separate from the clear space inside the frame. */
+  padding: calc(14px + clamp(16px, 1.65vw, 24px));
+}
+
+.desk-board-content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.desk-workspace {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(20rem, 1fr) minmax(0, 2fr);
+  gap: 1rem;
+}
+
+.desk-map-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 0.75rem;
+}
+
 /* Room floor beneath the top-down desk (disabled in High Contrast mode) */
 .desk-floor-surface {
   background-color: #0d0603;
@@ -192,6 +250,154 @@ html[data-high-contrast="true"] .workspace-notepad-content {
 html[data-high-contrast="true"] .notepad-ruled {
   background-image: none;
   border: 2px solid #000000;
+}
+
+/* Paper dividers and the cost slip above the plan list. */
+.plan-binder {
+  --binder-paper: #faf7f1;
+  --binder-rain-paper: #e4e9ec;
+  --binder-tab: #ede5db;
+  --binder-rain-tab: #c4cfd6;
+  --binder-tag: #dfc5ae;
+  --binder-note: #eee7de;
+  --binder-edge: #a68f7c;
+  --binder-rule: #cabaac;
+  --binder-ink: #3b281d;
+  --binder-caption: #604d40;
+  --binder-rain-ink: #344f60;
+  --binder-accent: var(--desk-accent);
+  color: var(--binder-ink);
+  overflow-wrap: anywhere;
+}
+
+.plan-binder[data-variant="B"] {
+  --binder-paper: var(--binder-rain-paper);
+}
+
+.plan-binder-controls {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.125rem;
+  padding-inline: 0;
+}
+
+.plan-binder-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  gap: 0.125rem;
+  margin-bottom: -1px;
+}
+
+.plan-binder-tab,
+.plan-binder-tag {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--binder-edge);
+  text-align: left;
+}
+
+.plan-binder-tab {
+  border-radius: 3px 3px 0 0;
+  background-color: var(--binder-tab);
+}
+
+.plan-binder-tab[data-variant="B"] {
+  background-color: var(--binder-rain-tab);
+  color: var(--binder-rain-ink);
+}
+
+.plan-binder-tab[aria-selected="false"] {
+  margin-top: 0.25rem;
+}
+
+.plan-binder-tab[aria-selected="true"] {
+  z-index: 1;
+  border-bottom-color: var(--binder-paper);
+  background-color: var(--binder-paper);
+}
+
+.plan-binder-tab:focus-visible,
+.plan-binder-tag:focus-visible {
+  z-index: 2;
+}
+
+.plan-binder-tag {
+  margin-bottom: 0.25rem;
+  border-radius: 2px;
+  background-color: var(--binder-tag);
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.plan-binder-tag:not(:disabled):hover {
+  background-color: var(--binder-note);
+}
+
+.plan-binder-tab[data-variant="A"] svg,
+.plan-binder-tag svg,
+.plan-binder-cost-icon,
+.plan-binder-tab[aria-selected="false"]:hover,
+.plan-binder-note-action:not(:disabled):hover {
+  color: var(--binder-accent);
+}
+
+.plan-binder-paper {
+  position: relative;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--binder-edge);
+  border-radius: 2px;
+  background-color: var(--binder-paper);
+}
+
+.plan-binder-paper::before {
+  position: absolute;
+  inset: 3px;
+  border: 1px solid var(--binder-rule);
+  border-radius: 1px;
+  content: "";
+  pointer-events: none;
+}
+
+.plan-binder-caption {
+  color: var(--binder-caption);
+}
+
+.plan-binder-note {
+  border-inline-start: 2px solid var(--binder-edge);
+  background-color: var(--binder-note);
+}
+
+.plan-binder-rain-icon,
+.plan-binder-note-action {
+  color: var(--binder-rain-ink);
+}
+
+html[data-high-contrast="true"] .plan-binder {
+  --binder-paper: #fff;
+  --binder-rain-paper: #fff;
+  --binder-tab: #e2e8f0;
+  --binder-rain-tab: #dbeafe;
+  --binder-tag: #fff;
+  --binder-note: #f1f5f9;
+  --binder-edge: #000;
+  --binder-rule: #000;
+  --binder-ink: #000;
+  --binder-caption: #000;
+  --binder-rain-ink: #000;
+}
+
+html[data-high-contrast="true"] .plan-binder-tab[aria-selected="true"] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 /* One rail follows the full height of the scrollable plan. */

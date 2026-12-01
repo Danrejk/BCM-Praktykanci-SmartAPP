@@ -222,7 +222,7 @@ export function MainDeskView({
   };
 
   return (
-    <main className="z-10 mx-auto grid min-h-0 w-[88%] max-w-[1180px] flex-1 grid-cols-[1fr_2fr] gap-3 overflow-hidden px-3">
+    <main className="desk-workspace">
       <PostcardColumn
         plan={plan}
         resolvedStops={resolvedStops}
@@ -242,8 +242,8 @@ export function MainDeskView({
         isModifying={isModifying}
       />
 
-      <div className="flex h-full min-h-0 min-w-0 flex-col">
-        <div className="flex shrink-0 items-center gap-2 pt-3">
+      <div className="desk-map-column">
+        <div className="flex min-w-0 shrink-0 items-center gap-2 pt-2">
           <PlanNotepadButton
             isDrawerOpen={isDrawerOpen}
             onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
@@ -263,7 +263,7 @@ export function MainDeskView({
             onStop={onStopVoice}
           />
         </div>
-        <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className="relative min-h-0 min-w-0 flex-1">
           {modificationNotice && (
             <div
               role="alert"
