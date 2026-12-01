@@ -166,29 +166,42 @@ html[data-high-contrast="true"] .notepad-ruled {
   border: 2px solid #000000;
 }
 
-/* Subtle skeuomorphic postcard angles — flattened automatically in High Contrast mode */
-.postcard-tilt-odd {
-  transform: rotate(-0.45deg);
-  transition: transform 160ms ease, box-shadow 160ms ease;
+/* Event postcards use a message area and a ruled address area. */
+.postcard-card {
+  --postcard-rule: #c9bfb5;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  border: 1px solid var(--postcard-rule);
+  background-color: #faf9f7;
+  color: var(--desk-wood-dark);
+  overflow-wrap: anywhere;
 }
 
-.postcard-tilt-even {
-  transform: rotate(0.45deg);
-  transition: transform 160ms ease, box-shadow 160ms ease;
+html[data-high-contrast="true"] .postcard-card {
+  --postcard-rule: #000000;
+  border-width: 2px;
+  background-color: #ffffff;
+  color: #000000;
 }
 
-.postcard-tilt-odd:hover,
-.postcard-tilt-even:hover,
-.postcard-active {
-  transform: rotate(0deg) translateY(-1px);
+.postcard-message {
+  border-right: 1px solid var(--postcard-rule);
 }
 
-html[data-high-contrast="true"] .postcard-tilt-odd,
-html[data-high-contrast="true"] .postcard-tilt-even,
-html[data-high-contrast="true"] .postcard-active {
-  transform: none !important;
-  border-width: 2px !important;
-  border-color: #000000 !important;
+.postcard-address-line {
+  padding-block: 0.125rem;
+  border-bottom: 1px solid var(--postcard-rule);
+}
+
+.postcard-stamp-frame {
+  border: 1px dashed #aa9688;
+  background-color: #f1eeea;
+}
+
+html[data-high-contrast="true"] .postcard-stamp-frame {
+  border-style: solid;
+  border-color: #000000;
+  background-color: #ffffff;
 }
 
 /* Paper map cartographic filter on OSM tiles (unfiltered in High Contrast mode) */
@@ -230,35 +243,13 @@ html[data-high-contrast="true"] .desk-scroll::-webkit-scrollbar-thumb {
   background: #000000;
 }
 
-/* Postcard 3:2 aspect ratio & large-text safety overrides */
-.postcard-ratio {
-  aspect-ratio: 3 / 2;
-}
-
+/* Enlarged postcard details */
 .postcard-modal-ratio {
   aspect-ratio: 3 / 2;
 }
 
-html[data-large-text="true"] .postcard-ratio {
-  aspect-ratio: auto;
-  min-height: 240px;
-}
-
 html[data-large-text="true"] .postcard-modal-ratio {
   aspect-ratio: auto;
-}
-
-/* Postage stamp perforated frame */
-.postcard-stamp-frame {
-  background-color: var(--desk-paper-aged);
-  border: 2px dashed var(--desk-border);
-  box-shadow: inset 0 0 0 2px var(--desk-paper), 0 1px 3px rgba(28, 16, 8, 0.14);
-}
-
-html[data-high-contrast="true"] .postcard-stamp-frame {
-  background-color: #ffffff;
-  border: 2px solid #000000;
-  box-shadow: none;
 }
 
 /* Rewers 3D flip entrance & backdrop fade */
