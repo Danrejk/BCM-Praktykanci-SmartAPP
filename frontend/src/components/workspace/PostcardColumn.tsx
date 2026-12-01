@@ -130,7 +130,7 @@ export function PostcardColumn({
   return (
     <section
       aria-label={t.postcardsCountLabel}
-      className={`h-full min-h-0 flex flex-col border-r ${
+      className={`min-w-0 min-h-0 flex flex-col border-r ${
         highContrast
           ? "bg-slate-900 border-r-2 border-white"
           : "bg-[#3c2618]/85 border-[#6b482e]"
@@ -241,7 +241,7 @@ export function PostcardColumn({
         </div>
       </div>
 
-      <div className="desk-scroll min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 pt-3">
+      <div className="desk-scroll min-h-0 min-w-0 flex-1 overflow-auto px-2.5 pb-4 pt-3">
         {resolvedStops.length > 0 && (
           <div className="plan-timeline">
             <svg className="plan-timeline-line" aria-hidden="true">

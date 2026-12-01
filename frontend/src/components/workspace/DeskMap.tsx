@@ -381,6 +381,8 @@ export function DeskMap({
 
     try {
       mapInstance = new maplibregl.Map({
+        // MapLibre observes the canvas container, including grid and font-size changes.
+        trackResize: true,
         container,
         style: createOsmStyle(routeGeoJsonRef.current),
         center: toLngLat(originPoint),
@@ -631,7 +633,7 @@ export function DeskMap({
   }, [plan.plan_id, originPoint, validStopPoints, selectedOrder]);
 
   return (
-    <div className="h-full w-full py-3 flex flex-col relative desk-map-container">
+    <div className="h-full w-full min-w-0 min-h-0 flex flex-col relative desk-map-container">
       {/* Outer wrapper holds soft left & right desk shadows beneath the paper sheet */}
       <div className="desk-map-sheet-wrap flex-1 min-h-0 flex flex-col">
         {/* Physical Paper Map Sheet on the Desk (no navbar) */}

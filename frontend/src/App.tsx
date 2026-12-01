@@ -403,7 +403,7 @@ function DeskApplicationContent() {
   const displayWeather = activePlan?.weather ?? navWeather;
 
   return (
-    <div className="w-screen h-screen min-w-[1180px] overflow-hidden flex flex-col">
+    <div className="app-shell">
       <TopNavbar
         weather={displayWeather}
         weatherLoading={weatherLoading && !activePlan}
