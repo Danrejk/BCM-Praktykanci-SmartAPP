@@ -264,10 +264,12 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       within(navbar).queryByRole("button", { name: /Rodzina/i })
     ).not.toBeInTheDocument();
 
-    // Entering age >= 60 updates age without activating any Senior 60+ mode
+    // Entering age >= 60 in Profile modal updates age without activating any Senior 60+ mode
+    fireEvent.click(screen.getByRole("button", { name: /Zmień profil/i }));
     const ageInput = screen.getByLabelText(/2\. Wiek/i);
     fireEvent.change(ageInput, { target: { value: "68" } });
     expect(ageInput).toHaveValue(68);
+    fireEvent.click(screen.getByRole("button", { name: /Gotowe/i }));
 
     // Invalid hours (end <= start) shows alert and disables submit
     const fromInput = screen.getByLabelText("Od");
@@ -344,8 +346,8 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       fetchMock.mock.calls.some(([url]) => String(url) === "/api/plan")
     ).toBe(false);
 
-    // Verify Notepad fields were populated live in front of the user
-    expect(screen.getByLabelText(/1\. Skąd ruszasz\?/i)).toHaveValue("Zaspa");
+    // Verify Profile summary & Notepad fields were populated live in front of the user
+    expect(screen.getByText(/Zaspa · 30 lat/i)).toBeInTheDocument();
     expect(window.localStorage.getItem("gdansk_desk_origin_district")).toBe(
       "Zaspa"
     );

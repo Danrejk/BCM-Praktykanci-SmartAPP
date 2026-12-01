@@ -77,6 +77,8 @@ export interface PlanGenerateRequest {
   interests?: string | null;
   user_mode?: UserMode;
   transport_mode?: TransportMode | null;
+  has_transit_pass?: boolean;
+  transit_discount_pct?: number;
   avoid_transfers?: boolean;
   accessibility_needed?: boolean;
   indoor_only?: boolean;
@@ -96,6 +98,8 @@ export interface PlanModifyRequest {
   avoid_transfers?: boolean | null;
   accessibility_needed?: boolean | null;
   transport_mode?: TransportMode | null;
+  has_transit_pass?: boolean | null;
+  transit_discount_pct?: number | null;
   remove_item_order?: number | null;
   exclude_event_ids?: string[];
   instruction?: string | null;
@@ -175,6 +179,7 @@ export interface DayPlanResponse {
   start_time: string;
   end_time: string;
   transport_mode?: TransportMode;
+  transport_cost_pln?: number;
   transport_advisory?: string | null;
   suggested_mode?: TransportMode | null;
   total_cost_pln: number | null;

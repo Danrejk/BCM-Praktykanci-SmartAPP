@@ -25,6 +25,7 @@ export interface MainDeskViewProps {
   formState: NotepadFormState;
   onChangeForm: (updater: (prev: NotepadFormState) => NotepadFormState) => void;
   onRecalculateBasePlan: () => void;
+  onOpenProfile?: () => void;
   onModifyPlan: (mods: QuickModifyPayload) => Promise<boolean>;
   onReplaceStop: (order: number, currentEventId: string) => void;
   onRequestAnotherPlan: () => void;
@@ -52,6 +53,7 @@ export function MainDeskView({
   formState,
   onChangeForm,
   onRecalculateBasePlan,
+  onOpenProfile,
   onModifyPlan,
   onReplaceStop,
   onRequestAnotherPlan,
@@ -329,6 +331,7 @@ export function MainDeskView({
               onRecalculateBasePlan();
               setIsDrawerOpen(false);
             }}
+            onOpenProfile={onOpenProfile}
             isModifying={isModifying}
           />
         </div>

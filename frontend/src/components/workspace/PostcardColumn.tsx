@@ -55,6 +55,9 @@ export function PostcardColumn({
   );
 
   // Compute displayed cost accurately without guessing unknown prices
+  const formatPln = (val: number): string =>
+    Number.isInteger(val) ? String(val) : val.toFixed(2);
+
   const computeCostSummary = (): string => {
     let knownSum = 0;
     let hasUnknown = false;
@@ -73,6 +76,20 @@ export function PostcardColumn({
       }
     }
 
+    const transportCost =
+      typeof plan.transport_cost_pln === "number" &&
+      Number.isFinite(plan.transport_cost_pln)
+        ? Math.max(0, plan.transport_cost_pln)
+        : 0;
+
+    if (transportCost > 0) {
+      const totalKnown = Math.round((knownSum + transportCost) * 100) / 100;
+      if (!hasUnknown) {
+        return `${t.costEventsLabel}: ${formatPln(knownSum)} + ${t.costTransitLabel}: ${formatPln(transportCost)} = ${formatPln(totalKnown)} ${t.currencyPln}`;
+      }
+      return `${t.costKnownPrefix}: ${formatPln(knownSum)} + ${t.costTransitLabel}: ${formatPln(transportCost)} ${t.currencyPln} (${t.costHasUnknownNote})`;
+    }
+
     if (!hasUnknown && activeTab === "A" && plan.total_cost_pln !== null && !plan.has_unknown_prices) {
       return formatPrice(plan.total_cost_pln, plan.total_cost_pln === 0, {
         free: t.freePrice,
@@ -89,10 +106,7 @@ export function PostcardColumn({
       });
     }
 
-    const formattedSum = Number.isInteger(knownSum)
-      ? String(knownSum)
-      : knownSum.toFixed(2);
-    return `${t.costKnownPrefix}: ${formattedSum} ${t.currencyPln} (${t.costHasUnknownNote})`;
+    return `${t.costKnownPrefix}: ${formatPln(knownSum)} ${t.currencyPln} (${t.costHasUnknownNote})`;
   };
 
   return (

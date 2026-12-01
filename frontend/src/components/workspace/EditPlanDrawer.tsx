@@ -23,6 +23,7 @@ export interface EditPlanDrawerProps {
   formState: NotepadFormState;
   onChangeForm: (updater: (prev: NotepadFormState) => NotepadFormState) => void;
   onRecalculateBasePlan: () => void;
+  onOpenProfile?: () => void;
   isModifying: boolean;
 }
 
@@ -33,6 +34,7 @@ export function EditPlanDrawer({
   formState,
   onChangeForm,
   onRecalculateBasePlan,
+  onOpenProfile,
   isModifying,
 }: EditPlanDrawerProps) {
   const { t, highContrast } = useUiPreferences();
@@ -222,6 +224,7 @@ export function EditPlanDrawer({
             formState={formState}
             onChange={onChangeForm}
             onSubmit={onRecalculateBasePlan}
+            onOpenProfile={onOpenProfile}
             isSubmitting={isModifying}
             compactMode={true}
             submitLabelOverride={t.drawerRecalculateButton}

@@ -26,6 +26,8 @@ REQUEST_FILTERS = {
     "avoid_transfers",
     "accessibility_needed",
     "transport_mode",
+    "has_transit_pass",
+    "transit_discount_pct",
     "interests",
 }
 START_CHANGE = re.compile(
