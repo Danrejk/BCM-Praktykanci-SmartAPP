@@ -366,7 +366,7 @@ function DeskApplicationContent() {
           onSetVoiceMicMuted={voice.setMicMuted}
           onToggleVoicePushToTalk={voice.setPushToTalk}
           onOpenVoiceDevTools={() => setIsVoiceDevToolsOpen((prev) => !prev)}
-          onStartVoice={() => void voice.start(userMode)}
+          onStartVoice={() => voice.start(userMode)}
           onStopVoice={() => void voice.stop()}
         />
       )}

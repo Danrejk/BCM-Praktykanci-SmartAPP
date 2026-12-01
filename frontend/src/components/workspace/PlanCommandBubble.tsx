@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2, Mic, MicOff, Send } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
@@ -27,12 +27,45 @@ export function PlanCommandBubble({
 }: PlanCommandBubbleProps) {
   const { t, highContrast } = useUiPreferences();
   const [instruction, setInstruction] = useState("");
+  const spaceStartedConversation = useRef(false);
+  const spaceReleasedBeforeConnect = useRef(false);
   const isConnected = status === "connected";
   const isTransitioning = status === "connecting" || status === "disconnecting";
   const microphoneLabel = isConnected ? t.stopMicrophone : t.startMicrophone;
   const latestMessage = transcript[transcript.length - 1];
   const MicrophoneIcon = isTransitioning ? Loader2 : isConnected ? MicOff : Mic;
   const statusText = isSpeaking ? t.phoneSpeaking : t.phoneListening;
+
+  useEffect(() => {
+    const isTextEntry = (target: EventTarget | null) =>
+      target instanceof HTMLElement &&
+      (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
+        target.isContentEditable);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.repeat || isTextEntry(event.target)) return;
+      event.preventDefault();
+      if (isConnected || isTransitioning || spaceStartedConversation.current) return;
+      spaceStartedConversation.current = true;
+      spaceReleasedBeforeConnect.current = false;
+      void Promise.resolve(onStart()).then(() => {
+        if (spaceReleasedBeforeConnect.current) onStop();
+      });
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || isTextEntry(event.target)) return;
+      if (!spaceStartedConversation.current) return;
+      event.preventDefault();
+      spaceStartedConversation.current = false;
+      if (isConnected) onStop();
+      else spaceReleasedBeforeConnect.current = true;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [isConnected, isTransitioning, onStart, onStop]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
