@@ -44,6 +44,8 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     explicit = request.model_dump(
         exclude={"plan_id", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
     )
+    if "different_plan" not in request.model_fields_set:
+        explicit.pop("different_plan", None)
     changes.update(explicit)
     if changes.get("closer") and "max_distance_km" not in changes:
         changes["max_distance_km"] = 2.5
