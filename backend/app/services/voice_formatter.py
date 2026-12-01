@@ -123,6 +123,11 @@ def build_voice_summary(
             f"dotarcie około {return_leg.arrival_time}."
         )
 
+    if weather.will_rain and any(
+        item.event.is_indoor is not True and not item.backup_indoor_event for item in items
+    ):
+        parts.append("Dla części punktów nie znalazłem pasującego zamiennika pod dachem.")
+
     if has_unknown_prices or total_cost_pln is None:
         parts.append(
             f"Suma znanych cen: {known_cost_sum_pln:.0f} zł (dla części punktów brakuje ceny)."

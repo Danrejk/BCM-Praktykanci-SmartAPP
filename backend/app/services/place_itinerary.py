@@ -7,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.schemas import AccessibilityInfo, Event, PlanGenerateRequest, PlanItem, PlanModifiers, ReturnLeg, TransportMode
 from app.services.data.places import OSM_ATTRIBUTION, PlaceKind, list_places
+from app.services.data.embeddings import EventPreferences
 from app.services.event_catalog import normalized
 from app.services.external.geocoding import haversine_km
 from app.services.external.transit import build_transit_leg, schedule_return_leg
@@ -63,6 +64,7 @@ async def schedule_place(
     upper: datetime,
     mode: TransportMode,
     max_leg_minutes: int | None,
+    preferences: EventPreferences,
 ) -> tuple[PlanItem, ReturnLeg] | None:
     kind = place_intent(query)
     if query and kind is None and not places_only_intent(query):
@@ -72,6 +74,9 @@ async def schedule_place(
     for place in await run_in_threadpool(list_places):
         name = normalized(place.name)
         if place.id in excluded or (kind and place.kind != kind) or (name_hint and name_hint not in name):
+            continue
+        title = f"{'Spacer' if place.kind == 'park' else 'Wizyta'} — {place.name}"
+        if preferences.match(title, _LABELS[place.kind]) is None:
             continue
         public_park = place.kind == "park" and place.is_free is None
         free = place.is_free is True or public_park

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from app.schemas import Event
@@ -12,7 +13,7 @@ from app.services.data.normalization import strip_accents
 # Cross-lingual concept clusters covering Polish, English, Ukrainian, and Kashubian stems
 CONCEPT_CLUSTERS: dict[str, tuple[str, ...]] = {
     "muzyka": (
-        "muzyk", "koncert", "jazz", "rock", "pop", "spiew", "chor", "filharmoni",
+        "muzyk", "muzycz", "koncert", "jazz", "rock", "pop", "spiew", "filharmoni",
         "opera", "recital", "jam", "music", "concert", "live", "song",
         "музик", "концерт", "спів", "джаз", "пісн",
         "muzyk", "koncert", "spiew", "mùzyk", "kòncert", "spiéw",
@@ -20,6 +21,7 @@ CONCEPT_CLUSTERS: dict[str, tuple[str, ...]] = {
     "sport": (
         "sport", "ruch", "spacer", "bieg", "rower", "joga", "taniec", "trening",
         "aktywn", "szach", "planszow", "walk", "run", "yoga", "dance", "fitness",
+        "plywa", "basen", "swim", "pool", "cycling", "плаван", "велосипед",
         "active", "chess", "movement",
         "спорт", "рух", "прогулянк", "біг", "йога", "танц", "шах",
         "rëch", "szpacer", "spòrt",
@@ -61,8 +63,48 @@ _NORMALIZED_CLUSTERS: dict[str, tuple[str, ...]] = {
 _STOPWORDS = {
     "i", "w", "z", "na", "do", "od", "po", "dla", "o", "lub", "and", "or",
     "in", "the", "a", "an", "for", "to", "with", "та", "і", "в", "на", "з", "для",
+    "mam", "ochote", "chce", "wole", "szukam", "pokaz", "zaproponuj", "poprosze", "interesuje",
+    "prosze", "zrob", "zaplanuj", "znajdz", "cos", "czegos", "czyms", "mi", "mnie", "sie",
+    "jakis", "jakies", "jakiegos", "jakie", "jakas", "troche", "wiecej", "tylko",
+    "tez", "zamiast", "tego", "tym", "zmien", "temat", "dzis", "dzisiaj", "jutro", "plan", "dzien", "czasu",
+    "gdansk", "gdansku", "gdanska", "wydarzenia", "wydarzen", "eventy", "eventow", "atrakcje", "atrakcji",
+    "miejsca", "miejsc", "miejskie", "ciekawe", "ciekawego", "interesujace", "inne",
+    "dowolne", "dowolny", "dowolnie", "cokolwiek", "wszystko", "obojetnie", "niespodzianka", "niespodzianke",
+    "zaskocz", "myslec", "nie", "wiem", "organizowany", "zorganizowany", "organizowane",
+    "blisko", "blizej", "dalej", "poblizu", "okolicy", "km", "zl", "pln", "okolo",
+    "pod", "dachem", "deszcz", "pada", "wieczoru", "rana", "barier", "przesiadek", "albo",
+    "limit", "limitu", "budzet", "darmowe", "darmowych", "bezplatnie", "darmo",
+    "which", "please", "want", "find", "show", "something", "anything", "today", "tomorrow",
+    "interesting", "events", "surprise", "me", "live", "more", "some", "whatever",
+    "хочу", "знайди", "щось", "будь", "ласка", "сьогодні", "завтра",
 }
 
+_GENERAL_TOPICS = {
+    "muzyka": ("muzyk", "muzycz", "music", "музик"),
+    "sport": ("sport", "ruch", "porusz", "pocwicz", "aktyw", "active", "movement", "спорт", "рух", "rech"),
+    "kultura": ("kultur", "culture", "культур"),
+    "warsztaty": ("warsztat", "workshop", "воркшоп"),
+    "rodzina": ("rodzin", "dziec", "kids", "family", "children", "родин", "дит", "діт", "сім"),
+    "spotkania": ("spotkani", "meeting", "meetup", "зустріч"),
+}
+_TERM_ALIASES = (
+    ("koncert", "concert", "recital", "концерт"),
+    ("jazz", "джаз"),
+    ("joga", "jogi", "joge", "yoga", "йога"),
+    ("bieg", "run", "running", "біг"),
+    ("plywa", "basen", "swim", "pool", "плаван"),
+    ("rower", "cycling", "велосипед"),
+    ("ceram", "pottery", "керамік"),
+    ("wystaw", "exhibition", "виставк"),
+    ("spacer", "walk", "прогулянк", "szpacer"),
+)
+_OPEN_QUERY = re.compile(r"\b(?:co sie dzieje|co robic|co warto zobaczyc|what to do|what's on|що робити)\b")
+_CULTURAL_FORMAT = re.compile(r"^(?:wystaw\w*|exhibition|вистав\w*|film|spektakl)\b")
+_NEGATION = re.compile(
+    r"\b(?:bez|nie chce|nie lubie|oprocz|without|no|без)\s+"
+    r"(\w+(?:\s+(?:i|and|lub|or)\s+(?!(?:chce|wole|pokaz|zaproponuj|szukam)\b)\w+)*)"
+)
+_ALTERNATIVE = re.compile(r"[,;/]|\b(?:i|lub|albo|and|or|та|або)\b")
 _WORD_RE = re.compile(r"\w+")
 _embedder: Any = None
 _embedder_failed = False
@@ -72,50 +114,122 @@ _query_vec_cache: dict[str, Any] = {}
 
 def _tokens(text: str) -> list[str]:
     norm = strip_accents(text)
-    return [tok for tok in _WORD_RE.findall(norm) if len(tok) >= 2 and tok not in _STOPWORDS]
+    return [tok for tok in _WORD_RE.findall(norm) if len(tok) >= 2 and not tok.isdecimal() and tok not in _STOPWORDS]
 
 
-def _prefix_match(q_tok: str, text: str, text_tokens: list[str]) -> bool:
-    if q_tok in text:
-        return True
-    if len(q_tok) >= 5:
-        stem = q_tok[:5]
-        return any(t.startswith(stem) for t in text_tokens)
-    return False
+def _has_stem(word: str, stem: str) -> bool:
+    can_inflect = len(stem) >= 4 or (len(stem) == 3 and not stem.isascii())
+    return word == stem or (can_inflect and word.startswith(stem))
 
 
-def _lexical_score(event: Event, query: str) -> float:
-    q_tokens = _tokens(query)
-    if not q_tokens:
-        return 0.0
+def _topic(word: str) -> str | None:
+    return next((topic for topic, stems in _GENERAL_TOPICS.items()
+                 if any(_has_stem(word, stem) for stem in stems)), None)
 
-    title_norm = strip_accents(event.title)
-    cat_norm = strip_accents(event.category)
-    desc_norm = strip_accents(event.description or "")
-    venue_norm = strip_accents(event.venue_name)
-    all_norm = f"{title_norm} {cat_norm} {desc_norm} {venue_norm}"
-    all_tokens = _tokens(all_norm)
-    title_tokens = _tokens(title_norm)
 
-    score = 0.0
-    for tok in q_tokens:
-        if _prefix_match(tok, title_norm, title_tokens):
-            score += 2.0
-        elif tok in cat_norm:
-            score += 1.8
-        elif _prefix_match(tok, desc_norm, all_tokens):
-            score += 1.0
-        elif tok in venue_norm:
-            score += 0.8
+def _concepts(words: list[str] | tuple[str, ...]) -> set[str]:
+    return {topic for topic, stems in _NORMALIZED_CLUSTERS.items()
+            if any(_has_stem(word, stem) for word in words for stem in stems)}
 
-    # Cross-lingual concept cluster expansion
-    q_norm = strip_accents(query)
-    for cat, stems in _NORMALIZED_CLUSTERS.items():
-        if any(s in q_norm or any(t.startswith(s[:4]) for t in q_tokens if len(s) >= 4) for s in stems):
-            if cat_norm == cat or any(s in all_norm for s in stems):
-                score += 1.5
 
-    return score
+def _forms(word: str) -> tuple[str, ...]:
+    return next((aliases for aliases in _TERM_ALIASES
+                 if any(_has_stem(word, alias) for alias in aliases)), (word,))
+
+
+def _matches_term(word: str, words: list[str]) -> bool:
+    return any(
+        _has_stem(candidate, alias) or
+        (len(alias) >= 5 and len(candidate) >= 4 and candidate[:5] == alias[:5]) or
+        (len(alias) >= 5 and len(candidate) == 4 and alias.startswith(candidate))
+        for alias in _forms(word) for candidate in words
+    )
+
+
+@dataclass(frozen=True)
+class EventPreferences:
+    query: str = ""
+    alternatives: tuple[tuple[str, ...], ...] = ()
+    excluded_terms: tuple[str, ...] = ()
+    include_categories: tuple[str, ...] = ()
+    exclude_categories: tuple[str, ...] = ()
+
+    @classmethod
+    def parse(
+        cls, query: str | None, *, include_categories: tuple[str, ...] = (),
+        exclude_categories: tuple[str, ...] = (),
+    ) -> EventPreferences:
+        normalized = _OPEN_QUERY.sub(" ", strip_accents(query or ""))
+        normalized = re.sub(r"\blive music\b", "koncert", normalized)
+        exclusions = tuple(word for match in _NEGATION.finditer(normalized) for word in _tokens(match[1]))
+        positive = _NEGATION.sub(" ", normalized)
+        groups = [tuple(dict.fromkeys(tokens)) for part in _ALTERNATIVE.split(positive) if (tokens := _tokens(part))]
+        # A specific request can arrive with a duplicate broad category from the notepad.
+        if not re.search(r"\b(?:lub|albo|or|або)\b", positive):
+            refined = _concepts(tuple(word for group in groups for word in group if _topic(word) is None))
+            groups = [group for group in groups if not all(_topic(word) in refined for word in group)]
+        return cls(positive, tuple(dict.fromkeys(groups)), exclusions, include_categories, exclude_categories)
+
+    @property
+    def has_preferences(self) -> bool:
+        return bool(self.alternatives or self.excluded_terms or self.include_categories or self.exclude_categories)
+
+    @property
+    def has_known_topic(self) -> bool:
+        return any(_topic(word) or _concepts((word,)) for group in self.alternatives for word in group)
+
+    def match(self, title: str, category: str, description: str | None = None) -> float | None:
+        title_words = _tokens(title)
+        description_words = _tokens(description or "")
+        category = strip_accents(category)
+        category_words = _tokens(category)
+        topics = _concepts(title_words) | {category}
+        topics.update(topic for word in category_words if (topic := _topic(word)) is not None)
+        is_cultural_format = bool(_CULTURAL_FORMAT.match(strip_accents(title).strip()))
+        if is_cultural_format:
+            topics.difference_update(("sport", "muzyka"))
+            topics.add("kultura")
+        if self.include_categories and not any(
+            strip_accents(item) in topics or _topic(strip_accents(item)) in topics
+            for item in self.include_categories
+        ):
+            return None
+        if any(strip_accents(item) in topics or _topic(strip_accents(item)) in topics
+               for item in self.exclude_categories):
+            return None
+        if any(
+            _topic(word) in topics or _matches_term(word, title_words)
+            for word in self.excluded_terms
+        ):
+            return None
+        if not self.alternatives:
+            return 0.0
+
+        def term_score(word: str) -> float:
+            if (topic := _topic(word)) is not None:
+                return 2.0 if topic in topics else 0.0
+            concepts = _concepts((word,))
+            if is_cultural_format and concepts and not concepts & topics:
+                return 0.0
+            if _matches_term(word, title_words):
+                return 3.0
+            if _matches_term(word, category_words):
+                return 2.0
+            if (not concepts or concepts & topics) and _matches_term(word, description_words):
+                return 1.0
+            # Providers may give only a category for a generic concert listing.
+            if _forms(word)[0] == "koncert" and "muzyka" in topics and "warsztaty" not in topics:
+                return 1.0
+            return 0.0
+
+        scores = ([term_score(word) for word in group] for group in self.alternatives)
+        return max((sum(group) for group in scores if all(group)), default=None)
+
+    def score(self, event: Event) -> float | None:
+        score = self.match(event.title, event.category, event.description)
+        if score is not None and self.alternatives:
+            return round(score + _dense_score(event, self.query), 4)
+        return score
 
 
 def _get_embedder() -> Any:
@@ -160,9 +274,5 @@ def _dense_score(event: Event, query: str) -> float:
 
 
 def score_query_relevance(event: Event, query: str | None) -> float:
-    """Compute multilingual relevance score for search & planner ranking (0.0 if unrelated)."""
-    if not query or not query.strip():
-        return 0.0
-    lex = _lexical_score(event, query)
-    dense = _dense_score(event, query)
-    return round(lex + dense, 4)
+    """Compatibility score for callers that represent unrelated events as zero."""
+    return EventPreferences.parse(query).score(event) or 0.0

@@ -49,6 +49,10 @@ export function PostcardColumn({
   isModifying,
 }: PostcardColumnProps) {
   const { t, highContrast } = useUiPreferences();
+  const hasRainBackup = plan.items.some((item) => item.backup_indoor_event);
+  const missingRainBackup = plan.items.some(
+    (item) => item.event.is_indoor !== true && !item.backup_indoor_event
+  );
 
   // Compute displayed cost accurately without guessing unknown prices
   const computeCostSummary = (): string => {
@@ -119,7 +123,7 @@ export function PostcardColumn({
           >
             <span className="flex items-center gap-1.5">
               <CloudRain className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.rainBannerText}</span>
+              <span>{hasRainBackup ? t.rainBannerText : t.rainBackupUnavailable}</span>
             </span>
             <button
               type="button"
@@ -198,7 +202,10 @@ export function PostcardColumn({
         </div>
 
         {activeTab === "B" && (
-          <div className="flex items-center justify-end">
+          <div className="space-y-2">
+            {missingRainBackup && (
+              <p role="status" className="text-xs">{t.rainBackupUnavailable}</p>
+            )}
             <button
               type="button"
               disabled={isModifying}

@@ -502,6 +502,25 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     }
   });
 
+  it("reports missing indoor alternatives when Plan B cannot replace a stop", async () => {
+    const plan = createSamplePlanResponse();
+    plan.items[0].backup_indoor_event = null;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") return Response.json(plan);
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    expect(await screen.findByText(/brakuje pasującego zamiennika pod dachem/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i }));
+    expect(screen.getByText(/brakuje pasującego zamiennika pod dachem/i)).toBeInTheDocument();
+    expect(screen.getByText("Spacer architektoniczny po Stoczni")).toBeInTheDocument();
+  });
+
   it("renders Screen 2 postcards with strict 'brak danych', C3 detail sheet, Plan B rain swap, item swap, drawer quick commands, and voice focus_on_event", async () => {
     const initialPlan = createSamplePlanResponse("plan-1");
     const modifiedPlan: DayPlanResponse = {

@@ -20,6 +20,7 @@ from app.schemas import (
     WeatherSummary,
 )
 from app.services import event_catalog as catalog
+from app.services.data.embeddings import EventPreferences
 from app.services.external.geocoding import (
     geocode_gdansk,
     haversine_km,
@@ -199,6 +200,10 @@ async def build_plan(
     place_query = modifiers.place_query if modifiers.place_query is not None else request.interests
     requested_place = bool(place_intent(place_query)) or places_only_intent(place_query)
     only_events = modifiers.place_query == "" or events_only_intent(place_query)
+    preferences = EventPreferences.parse(
+        request.interests, include_categories=tuple(modifiers.include_categories),
+        exclude_categories=tuple(modifiers.exclude_categories),
+    )
     candidates = [] if requested_place else catalog.matching_events(EventSearchRequest(
         end_time=request.end_time,
         max_budget=request.max_budget,
@@ -206,14 +211,7 @@ async def build_plan(
         accessibility_needed=request.accessibility_needed,
     ), lower, upper)
     excluded = set(excluded_event_ids)
-    includes = set(modifiers.include_categories)
-    excludes = set(modifiers.exclude_categories)
-    candidates = [
-        event for event in candidates
-        if event.id not in excluded
-        and catalog.normalized(event.category) not in excludes
-        and (not includes or catalog.normalized(event.category) in includes)
-    ]
+    candidates = [event for event in candidates if event.id not in excluded]
     if modifiers.max_distance_km is not None:
         candidates = [
             event for event in candidates
@@ -221,7 +219,9 @@ async def build_plan(
         ]
 
     senior = request.user_mode == "senior"
-    has_interests = bool(request.interests and request.interests.strip())
+    anchor_mode = bool(preferences.alternatives or preferences.include_categories)
+    scores = {event.id: score for event in candidates if (score := preferences.score(event)) is not None}
+    candidates = [event for event in candidates if event.id in scores]
 
     nodes: list[dict] = []
     for event in candidates:
@@ -237,7 +237,7 @@ async def build_plan(
         price = catalog.known_price(event)
         if request.max_budget is not None and (price or 0) > request.max_budget:
             continue
-        rel = catalog.relevance(event, request.interests)
+        rel = scores[event.id]
         dist_origin = haversine_km(*origin, event.lat, event.lng)
         return_minutes, _ = estimate_transit_fast(
             event.lat, event.lng, *origin, senior_mode=senior,
@@ -312,13 +312,8 @@ async def build_plan(
             score += 0.01
         return score
 
-    # Phase 1: Anchor selection (strict interest priority when interests are given)
-    anchor_indices = [i for i, n in enumerate(nodes) if n["rel"] > 0] if has_interests else list(range(len(nodes)))
-    if not anchor_indices:
-        anchor_indices = list(range(len(nodes)))
-        anchor_mode = False
-    else:
-        anchor_mode = has_interests
+    # Phase 1: Choose anchors from events that already passed the preference filter.
+    anchor_indices = range(len(nodes))
 
     # Beam state: (score, cost, chain=[(node_idx, actual_start, actual_end)])
     beam: list[tuple[float, float, list[tuple[int, datetime, datetime]]]] = []
@@ -507,7 +502,7 @@ async def build_plan(
         reason = (
             "Propozycja po drodze w wolnym oknie"
             if is_filler
-            else ("Pasuje do Twoich zainteresowań" if has_interests and nodes[idx]["rel"] > 0 else None)
+            else ("Pasuje do Twoich zainteresowań" if anchor_mode else None)
         )
         items.append(PlanItem(
             order=len(items) + 1,
@@ -527,10 +522,11 @@ async def build_plan(
         if event in candidates:
             candidates.remove(event)
 
-    if not items and not only_events:
+    if not items and not only_events and (requested_place or not anchor_mode):
         place_visit = await schedule_place(
             place_query if requested_place else None, request, modifiers,
             excluded_event_ids, origin, lower, upper, transport_mode, max_leg_minutes,
+            preferences,
         )
         if place_visit:
             place_item, return_leg = place_visit
@@ -598,6 +594,8 @@ async def build_plan(
     summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost, return_leg)
     if requested_place and not items:
         summary = "Nie znalazłem stałego miejsca pasującego do prośby i ustawionych ograniczeń."
+    elif not items and preferences.has_preferences:
+        summary = "Nie znalazłem propozycji pasujących do Twoich preferencji i pozostałych ograniczeń."
     elif not items and modifiers.max_distance_km is not None:
         travel_limit = f" i z dojazdem do {max_leg_minutes} minut" if max_leg_minutes else ""
         summary = (

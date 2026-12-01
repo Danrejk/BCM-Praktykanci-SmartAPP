@@ -440,36 +440,6 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             return result;
           }
 
-          // If user asks for parks/permanent places while viewing the map, update the plan directly
-          const currentPlanId =
-            optionsRef.current.activePlanId || lastPlanIdRef.current;
-          const parkQuery = [query, category].find(
-            (text) => text && /\b(?:park\w*|kawiarni\w*|muze\w*)\b/i.test(text)
-          );
-          if (parkQuery && currentPlanId) {
-            const placeRes = await fetch(`${apiBaseUrl}/api/plan/modify`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                plan_id: currentPlanId,
-                date,
-                instruction: parkQuery,
-              }),
-            });
-            if (placeRes.ok) {
-              const updatedPlan: DayPlanResponse = await placeRes.json();
-              if (updatedPlan.items && updatedPlan.items.length > 0) {
-                lastPlanIdRef.current = updatedPlan.plan_id;
-                optionsRef.current.onPlanUpdated?.(updatedPlan);
-                pushAction(
-                  "search_events",
-                  `Przeniesiono do miejsca na mapie (${updatedPlan.items[0].event.title})`
-                );
-                return updatedPlan.voice_summary;
-              }
-            }
-          }
-
           const res = await fetch(`${apiBaseUrl}/api/events/search`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

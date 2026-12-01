@@ -9,7 +9,6 @@ from fastapi import HTTPException
 
 from app import db
 from app.schemas import Event, EventSearchRequest
-from app.services.data.embeddings import score_query_relevance
 from app.services.external.geocoding import haversine_km, match_district_name, resolve_district_coords
 
 
@@ -41,10 +40,6 @@ def normalized(text: str) -> str:
     return "".join(char for char in chars if not unicodedata.combining(char))
 
 
-def relevance(event: Event, query: str | None) -> float:
-    return score_query_relevance(event, query)
-
-
 def known_price(event: Event) -> float | None:
     if event.price_pln is not None:
         return event.price_pln
@@ -64,8 +59,6 @@ def matching_events(
         if not (lower <= starts < upper) or (request.end_time is not None and ends is not None and ends > upper):
             continue
         if district and normalized(event.district or "") != normalized(district):
-            continue
-        if request.category and normalized(event.category) != normalized(request.category):
             continue
         if request.indoor_only and event.is_indoor is not True:
             continue
