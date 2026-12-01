@@ -1,9 +1,6 @@
 /**
  * Headless React hook integrating ElevenLabs Agents (`@elevenlabs/react`) with
- * FastAPI endpoints and live map/itinerary callbacks (C2 — 9/9 pts).
- *
- * Frontend setup requirement:
- *   npm install @elevenlabs/react
+ * FastAPI endpoints, live context sync, and diagnostic DevTools telemetry.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,9 +16,18 @@ import type {
 import type { UiLanguage } from "../i18n/translations";
 
 export interface TranscriptEntry {
-  role: "user" | "agent";
+  role: "user" | "agent" | "action";
   message: string;
   timestamp: number;
+  toolName?: string;
+}
+
+export interface VoiceDebugEvent {
+  id: string;
+  timestamp: number;
+  kind: "sdk" | "tool_call" | "tool_result" | "context" | "error";
+  label: string;
+  detail?: unknown;
 }
 
 export interface NotepadVoiceDraft {
@@ -44,6 +50,8 @@ export interface UseVoiceAssistantOptions {
   interactionStage?: "notepad" | "workspace";
   /** Active UI language (`pl` | `en` | `ua` | `csb`). */
   uiLanguage?: UiLanguage;
+  /** Human/LLM-readable summary of current screen, notepad fields & visible plan items. */
+  contextSnapshot?: string;
   /** Called on Screen 1 when the voice agent extracts parameters to fill the 5 notepad fields live. */
   onNotepadDraftUpdated?: (draft: NotepadVoiceDraft) => void;
   /** Called immediately when `search_events` returns events so the UI/map updates live. */
@@ -52,6 +60,49 @@ export interface UseVoiceAssistantOptions {
   onPlanUpdated?: (plan: DayPlanResponse) => void;
   /** Called when the voice agent highlights a specific event on the map. */
   onFocusEvent?: (eventId: string) => void;
+}
+
+function normalizeTimeParam(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.trim().replace(".", ":");
+  const hm = /^(\d{1,2}):(\d{2})$/.exec(cleaned);
+  if (hm) {
+    const h = Number(hm[1]);
+    const m = Number(hm[2]);
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+  }
+  const hourOnly = /^(\d{1,2})$/.exec(cleaned);
+  if (hourOnly) {
+    const h = Number(hourOnly[1]);
+    if (h >= 0 && h <= 23) {
+      return `${String(h).padStart(2, "0")}:00`;
+    }
+  }
+  return undefined;
+}
+
+function normalizeNumberParam(raw: unknown): number | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string") {
+    const m = raw.replace(",", ".").match(/-?\d+(?:\.\d+)?/);
+    if (m) {
+      const n = Number(m[0]);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return undefined;
+}
+
+function normalizeBoolParam(raw: unknown): boolean | undefined {
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "string") {
+    const low = raw.trim().toLowerCase();
+    if (low === "true" || low === "1" || low === "tak") return true;
+    if (low === "false" || low === "0" || low === "nie") return false;
+  }
+  return undefined;
 }
 
 const PRESET_SETTINGS: Record<
@@ -102,10 +153,49 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const [transcript, setTranscript] = useState<TranscriptEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  // DevTools & live telemetry state
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [mode, setMode] = useState<"listening" | "speaking">("listening");
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const [pingMs, setPingMs] = useState<number | null>(null);
+  const [vadScore, setVadScore] = useState<number | null>(null);
+  const [inputVolume, setInputVolume] = useState<number>(0);
+  const [outputVolume, setOutputVolume] = useState<number>(0);
+  const [debugEvents, setDebugEvents] = useState<VoiceDebugEvent[]>([]);
+
   // Refs guarantee Client Tools always see latest plan_id, stage & callbacks mid-conversation
   const optionsRef = useRef(options);
   const presetRef = useRef<UserMode>(activePreset);
   const lastPlanIdRef = useRef<string | null>(options.activePlanId);
+  const lastContextSentRef = useRef<string>("");
+
+  const pushDebug = useCallback(
+    (kind: VoiceDebugEvent["kind"], label: string, detail?: unknown) => {
+      setDebugEvents((prev) => [
+        ...prev.slice(-99),
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          timestamp: Date.now(),
+          kind,
+          label,
+          detail,
+        },
+      ]);
+    },
+    []
+  );
+
+  const pushAction = useCallback((toolName: string, message: string) => {
+    setTranscript((prev) => [
+      ...prev,
+      {
+        role: "action",
+        toolName,
+        message,
+        timestamp: Date.now(),
+      },
+    ]);
+  }, []);
 
   useEffect(() => {
     optionsRef.current = options;
@@ -119,25 +209,83 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   }, [activePreset]);
 
   const conversation = useConversation({
-    onConnect: () => {
+    onConnect: (props?: { conversationId?: string }) => {
       setError(null);
+      const cid = props?.conversationId ?? null;
+      setConversationId(cid);
+      lastContextSentRef.current = "";
+      pushDebug("sdk", "onConnect", { conversationId: cid });
+    },
+    onDisconnect: (details?: {
+      reason?: string;
+      message?: string;
+      closeCode?: number;
+      closeReason?: string;
+    }) => {
+      setActiveTool(null);
+      setInputVolume(0);
+      setOutputVolume(0);
+      pushDebug("sdk", `onDisconnect (${details?.reason ?? "unknown"})`, details);
+      if (details?.reason === "error") {
+        setError(
+          details.message ||
+            details.closeReason ||
+            "Połączenie głosowe zostało przerwane przez serwer."
+        );
+      }
+    },
+    onStatusChange: (prop?: { status?: string }) => {
+      pushDebug("sdk", `status -> ${prop?.status ?? "?"}`);
+    },
+    onModeChange: (prop?: { mode?: "speaking" | "listening" }) => {
+      if (prop?.mode) {
+        setMode(prop.mode);
+        pushDebug("sdk", `mode -> ${prop.mode}`);
+      }
+    },
+    onVadScore: (prop?: { vadScore?: number }) => {
+      if (typeof prop?.vadScore === "number") {
+        setVadScore(prop.vadScore);
+      }
+    },
+    onPing: (prop?: { ping_ms?: number | null }) => {
+      if (typeof prop?.ping_ms === "number") {
+        setPingMs(prop.ping_ms);
+      }
+    },
+    onInterruption: (prop?: unknown) => {
+      pushDebug("sdk", "onInterruption (barge-in)", prop);
+    },
+    onAgentResponseCorrection: (prop?: unknown) => {
+      pushDebug("sdk", "onAgentResponseCorrection", prop);
+    },
+    onUnhandledClientToolCall: (call?: {
+      tool_name?: string;
+      tool_call_id?: string;
+      parameters?: unknown;
+    }) => {
+      const name = call?.tool_name ?? "unknown";
+      pushDebug("error", `Unhandled tool: ${name}`, call);
+      pushAction(name, `Nieznane narzędzie agenta: ${name}`);
     },
     onMessage: (payload: {
       message: string;
       role?: "user" | "agent";
       source?: "user" | "ai";
     }) => {
+      const speaker =
+        payload.role === "user" || payload.source === "user"
+          ? "user"
+          : "agent";
       setTranscript((prev) => [
         ...prev,
         {
-          role:
-            payload.role === "user" || payload.source === "user"
-              ? "user"
-              : "agent",
+          role: speaker,
           message: payload.message,
           timestamp: Date.now(),
         },
       ]);
+      pushDebug("sdk", `message (${speaker})`, payload.message);
     },
     onError: (err: unknown) => {
       const msg =
@@ -147,153 +295,329 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             ? err.message
             : "Błąd połączenia głosowego ElevenLabs.";
       setError(msg);
+      pushDebug("error", "onError", err);
     },
     clientTools: {
-      search_events: async (params: {
-        query?: string;
-        district?: string;
-        start_time?: string;
-        end_time?: string;
-        max_budget?: number;
-        free_only?: boolean;
-        indoor_only?: boolean;
-        accessibility_needed?: boolean;
-        category?: string;
-      }) => {
-        if (optionsRef.current.interactionStage === "notepad") {
-          const combinedInterests = [params.category, params.query]
-            .filter(Boolean)
-            .join(", ");
-          optionsRef.current.onNotepadDraftUpdated?.({
-            origin_district: params.district,
-            start_time: params.start_time,
-            end_time: params.end_time,
-            max_budget: params.free_only ? 0 : params.max_budget,
-            interests: combinedInterests || undefined,
-            indoor_only: params.indoor_only,
-            accessibility_needed: params.accessibility_needed,
-          });
-          return "Wpisałem podane kryteria do Notesu na ekranie startowym. Poproś teraz krótko rozmówcę o sprawdzenie wypełnionej kartki i kliknięcie przycisku 'Zaplanuj swój dzień'.";
-        }
+      search_events: async (params: Record<string, unknown>) => {
+        setActiveTool("search_events");
+        pushDebug("tool_call", "search_events", params);
+        try {
+          const district =
+            typeof params.district === "string"
+              ? params.district.trim() || undefined
+              : undefined;
+          const startTime = normalizeTimeParam(params.start_time);
+          const endTime = normalizeTimeParam(params.end_time);
+          const maxBudget = normalizeNumberParam(params.max_budget);
+          const freeOnly = normalizeBoolParam(params.free_only);
+          const indoorOnly = normalizeBoolParam(params.indoor_only);
+          const accessibilityNeeded = normalizeBoolParam(
+            params.accessibility_needed
+          );
+          const query =
+            typeof params.query === "string"
+              ? params.query.trim() || undefined
+              : undefined;
+          const category =
+            typeof params.category === "string"
+              ? params.category.trim() || undefined
+              : undefined;
 
-        const res = await fetch(`${apiBaseUrl}/api/events/search`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...params,
-            user_mode: presetRef.current,
-          }),
-        });
-        if (!res.ok) {
-          return "Przepraszam, nie udało się pobrać listy wydarzeń z serwera.";
+          if (optionsRef.current.interactionStage === "notepad") {
+            const combinedInterests = [category, query]
+              .filter(Boolean)
+              .join(", ");
+            const draft: NotepadVoiceDraft = {
+              origin_district: district,
+              start_time: startTime,
+              end_time: endTime,
+              max_budget: freeOnly ? 0 : maxBudget,
+              interests: combinedInterests || undefined,
+              indoor_only: indoorOnly,
+              accessibility_needed: accessibilityNeeded,
+            };
+            optionsRef.current.onNotepadDraftUpdated?.(draft);
+            pushAction(
+              "search_events",
+              `Wpisano do notesu: ${[district, startTime && endTime ? `${startTime}–${endTime}` : startTime, combinedInterests].filter(Boolean).join(", ") || "kryteria"}`
+            );
+            const result =
+              "Wpisałem podane kryteria do Notesu na ekranie startowym. Poproś teraz krótko rozmówcę o sprawdzenie wypełnionej kartki i kliknięcie przycisku 'Zaplanuj swój dzień'.";
+            pushDebug("tool_result", "search_events (notepad)", result);
+            return result;
+          }
+
+          const res = await fetch(`${apiBaseUrl}/api/events/search`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              query,
+              district,
+              start_time: startTime,
+              end_time: endTime,
+              max_budget: maxBudget,
+              free_only: freeOnly ?? false,
+              indoor_only: indoorOnly ?? false,
+              accessibility_needed: accessibilityNeeded ?? false,
+              category,
+              user_mode: presetRef.current,
+            }),
+          });
+          if (!res.ok) {
+            const errTxt = "Przepraszam, nie udało się pobrać listy wydarzeń z serwera.";
+            pushDebug("error", `search_events HTTP ${res.status}`, errTxt);
+            return errTxt;
+          }
+          const data: EventSearchResponse = await res.json();
+          optionsRef.current.onEventsFound?.(data.events, data.origin_district);
+          pushAction(
+            "search_events",
+            `Znaleziono ${data.events.length} wydarzeń${data.origin_district ? ` (${data.origin_district})` : ""}`
+          );
+          pushDebug("tool_result", "search_events", {
+            count: data.events.length,
+            voice_summary: data.voice_summary,
+          });
+          return data.voice_summary;
+        } finally {
+          setActiveTool(null);
         }
-        const data: EventSearchResponse = await res.json();
-        optionsRef.current.onEventsFound?.(data.events, data.origin_district);
-        return data.voice_summary;
       },
 
-      build_day_plan: async (params: {
-        origin_district: string;
-        date?: string;
-        start_time?: string;
-        end_time?: string;
-        max_budget?: number;
-        interests?: string;
-        avoid_transfers?: boolean;
-        accessibility_needed?: boolean;
-        indoor_only?: boolean;
-      }) => {
-        if (optionsRef.current.interactionStage === "notepad") {
-          optionsRef.current.onNotepadDraftUpdated?.({
-            origin_district: params.origin_district,
-            start_time: params.start_time,
-            end_time: params.end_time,
-            max_budget: params.max_budget,
-            interests: params.interests,
-            avoid_transfers: params.avoid_transfers,
-            accessibility_needed: params.accessibility_needed,
-            indoor_only: params.indoor_only,
-          });
-          return "Wpisałem wszystkie parametry do Notesu na biurku użytkownika. Poinformuj rozmówcę, że kartka jest już wypełniona i poproś o kliknięcie przycisku 'Zaplanuj swój dzień', aby ułożyć harmonogram na mapie.";
-        }
+      build_day_plan: async (params: Record<string, unknown>) => {
+        setActiveTool("build_day_plan");
+        pushDebug("tool_call", "build_day_plan", params);
+        try {
+          const originDistrict =
+            typeof params.origin_district === "string"
+              ? params.origin_district.trim()
+              : "";
+          const startTime = normalizeTimeParam(params.start_time);
+          const endTime = normalizeTimeParam(params.end_time);
+          const maxBudget = normalizeNumberParam(params.max_budget);
+          const interests =
+            typeof params.interests === "string"
+              ? params.interests.trim() || undefined
+              : undefined;
+          const avoidTransfers = normalizeBoolParam(params.avoid_transfers);
+          const accessibilityNeeded = normalizeBoolParam(
+            params.accessibility_needed
+          );
+          const indoorOnly = normalizeBoolParam(params.indoor_only);
 
-        const res = await fetch(`${apiBaseUrl}/api/plan`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...params,
-            user_mode: presetRef.current,
-          }),
-        });
-        if (!res.ok) {
-          return "Przepraszam, wystąpił problem przy układaniu planu dnia.";
+          if (optionsRef.current.interactionStage === "notepad") {
+            const draft: NotepadVoiceDraft = {
+              origin_district: originDistrict || undefined,
+              start_time: startTime,
+              end_time: endTime,
+              max_budget: maxBudget,
+              interests,
+              avoid_transfers: avoidTransfers,
+              accessibility_needed: accessibilityNeeded,
+              indoor_only: indoorOnly,
+            };
+            optionsRef.current.onNotepadDraftUpdated?.(draft);
+            pushAction(
+              "build_day_plan",
+              `Wypełniono notes: ${[originDistrict, startTime && endTime ? `${startTime}–${endTime}` : startTime, maxBudget !== undefined ? `${maxBudget} zł` : undefined, interests].filter(Boolean).join(", ") || "parametry"}`
+            );
+            const result =
+              "Wpisałem wszystkie parametry do Notesu na biurku użytkownika. Poinformuj rozmówcę, że kartka jest już wypełniona i poproś o kliknięcie przycisku 'Zaplanuj swój dzień', aby ułożyć harmonogram na mapie.";
+            pushDebug("tool_result", "build_day_plan (notepad)", result);
+            return result;
+          }
+
+          if (!originDistrict) {
+            return "Podaj proszę dzielnicę lub miejsce startu w Gdańsku, abym mógł ułożyć plan.";
+          }
+
+          const res = await fetch(`${apiBaseUrl}/api/plan`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              origin_district: originDistrict,
+              date: typeof params.date === "string" ? params.date : undefined,
+              start_time: startTime ?? "12:00",
+              end_time: endTime ?? "20:00",
+              max_budget: maxBudget,
+              interests,
+              avoid_transfers: avoidTransfers ?? false,
+              accessibility_needed: accessibilityNeeded ?? false,
+              indoor_only: indoorOnly ?? false,
+              user_mode: presetRef.current,
+            }),
+          });
+          if (!res.ok) {
+            const errTxt = "Przepraszam, wystąpił problem przy układaniu planu dnia.";
+            pushDebug("error", `build_day_plan HTTP ${res.status}`, errTxt);
+            return errTxt;
+          }
+          const plan: DayPlanResponse = await res.json();
+          lastPlanIdRef.current = plan.plan_id;
+          optionsRef.current.onPlanUpdated?.(plan);
+          pushAction(
+            "build_day_plan",
+            `Ułożono plan (${plan.items.length} pkt, start: ${plan.origin_district})`
+          );
+          pushDebug("tool_result", "build_day_plan", {
+            plan_id: plan.plan_id,
+            items: plan.items.length,
+            voice_summary: plan.voice_summary,
+          });
+          return plan.voice_summary;
+        } finally {
+          setActiveTool(null);
         }
-        const plan: DayPlanResponse = await res.json();
-        lastPlanIdRef.current = plan.plan_id;
-        optionsRef.current.onPlanUpdated?.(plan);
-        return plan.voice_summary;
       },
 
-      modify_day_plan: async (params: {
-        closer?: boolean;
-        cheaper?: boolean;
-        max_budget?: number;
-        max_distance_km?: number;
-        start_time?: string;
-        end_time?: string;
-        indoor_only?: boolean;
-        avoid_transfers?: boolean;
-        accessibility_needed?: boolean;
-        remove_item_order?: number;
-        instruction?: string;
-      }) => {
-        if (optionsRef.current.interactionStage === "notepad") {
-          optionsRef.current.onNotepadDraftUpdated?.({
-            start_time: params.start_time,
-            end_time: params.end_time,
-            max_budget: params.cheaper ? 0 : params.max_budget,
-            indoor_only: params.indoor_only,
-            avoid_transfers: params.avoid_transfers,
-            accessibility_needed: params.accessibility_needed,
-            interests: params.instruction,
-          });
-          return "Zaktualizowałem pola w Notesie na biurku. Poproś użytkownika o kliknięcie przycisku 'Zaplanuj swój dzień'.";
-        }
+      modify_day_plan: async (params: Record<string, unknown>) => {
+        setActiveTool("modify_day_plan");
+        pushDebug("tool_call", "modify_day_plan", params);
+        try {
+          const closer = normalizeBoolParam(params.closer);
+          const cheaper = normalizeBoolParam(params.cheaper);
+          const maxBudget = normalizeNumberParam(params.max_budget);
+          const maxDistanceKm = normalizeNumberParam(params.max_distance_km);
+          const startTime = normalizeTimeParam(params.start_time);
+          const endTime = normalizeTimeParam(params.end_time);
+          const indoorOnly = normalizeBoolParam(params.indoor_only);
+          const avoidTransfers = normalizeBoolParam(params.avoid_transfers);
+          const accessibilityNeeded = normalizeBoolParam(
+            params.accessibility_needed
+          );
+          const removeItemOrder = normalizeNumberParam(params.remove_item_order);
+          const instruction =
+            typeof params.instruction === "string"
+              ? params.instruction.trim() || undefined
+              : undefined;
 
-        const currentPlanId =
-          optionsRef.current.activePlanId || lastPlanIdRef.current;
-        if (!currentPlanId) {
-          return "Nie mamy jeszcze aktywnego planu dnia — podaj najpierw dzielnicę startu i godziny, aby go ułożyć.";
+          if (optionsRef.current.interactionStage === "notepad") {
+            optionsRef.current.onNotepadDraftUpdated?.({
+              start_time: startTime,
+              end_time: endTime,
+              max_budget: cheaper ? 0 : maxBudget,
+              indoor_only: indoorOnly,
+              avoid_transfers: avoidTransfers,
+              accessibility_needed: accessibilityNeeded,
+              interests: instruction,
+            });
+            pushAction("modify_day_plan", "Zaktualizowano pola w notesie");
+            const result =
+              "Zaktualizowałem pola w Notesie na biurku. Poproś użytkownika o kliknięcie przycisku 'Zaplanuj swój dzień'.";
+            pushDebug("tool_result", "modify_day_plan (notepad)", result);
+            return result;
+          }
+
+          const currentPlanId =
+            optionsRef.current.activePlanId || lastPlanIdRef.current;
+          if (!currentPlanId) {
+            const msg =
+              "Nie mamy jeszcze aktywnego planu dnia — podaj najpierw dzielnicę startu i godziny, aby go ułożyć.";
+            pushDebug("error", "modify_day_plan (no activePlanId)", msg);
+            return msg;
+          }
+          const res = await fetch(`${apiBaseUrl}/api/plan/modify`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              plan_id: currentPlanId,
+              closer,
+              cheaper,
+              max_budget: maxBudget,
+              max_distance_km: maxDistanceKm,
+              start_time: startTime,
+              end_time: endTime,
+              indoor_only: indoorOnly,
+              avoid_transfers: avoidTransfers,
+              accessibility_needed: accessibilityNeeded,
+              remove_item_order: removeItemOrder,
+              instruction,
+            }),
+          });
+          if (!res.ok) {
+            const errTxt = "Przepraszam, nie udało się zmodyfikować bieżącego planu.";
+            pushDebug("error", `modify_day_plan HTTP ${res.status}`, errTxt);
+            return errTxt;
+          }
+          const updatedPlan: DayPlanResponse = await res.json();
+          lastPlanIdRef.current = updatedPlan.plan_id;
+          optionsRef.current.onPlanUpdated?.(updatedPlan);
+          pushAction(
+            "modify_day_plan",
+            `Zmieniono plan (${updatedPlan.items.length} pkt)`
+          );
+          pushDebug("tool_result", "modify_day_plan", {
+            plan_id: updatedPlan.plan_id,
+            items: updatedPlan.items.length,
+            voice_summary: updatedPlan.voice_summary,
+          });
+          return updatedPlan.voice_summary;
+        } finally {
+          setActiveTool(null);
         }
-        const res = await fetch(`${apiBaseUrl}/api/plan/modify`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            plan_id: currentPlanId,
-            ...params,
-          }),
-        });
-        if (!res.ok) {
-          return "Przepraszam, nie udało się zmodyfikować bieżącego planu.";
-        }
-        const updatedPlan: DayPlanResponse = await res.json();
-        lastPlanIdRef.current = updatedPlan.plan_id;
-        optionsRef.current.onPlanUpdated?.(updatedPlan);
-        return updatedPlan.voice_summary;
       },
 
       focus_on_event: async ({ event_id }: { event_id: string }) => {
-        optionsRef.current.onFocusEvent?.(event_id);
-        return `Przybliżono wydarzenie ${event_id} na mapie.`;
+        setActiveTool("focus_on_event");
+        pushDebug("tool_call", "focus_on_event", { event_id });
+        try {
+          optionsRef.current.onFocusEvent?.(event_id);
+          pushAction("focus_on_event", `Przybliżono punkt na mapie (${event_id})`);
+          const result = `Przybliżono wydarzenie ${event_id} na mapie.`;
+          pushDebug("tool_result", "focus_on_event", result);
+          return result;
+        } finally {
+          setActiveTool(null);
+        }
       },
     },
   });
+
+  // Keep ElevenLabs agent aware of what is currently on screen
+  useEffect(() => {
+    const snapshot = options.contextSnapshot?.trim();
+    if (
+      conversation.status !== "connected" ||
+      !snapshot ||
+      snapshot === lastContextSentRef.current
+    ) {
+      return;
+    }
+    lastContextSentRef.current = snapshot;
+    try {
+      conversation.sendContextualUpdate?.(snapshot);
+      pushDebug("context", "sendContextualUpdate", snapshot);
+    } catch {
+      // ignore if mocked
+    }
+  }, [conversation, conversation.status, options.contextSnapshot, pushDebug]);
+
+  // Poll live input/output audio levels while connected so user & DevTools see mic activity
+  useEffect(() => {
+    if (conversation.status !== "connected") {
+      setInputVolume(0);
+      setOutputVolume(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      try {
+        const inVol = conversation.getInputVolume?.() ?? 0;
+        const outVol = conversation.getOutputVolume?.() ?? 0;
+        setInputVolume(Number.isFinite(inVol) ? inVol : 0);
+        setOutputVolume(Number.isFinite(outVol) ? outVol : 0);
+      } catch {
+        // ignore if mocked
+      }
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, [conversation, conversation.status]);
 
   const start = useCallback(
     async (preset: UserMode = activePreset) => {
       setError(null);
       setActivePreset(preset);
       presetRef.current = preset;
+      pushDebug("sdk", `startSession requested (preset=${preset})`);
 
       try {
         if (
@@ -305,13 +629,16 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           );
         }
 
+        let probeStream: MediaStream;
         try {
-          await navigator.mediaDevices.getUserMedia({ audio: true });
+          probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         } catch {
           throw new Error(
             "Brak dostępu do mikrofonu w przeglądarce. Zezwól na mikrofon lub skorzystaj z notesu."
           );
         }
+        // Release the probe stream immediately so WebRTC acquires the mic cleanly without lockup!
+        probeStream?.getTracks?.().forEach((track) => track.stop());
 
         const tokenRes = await fetch(`${apiBaseUrl}/api/elevenlabs/token`);
         if (!tokenRes.ok) {
@@ -341,6 +668,11 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         }
 
         const selectedVoiceId = voices?.[preset];
+        pushDebug("sdk", "token fetched", {
+          stage,
+          uiLang,
+          voiceOverride: selectedVoiceId ?? "default",
+        });
 
         await Promise.resolve(
           conversation.startSession({
@@ -369,23 +701,49 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             ? err.message
             : "Nie udało się uruchomić rozmowy głosowej.";
         setError(message);
+        pushDebug("error", "start() failed", message);
       }
     },
-    [activePreset, apiBaseUrl, conversation]
+    [activePreset, apiBaseUrl, conversation, pushDebug]
   );
 
   const stop = useCallback(async () => {
+    pushDebug("sdk", "endSession requested");
     await conversation.endSession();
-  }, [conversation]);
+  }, [conversation, pushDebug]);
+
+  const sendTextMessage = useCallback(
+    (text: string) => {
+      const cleaned = text.trim();
+      if (!cleaned || conversation.status !== "connected") return;
+      setTranscript((prev) => [
+        ...prev,
+        { role: "user", message: cleaned, timestamp: Date.now() },
+      ]);
+      pushDebug("sdk", "sendUserMessage (text)", cleaned);
+      conversation.sendUserMessage?.(cleaned);
+    },
+    [conversation, pushDebug]
+  );
 
   return {
     status: conversation.status, // "disconnected" | "connecting" | "connected" | "disconnecting"
     isSpeaking: conversation.isSpeaking,
+    mode,
     activePreset,
     setActivePreset,
     transcript,
     clearTranscript: () => setTranscript([]),
     error,
+    conversationId,
+    activeTool,
+    pingMs,
+    vadScore,
+    inputVolume,
+    outputVolume,
+    debugEvents,
+    clearDebugEvents: () => setDebugEvents([]),
+    sendTextMessage,
     start,
     stop,
   };

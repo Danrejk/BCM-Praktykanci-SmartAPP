@@ -12,6 +12,9 @@ export interface RightToolStripProps {
   voiceIsSpeaking: boolean;
   voiceTranscript: TranscriptEntry[];
   voiceError: string | null;
+  voiceInputVolume?: number;
+  voiceActiveTool?: string | null;
+  onOpenVoiceDevTools?: () => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
 }
@@ -24,6 +27,9 @@ export function RightToolStrip({
   voiceIsSpeaking,
   voiceTranscript,
   voiceError,
+  voiceInputVolume,
+  voiceActiveTool,
+  onOpenVoiceDevTools,
   onStartVoice,
   onStopVoice,
 }: RightToolStripProps) {
@@ -110,6 +116,9 @@ export function RightToolStrip({
           isSpeaking={voiceIsSpeaking}
           transcript={voiceTranscript}
           error={voiceError}
+          inputVolume={voiceInputVolume}
+          activeTool={voiceActiveTool}
+          onOpenDevTools={onOpenVoiceDevTools}
           onStart={onStartVoice}
           onStop={onStopVoice}
         />

@@ -3,10 +3,12 @@ import {
   AlertCircle,
   AudioLines,
   Captions,
+  Cog,
   Loader2,
   Mic,
   PhoneCall,
   PhoneOff,
+  Wrench,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
@@ -17,6 +19,9 @@ export interface CordedPhoneProps {
   isSpeaking: boolean;
   transcript: TranscriptEntry[];
   error: string | null;
+  inputVolume?: number;
+  activeTool?: string | null;
+  onOpenDevTools?: () => void;
   onStart: () => void;
   onStop: () => void;
 }
@@ -27,6 +32,9 @@ export function CordedPhone({
   isSpeaking,
   transcript,
   error,
+  inputVolume = 0,
+  activeTool = null,
+  onOpenDevTools,
   onStart,
   onStop,
 }: CordedPhoneProps) {
@@ -45,15 +53,16 @@ export function CordedPhone({
     }
   }, [transcript.length]);
 
-  const recentEntries =
-    variant === "strip-compact" ? transcript.slice(-3) : transcript.slice(-5);
+  const micPercent = Math.min(100, Math.round(inputVolume * 100));
 
   const statusText = isConnecting
     ? t.phoneConnecting
     : isConnected
-      ? isSpeaking
-        ? t.phoneSpeaking
-        : t.phoneListening
+      ? activeTool
+        ? `Wykonuję: ${activeTool}...`
+        : isSpeaking
+          ? t.phoneSpeaking
+          : t.phoneListening
       : variant === "desk-large"
         ? t.phoneIdleHintStart
         : t.phoneIdleHintWorkspace;
@@ -78,6 +87,17 @@ export function CordedPhone({
               {t.phoneSubtitleWorkspace}
             </p>
           </div>
+          {onOpenDevTools && (
+            <button
+              type="button"
+              onClick={onOpenDevTools}
+              title="Otwórz Voice DevTools"
+              aria-label="Otwórz Voice DevTools"
+              className="p-1 rounded border border-desk-border text-desk-inkMuted hover:text-desk-ink hover:bg-desk-paperAged shrink-0"
+            >
+              <Wrench className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {/* SVG Handset + Coiled Cord Illustration */}
@@ -161,15 +181,26 @@ export function CordedPhone({
             ) : null}
             <span className="line-clamp-2">{statusText}</span>
           </div>
+          {isConnected && (
+            <div
+              aria-label="Poziom mikrofonu"
+              className="w-24 h-1.5 mt-1 rounded-full bg-desk-border/50 overflow-hidden"
+            >
+              <div
+                className="h-full bg-emerald-600 transition-all duration-100"
+                style={{ width: `${micPercent}%` }}
+              />
+            </div>
+          )}
         </div>
 
-        {/* Compact Live Captions Box (Always rendered for Deaf/HoH & Screen Readers) */}
+        {/* Full Scrollable Live Captions & Action Log */}
         <div
           role="log"
           aria-live="polite"
           aria-atomic="false"
           aria-label={t.liveCaptionsLabel}
-          className={`rounded border p-1.5 text-[11px] flex-1 min-h-[3.5rem] overflow-y-auto desk-scroll ${
+          className={`rounded border p-1.5 text-[11px] flex-1 min-h-[5.5rem] overflow-y-auto desk-scroll ${
             highContrast
               ? "bg-slate-50 border-black text-black"
               : "bg-desk-paperAged border-desk-border text-desk-ink"
@@ -179,20 +210,30 @@ export function CordedPhone({
             <Captions className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{t.liveCaptionsLabel}</span>
           </div>
-          {recentEntries.length === 0 ? (
+          {transcript.length === 0 ? (
             <p className="text-desk-inkMuted italic leading-snug">
               {t.liveCaptionsEmpty}
             </p>
           ) : (
             <div className="space-y-1">
-              {recentEntries.map((entry, idx) => (
-                <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
-                  <span className="font-bold">
-                    {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
-                  </span>
-                  <span>{entry.message}</span>
-                </p>
-              ))}
+              {transcript.map((entry, idx) =>
+                entry.role === "action" ? (
+                  <p
+                    key={`${entry.timestamp}-${idx}`}
+                    className="leading-snug px-1.5 py-0.5 rounded bg-amber-100/80 border border-amber-300 text-amber-950 text-[10px] flex items-center gap-1"
+                  >
+                    <Cog className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                    <span>{entry.message}</span>
+                  </p>
+                ) : (
+                  <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
+                    <span className="font-bold">
+                      {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
+                    </span>
+                    <span>{entry.message}</span>
+                  </p>
+                )
+              )}
               <div ref={captionsEndRef} />
             </div>
           )}
@@ -246,13 +287,27 @@ export function CordedPhone({
       }`}
     >
       <div>
-        <div className="border-b border-desk-border pb-3">
-          <h2 className="font-serif font-bold text-lg text-desk-ink">
-            {t.phoneTitleStart}
-          </h2>
-          <p className="text-xs text-desk-inkMuted mt-0.5">
-            {t.phoneSubtitleStart}
-          </p>
+        <div className="border-b border-desk-border pb-3 flex items-start justify-between gap-2">
+          <div>
+            <h2 className="font-serif font-bold text-lg text-desk-ink">
+              {t.phoneTitleStart}
+            </h2>
+            <p className="text-xs text-desk-inkMuted mt-0.5">
+              {t.phoneSubtitleStart}
+            </p>
+          </div>
+          {onOpenDevTools && (
+            <button
+              type="button"
+              onClick={onOpenDevTools}
+              title="Otwórz Voice DevTools"
+              aria-label="Otwórz Voice DevTools"
+              className="px-2 py-1 rounded border border-desk-border text-[11px] font-semibold text-desk-inkMuted hover:text-desk-ink hover:bg-desk-paperAged inline-flex items-center gap-1 shrink-0"
+            >
+              <Wrench className="h-3 w-3" aria-hidden="true" />
+              <span>DevTools</span>
+            </button>
+          )}
         </div>
 
         {/* Classic Desk Telephone & Coiled Spring Cable SVG */}
@@ -369,17 +424,28 @@ export function CordedPhone({
             ) : null}
             <span>{statusText}</span>
           </div>
+          {isConnected && (
+            <div
+              aria-label="Poziom mikrofonu"
+              className="w-36 h-1.5 mt-1.5 rounded-full bg-desk-border/50 overflow-hidden"
+            >
+              <div
+                className="h-full bg-emerald-600 transition-all duration-100"
+                style={{ width: `${micPercent}%` }}
+              />
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Live Captions Panel (Accessible for Deaf/HoH & Screen Readers) */}
+      {/* Live Captions & Action Log (Accessible for Deaf/HoH & Screen Readers) */}
       <div className="space-y-3">
         <div
           role="log"
           aria-live="polite"
           aria-atomic="false"
           aria-label={t.liveCaptionsLabel}
-          className={`rounded-lg border p-3 text-xs h-32 overflow-y-auto desk-scroll ${
+          className={`rounded-lg border p-3 text-xs h-36 overflow-y-auto desk-scroll ${
             highContrast
               ? "bg-slate-50 border-2 border-black text-black"
               : "bg-desk-paperAged border-desk-border text-desk-ink"
@@ -389,18 +455,28 @@ export function CordedPhone({
             <Captions className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t.liveCaptionsLabel}</span>
           </div>
-          {recentEntries.length === 0 ? (
+          {transcript.length === 0 ? (
             <p className="text-desk-inkMuted italic">{t.liveCaptionsEmpty}</p>
           ) : (
             <div className="space-y-1.5">
-              {recentEntries.map((entry, idx) => (
-                <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
-                  <span className="font-bold">
-                    {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
-                  </span>
-                  <span>{entry.message}</span>
-                </p>
-              ))}
+              {transcript.map((entry, idx) =>
+                entry.role === "action" ? (
+                  <p
+                    key={`${entry.timestamp}-${idx}`}
+                    className="leading-snug px-2 py-1 rounded bg-amber-100/80 border border-amber-300 text-amber-950 text-[11px] flex items-center gap-1.5"
+                  >
+                    <Cog className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{entry.message}</span>
+                  </p>
+                ) : (
+                  <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
+                    <span className="font-bold">
+                      {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
+                    </span>
+                    <span>{entry.message}</span>
+                  </p>
+                )
+              )}
               <div ref={captionsEndRef} />
             </div>
           )}
