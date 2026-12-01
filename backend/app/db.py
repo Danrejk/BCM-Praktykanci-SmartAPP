@@ -4,6 +4,7 @@ import sqlite3
 from collections.abc import Iterable
 from contextlib import closing
 from datetime import datetime
+from time import time
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
@@ -37,6 +38,20 @@ def init_db() -> None:
                 payload TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS events_by_date ON events (event_date);
+            CREATE TABLE IF NOT EXISTS event_snapshots (
+                source TEXT PRIMARY KEY,
+                expires_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS snapshot_events (
+                id TEXT PRIMARY KEY,
+                source TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS snapshot_events_by_source ON snapshot_events (source);
+            CREATE TABLE IF NOT EXISTS event_refresh_status (
+                source TEXT PRIMARY KEY,
+                last_success_at REAL,
+                last_failure_at REAL
+            );
             CREATE TABLE IF NOT EXISTS plans (
                 id TEXT PRIMARY KEY,
                 revision INTEGER NOT NULL,
@@ -56,6 +71,11 @@ def event_datetime(value: str) -> datetime:
 
 def upsert_events(events: Iterable[Event]) -> None:
     """Store an import atomically, accepting local and offset-aware timestamps."""
+    with closing(_connect()) as conn, conn:
+        _upsert_events(conn, events)
+
+
+def _upsert_events(conn: sqlite3.Connection, events: Iterable[Event]) -> None:
     rows = []
     for event in events:
         start = event_datetime(event.start_time)
@@ -67,23 +87,67 @@ def upsert_events(events: Iterable[Event]) -> None:
             "end_time": end.isoformat() if end is not None else None,
         })
         rows.append((event.id, start.date().isoformat(), normalized.model_dump_json()))
+    conn.executemany("""
+        INSERT INTO events (id, event_date, payload) VALUES (?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            event_date = excluded.event_date, payload = excluded.payload
+    """, rows)
+
+
+def replace_event_snapshot(
+    source: str, events: list[Event], fetched_at: datetime, expires_at: datetime,
+) -> None:
     with closing(_connect()) as conn, conn:
-        conn.executemany("""
-            INSERT INTO events (id, event_date, payload) VALUES (?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET
-                event_date = excluded.event_date, payload = excluded.payload
-        """, rows)
+        conn.execute("DELETE FROM events WHERE id IN (SELECT id FROM snapshot_events WHERE source = ?)", (source,))
+        conn.execute("DELETE FROM snapshot_events WHERE source = ?", (source,))
+        _upsert_events(conn, events)
+        conn.executemany("INSERT INTO snapshot_events VALUES (?, ?)", [(event.id, source) for event in events])
+        conn.execute("""
+            INSERT INTO event_snapshots VALUES (?, ?)
+            ON CONFLICT(source) DO UPDATE SET expires_at = excluded.expires_at
+        """, (source, expires_at.timestamp()))
+        conn.execute("""
+            INSERT INTO event_refresh_status (source, last_success_at) VALUES (?, ?)
+            ON CONFLICT(source) DO UPDATE SET last_success_at = excluded.last_success_at
+        """, (source, fetched_at.timestamp()))
+
+
+def record_event_refresh_failure(source: str) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute("""
+            INSERT INTO event_refresh_status (source, last_failure_at) VALUES (?, ?)
+            ON CONFLICT(source) DO UPDATE SET last_failure_at = excluded.last_failure_at
+        """, (source, time()))
+
+
+def event_refresh_times(source: str) -> tuple[float | None, float | None, float | None]:
+    with closing(_connect()) as conn:
+        row = conn.execute("""
+            SELECT last_success_at, last_failure_at, expires_at
+            FROM (SELECT ? AS source)
+            LEFT JOIN event_refresh_status USING (source)
+            LEFT JOIN event_snapshots USING (source)
+        """, (source,)).fetchone()
+    return row
+
+
+_VISIBLE_EVENTS = """
+    SELECT events.payload FROM events
+    LEFT JOIN snapshot_events ON snapshot_events.id = events.id
+    LEFT JOIN event_snapshots ON event_snapshots.source = snapshot_events.source
+    WHERE (snapshot_events.id IS NULL OR event_snapshots.expires_at > ?)
+"""
 
 
 def list_events(event_date: str) -> list[Event]:
     with closing(_connect()) as conn:
-        rows = conn.execute("SELECT payload FROM events WHERE event_date = ?", (event_date,)).fetchall()
+        rows = conn.execute(_VISIBLE_EVENTS + " AND events.event_date = ?", (time(), event_date)).fetchall()
     return [Event.model_validate_json(payload) for (payload,) in rows]
 
 
 def get_event(event_id: str) -> Event | None:
     with closing(_connect()) as conn:
-        row = conn.execute("SELECT payload FROM events WHERE id = ?", (event_id,)).fetchone()
+        row = conn.execute(_VISIBLE_EVENTS + " AND events.id = ?", (time(), event_id)).fetchone()
     return Event.model_validate_json(row[0]) if row else None
 
 

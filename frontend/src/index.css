@@ -1,0 +1,149 @@
+@import "leaflet/dist/leaflet.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --desk-wood: #4e3322;
+  --desk-wood-dark: #332015;
+  --desk-paper: #fcf8ee;
+  --desk-paper-aged: #f3ead6;
+  --desk-surface: #f8f1e0;
+  --desk-ink: #1e232a;
+  --desk-ink-muted: #525866;
+  --desk-accent: #9e2a1c;
+  --desk-accent-hover: #7f1f14;
+  --desk-stamp: #1d4d73;
+  --desk-brass: #b5842f;
+  --desk-border: #d5c5a5;
+  --shadow-paper: 0 10px 28px rgba(22, 12, 5, 0.34), 0 2px 6px rgba(22, 12, 5, 0.2);
+  --shadow-postcard: 0 4px 12px rgba(28, 16, 8, 0.22), 0 1px 3px rgba(28, 16, 8, 0.16);
+  --shadow-lifted: 0 18px 42px rgba(15, 8, 3, 0.45), 0 4px 12px rgba(15, 8, 3, 0.25);
+  font-size: 16px;
+}
+
+html[data-large-text="true"] {
+  font-size: 19px;
+}
+
+html[data-high-contrast="true"] {
+  --desk-wood: #0f172a;
+  --desk-wood-dark: #020617;
+  --desk-paper: #ffffff;
+  --desk-paper-aged: #f8fafc;
+  --desk-surface: #ffffff;
+  --desk-ink: #000000;
+  --desk-ink-muted: #1e293b;
+  --desk-accent: #991b1b;
+  --desk-accent-hover: #7f1d1d;
+  --desk-stamp: #1e3a8a;
+  --desk-brass: #92400e;
+  --desk-border: #000000;
+  --shadow-paper: 0 0 0 2px #000000;
+  --shadow-postcard: 0 0 0 2px #000000;
+  --shadow-lifted: 0 0 0 3px #000000;
+}
+
+body {
+  margin: 0;
+  background-color: var(--desk-wood-dark);
+  color: var(--desk-ink);
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tactile wood surface pattern (disabled in High Contrast mode) */
+.desk-wood-surface {
+  background-color: var(--desk-wood);
+  background-image:
+    radial-gradient(ellipse at 50% 35%, rgba(255, 232, 198, 0.1) 0%, rgba(22, 11, 4, 0.42) 100%),
+    repeating-linear-gradient(
+      92deg,
+      rgba(255, 255, 255, 0.02) 0px,
+      rgba(255, 255, 255, 0.02) 3px,
+      rgba(0, 0, 0, 0.04) 3px,
+      rgba(0, 0, 0, 0.04) 8px
+    );
+}
+
+html[data-high-contrast="true"] .desk-wood-surface {
+  background-image: none;
+  background-color: #0f172a;
+}
+
+/* Lined notepad paper effect (disabled in High Contrast mode) */
+.notepad-ruled {
+  background-color: var(--desk-paper);
+  background-image: linear-gradient(to bottom, transparent 31px, rgba(180, 162, 130, 0.25) 32px);
+  background-size: 100% 32px;
+}
+
+html[data-high-contrast="true"] .notepad-ruled {
+  background-image: none;
+  border: 2px solid #000000;
+}
+
+/* Subtle skeuomorphic postcard angles — flattened automatically in High Contrast mode */
+.postcard-tilt-odd {
+  transform: rotate(-0.45deg);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.postcard-tilt-even {
+  transform: rotate(0.45deg);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.postcard-tilt-odd:hover,
+.postcard-tilt-even:hover,
+.postcard-active {
+  transform: rotate(0deg) translateY(-1px);
+}
+
+html[data-high-contrast="true"] .postcard-tilt-odd,
+html[data-high-contrast="true"] .postcard-tilt-even,
+html[data-high-contrast="true"] .postcard-active {
+  transform: none !important;
+  border-width: 2px !important;
+  border-color: #000000 !important;
+}
+
+/* Paper map cartographic filter on OSM tiles (unfiltered in High Contrast mode) */
+.desk-map-container .leaflet-tile-pane {
+  filter: sepia(0.24) saturate(0.88) contrast(1.03) brightness(0.99);
+}
+
+html[data-high-contrast="true"] .desk-map-container .leaflet-tile-pane {
+  filter: contrast(1.18) saturate(1.05);
+}
+
+/* Keyboard accessibility focus ring */
+:focus-visible {
+  outline: 3px solid #d97706;
+  outline-offset: 2px;
+}
+
+html[data-high-contrast="true"] :focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* Custom subtle scrollbars inside desk columns */
+.desk-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.desk-scroll::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.desk-scroll::-webkit-scrollbar-thumb {
+  background: rgba(90, 68, 46, 0.38);
+  border-radius: 4px;
+}
+
+html[data-high-contrast="true"] .desk-scroll::-webkit-scrollbar-thumb {
+  background: #000000;
+}

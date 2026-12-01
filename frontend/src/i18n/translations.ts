@@ -1,0 +1,954 @@
+export type UiLanguage = "pl" | "en" | "ua" | "csb";
+
+export interface TranslationDictionary {
+  langCode: UiLanguage;
+  htmlLang: string;
+  langLabelShort: string;
+  langLabelFull: string;
+
+  // Anti-hallucination core strings
+  noData: string;
+  freePrice: string;
+  currencyPln: string;
+  yes: string;
+  no: string;
+
+  // Navbar
+  appTitle: string;
+  appSubtitle: string;
+  backToStartAria: string;
+  weatherLoading: string;
+  weatherUnavailable: string;
+  weatherRetryAria: string;
+  weatherRainChance: string;
+  weatherRainAlertShort: string;
+  modeGroupLabel: string;
+  modeStandard: string;
+  modeSenior: string;
+  modeFamily: string;
+  a11yLargeText: string;
+  a11yHighContrast: string;
+  languageSelectLabel: string;
+
+  // Screen 1 — Start Desk & Notepad
+  notepadHeading: string;
+  notepadSubheading: string;
+  voiceFilledNotice: string;
+  fieldOriginLabel: string;
+  fieldOriginPlaceholder: string;
+  originUseGps: string;
+  originLocatingGps: string;
+  originChooseDistrict: string;
+  originSearchDistrictPlaceholder: string;
+  originCustomAddressHint: string;
+  originSavedBadge: string;
+  gpsOutsideGdanskNotice: string;
+  gpsPermissionDenied: string;
+  gpsUnsupported: string;
+
+  fieldAgeLabel: string;
+  fieldAgeUnit: string;
+  ageSeniorHint: string;
+  ageDecreaseAria: string;
+  ageIncreaseAria: string;
+
+  fieldHoursLabel: string;
+  hoursFrom: string;
+  hoursTo: string;
+  hoursValidationError: string;
+
+  fieldBudgetLabel: string;
+  budgetFreeOnly: string;
+  budgetNoLimit: string;
+  budgetUpTo: string;
+
+  fieldInterestsLabel: string;
+  interestsCustomPlaceholder: string;
+  interestMusic: string;
+  interestSport: string;
+  interestCulture: string;
+  interestWorkshops: string;
+  interestMeetings: string;
+  interestFamily: string;
+
+  moreOptionsToggle: string;
+  lessOptionsToggle: string;
+  optStepFree: string;
+  optAvoidTransfers: string;
+  optWithChildren: string;
+  optIndoorOnly: string;
+
+  submitPlanButton: string;
+  submitPlanBusy: string;
+
+  // Corded Phone & Voice Assistant
+  phoneTitleStart: string;
+  phoneSubtitleStart: string;
+  phoneTitleWorkspace: string;
+  phoneSubtitleWorkspace: string;
+  phonePickUp: string;
+  phoneHangUp: string;
+  phoneConnecting: string;
+  phoneSpeaking: string;
+  phoneListening: string;
+  phoneIdleHintStart: string;
+  phoneIdleHintWorkspace: string;
+  liveCaptionsLabel: string;
+  liveCaptionsEmpty: string;
+  speakerUser: string;
+  speakerAgent: string;
+
+  // Loading & API Error / Empty states
+  loadingTitle: string;
+  loadingSubtitle: string;
+  errorBackendTitle: string;
+  errorBackendDescription: string;
+  emptyPlanTitle: string;
+  emptyPlanDescription: string;
+  retryButton: string;
+  backToNotepadButton: string;
+
+  // Screen 2 — Postcard Column
+  tabPlanA: string;
+  tabPlanB: string;
+  rainBannerText: string;
+  switchToPlanBCta: string;
+  requestFullIndoorPlan: string;
+  anotherPlanButton: string;
+  costSummaryLabel: string;
+  costKnownPrefix: string;
+  costHasUnknownNote: string;
+  postcardsCountLabel: string;
+
+  // Postcard Card (B3)
+  cardScheduledWindow: string;
+  cardOfficialEnd: string;
+  cardVenueLabel: string;
+  cardDistanceLabel: string;
+  cardPriceLabel: string;
+  cardSourceLabel: string;
+  cardIndoorTag: string;
+  cardOutdoorTag: string;
+  cardReplaceItem: string;
+  cardRainBackupClip: string;
+  cardRainBackupActive: string;
+  cardOpenDetailsAria: string;
+
+  // Transit Connector (C1)
+  transitWalk: string;
+  transitPublic: string;
+  transitFromStart: string;
+  transitBreakBefore: string;
+  transitOpenRoute: string;
+  transitMinutesUnit: string;
+
+  // Map & Detail Sheet (C2, C3)
+  mapSheetTitle: string;
+  mapOriginMarker: string;
+  mapLegendPlanA: string;
+  mapLegendPlanB: string;
+  detailCloseButton: string;
+  detailDescriptionHeading: string;
+  detailLocationHeading: string;
+  detailAddressLabel: string;
+  detailDistrictLabel: string;
+  detailScheduleHeading: string;
+  detailAccessibilityHeading: string;
+  a11yStepFreeLabel: string;
+  a11yElevatorLabel: string;
+  a11yToiletLabel: string;
+  a11yInductionLoopLabel: string;
+  a11yNotesLabel: string;
+  detailBackupHeading: string;
+  detailUseBackupButton: string;
+  detailRestorePrimaryButton: string;
+  detailVisitSourceButton: string;
+
+  // Right 1/8 Strip & Edit Drawer
+  stripNotepadTitle: string;
+  stripNotepadSubtitle: string;
+  stripNotepadOpenButton: string;
+  stripNotepadCloseButton: string;
+  drawerHeading: string;
+  drawerQuickCommandsHeading: string;
+  cmdCloser: string;
+  cmdCheaper: string;
+  cmdNoEvening: string;
+  cmdIndoorOnly: string;
+  drawerCustomCommandLabel: string;
+  drawerCustomCommandPlaceholder: string;
+  drawerApplyCommandButton: string;
+  drawerBasePrefsHeading: string;
+  drawerRecalculateButton: string;
+
+  // Additional localized ARIA & status labels
+  dismissNoticeAria: string;
+  planVariantsAria: string;
+  transitRainSwapNote: string;
+  micPermissionDenied: string;
+  mapFocusedSearchPin: string;
+}
+
+export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
+  pl: {
+    langCode: "pl",
+    htmlLang: "pl",
+    langLabelShort: "PL",
+    langLabelFull: "Polski",
+
+    noData: "brak danych",
+    freePrice: "Bezpłatne",
+    currencyPln: "zł",
+    yes: "Tak",
+    no: "Nie",
+
+    appTitle: "Gdańsk na dziś",
+    appSubtitle: "Cyfrowe biurko mieszkańca",
+    backToStartAria: "Wróć do biurka startowego i notesu",
+    weatherLoading: "Pobieranie pogody...",
+    weatherUnavailable: "Pogoda: brak połączenia z API",
+    weatherRetryAria: "Odśwież prognozę pogody Gdańska",
+    weatherRainChance: "opady",
+    weatherRainAlertShort: "Możliwy deszcz",
+    modeGroupLabel: "Profil rozmówcy i planu",
+    modeStandard: "Standard",
+    modeSenior: "Senior 60+",
+    modeFamily: "Rodzina",
+    a11yLargeText: "Duży tekst",
+    a11yHighContrast: "Wysoki kontrast",
+    languageSelectLabel: "Wybór języka interfejsu",
+
+    notepadHeading: "Zaplanuj swój dzień w Gdańsku",
+    notepadSubheading: "Wypełnij krótką kartkę lub podnieś słuchawkę obok",
+    voiceFilledNotice:
+      "Asystent głosowy wpisał parametry do notesu. Sprawdź kartkę i kliknij przycisk poniżej.",
+    fieldOriginLabel: "1. Skąd ruszasz?",
+    fieldOriginPlaceholder: "Dzielnica, przystanek lub ulica w Gdańsku",
+    originUseGps: "Użyj mojej lokalizacji (GPS)",
+    originLocatingGps: "Ustalanie dzielnicy...",
+    originChooseDistrict: "Wybierz dzielnicę z listy",
+    originSearchDistrictPlaceholder: "Szukaj spośród dzielnic Gdańska...",
+    originCustomAddressHint: "Możesz też wpisać dokładny adres lub przystanek.",
+    originSavedBadge: "Zapamiętano lokalnie",
+    gpsOutsideGdanskNotice:
+      "Wykryto lokalizację poza Gdańskiem — ustawiono najbliższą dzielnicę:",
+    gpsPermissionDenied:
+      "Brak zgody na odczyt GPS w przeglądarce. Wybierz dzielnicę ręcznie.",
+    gpsUnsupported: "Przeglądarka nie obsługuje geolokalizacji GPS.",
+
+    fieldAgeLabel: "2. Wiek",
+    fieldAgeUnit: "lat",
+    ageSeniorHint: "Włączono udogodnienia profilu Senior 60+",
+    ageDecreaseAria: "Zmniejsz wiek",
+    ageIncreaseAria: "Zwiększ wiek",
+
+    fieldHoursLabel: "3. Dostępne godziny",
+    hoursFrom: "Od",
+    hoursTo: "Do",
+    hoursValidationError:
+      "Godzina zakończenia musi być późniejsza niż godzina rozpoczęcia.",
+
+    fieldBudgetLabel: "4. Maksymalny budżet",
+    budgetFreeOnly: "0 zł (Tylko bezpłatne)",
+    budgetNoLimit: "200+ zł (Bez limitu)",
+    budgetUpTo: "do",
+
+    fieldInterestsLabel: "5. Co lubisz i na co masz ochotę?",
+    interestsCustomPlaceholder: "Dopisz własne hasło, np. jazz, joga, ceramika...",
+    interestMusic: "Muzyka",
+    interestSport: "Sport i ruch",
+    interestCulture: "Kultura",
+    interestWorkshops: "Warsztaty",
+    interestMeetings: "Spotkania",
+    interestFamily: "Rodzina",
+
+    moreOptionsToggle: "Więcej opcji (bariery, przesiadki, deszcz)",
+    lessOptionsToggle: "Ukryj dodatkowe opcje",
+    optStepFree: "Brak schodów / winda / wózek",
+    optAvoidTransfers: "Unikaj przesiadek komunikacyjnych",
+    optWithChildren: "Podróż z dziećmi",
+    optIndoorOnly: "Tylko aktywności pod dachem",
+
+    submitPlanButton: "Zaplanuj swój dzień",
+    submitPlanBusy: "Układanie planu dnia...",
+
+    phoneTitleStart: "Telefon do pomocnika",
+    phoneSubtitleStart:
+      "Opowiedz głosowo o swoich planach — wypełnię kartkę na Twoich oczach",
+    phoneTitleWorkspace: "Słuchawka na biurku",
+    phoneSubtitleWorkspace: "Zmieniaj plan i pytaj o szczegóły na żywo",
+    phonePickUp: "Podnieś słuchawkę",
+    phoneHangUp: "Odłóż słuchawkę",
+    phoneConnecting: "Łączenie z agentem...",
+    phoneSpeaking: "Asystent mówi",
+    phoneListening: "Słucham Cię...",
+    phoneIdleHintStart:
+      "Kliknij słuchawkę, powiedz skąd ruszasz i ile masz czasu, a następnie zatwierdź kartkę.",
+    phoneIdleHintWorkspace:
+      "Powiedz np. „coś bliżej”, „bez wieczoru” albo „pokaż drugi punkt na mapie”.",
+    liveCaptionsLabel: "Napisy na żywo",
+    liveCaptionsEmpty: "Napisy rozmowy pojawią się tutaj natychmiast po połączeniu.",
+    speakerUser: "Ty",
+    speakerAgent: "Pomocnik",
+
+    loadingTitle: "Rozkładamy mapę Gdańska na biurku...",
+    loadingSubtitle:
+      "Sprawdzamy wydarzenia ze źródeł miejskich, dojazdy ZTM i prognozę pogody.",
+    errorBackendTitle: "Brak połączenia z serwerem planu dnia",
+    errorBackendDescription:
+      "Nie udało się pobrać danych z backendu API (/api). Upewnij się, że serwer FastAPI działa na porcie 8000.",
+    emptyPlanTitle: "Brak pasujących wydarzeń w wybranym oknie",
+    emptyPlanDescription:
+      "Żadne prawdziwe wydarzenie ze źródeł nie spełniło wszystkich filtrów. Poszerz godziny, budżet lub zmień dzielnicę.",
+    retryButton: "Spróbuj ponownie",
+    backToNotepadButton: "Wróć do notesu",
+
+    tabPlanA: "Plan A",
+    tabPlanB: "Plan B (Deszcz)",
+    rainBannerText:
+      "Prognoza zapowiada opady w Gdańsku — przygotowaliśmy wariant pod dachem.",
+    switchToPlanBCta: "Pokaż Plan B",
+    requestFullIndoorPlan: "Przelicz cały dzień pod dachem",
+    anotherPlanButton: "Inny plan",
+    costSummaryLabel: "Szacowany koszt dnia",
+    costKnownPrefix: "Znane ceny",
+    costHasUnknownNote: "część atrakcji: brak danych",
+    postcardsCountLabel: "Punkty planu",
+
+    cardScheduledWindow: "Harmonogram",
+    cardOfficialEnd: "Koniec wg źródła",
+    cardVenueLabel: "Miejsce",
+    cardDistanceLabel: "Odległość",
+    cardPriceLabel: "Cena",
+    cardSourceLabel: "Źródło",
+    cardIndoorTag: "Pod dachem",
+    cardOutdoorTag: "Plener",
+    cardReplaceItem: "Wymień punkt",
+    cardRainBackupClip: "Spinacz Planu B: zamiennik na deszcz",
+    cardRainBackupActive: "Aktywny zamiennik deszczowy (Plan B)",
+    cardOpenDetailsAria: "Otwórz kartę szczegółów wydarzenia na mapie",
+
+    transitWalk: "Spacer",
+    transitPublic: "Komunikacja ZTM",
+    transitFromStart: "Wyruszenie z punktu startu",
+    transitBreakBefore: "Przerwa przed wejściem",
+    transitOpenRoute: "Trasa na mapie",
+    transitMinutesUnit: "min",
+
+    mapSheetTitle: "Mapa planu dnia — Gdańsk",
+    mapOriginMarker: "Punkt startu",
+    mapLegendPlanA: "Trasa Planu A",
+    mapLegendPlanB: "Trasa Planu B (Deszcz)",
+    detailCloseButton: "Zamknij kartę",
+    detailDescriptionHeading: "Opis wydarzenia",
+    detailLocationHeading: "Lokalizacja i dojazd",
+    detailAddressLabel: "Adres",
+    detailDistrictLabel: "Dzielnica",
+    detailScheduleHeading: "Czas i koszt",
+    detailAccessibilityHeading: "Dostępność architektoniczna (C3)",
+    a11yStepFreeLabel: "Brak schodów / podjazd",
+    a11yElevatorLabel: "Winda",
+    a11yToiletLabel: "Toaleta dostępna dla OzN",
+    a11yInductionLoopLabel: "Pętla indukcyjna",
+    a11yNotesLabel: "Uwagi o barierach",
+    detailBackupHeading: "Przygotowany zamiennik na deszcz (Plan B)",
+    detailUseBackupButton: "Podmień na tę opcję pod dachem",
+    detailRestorePrimaryButton: "Wróć do propozycji z Planu A",
+    detailVisitSourceButton: "Otwórz stronę źródłową",
+
+    stripNotepadTitle: "Notatnik",
+    stripNotepadSubtitle: "Szybka korekta i filtry",
+    stripNotepadOpenButton: "Otwórz korektę",
+    stripNotepadCloseButton: "Schowaj kartkę",
+    drawerHeading: "Korekta planu dnia na żywo",
+    drawerQuickCommandsHeading: "Szybkie komendy (1 kliknięcie)",
+    cmdCloser: "Coś bliżej",
+    cmdCheaper: "Taniej",
+    cmdNoEvening: "Bez wieczoru",
+    cmdIndoorOnly: "Tylko pod dachem",
+    drawerCustomCommandLabel: "Wpisz polecenie własnymi słowami",
+    drawerCustomCommandPlaceholder: "np. coś spokojniejszego bez przesiadek...",
+    drawerApplyCommandButton: "Zastosuj korektę",
+    drawerBasePrefsHeading: "Zmień parametry bazowe i przelicz od nowa",
+    drawerRecalculateButton: "Ułóż plan od nowa",
+
+    dismissNoticeAria: "Zamknij komunikat",
+    planVariantsAria: "Warianty planu dnia",
+    transitRainSwapNote:
+      "Zmieniono atrakcję na Plan B — przelicz dzień pod dachem, aby odświeżyć przystanki ZTM",
+    micPermissionDenied:
+      "Brak dostępu do mikrofonu w przeglądarce. Zezwól na mikrofon lub skorzystaj z notesu.",
+    mapFocusedSearchPin: "Wybrane wydarzenie",
+  },
+
+  en: {
+    langCode: "en",
+    htmlLang: "en",
+    langLabelShort: "EN",
+    langLabelFull: "English",
+
+    noData: "no data",
+    freePrice: "Free",
+    currencyPln: "PLN",
+    yes: "Yes",
+    no: "No",
+
+    appTitle: "Gdańsk Today",
+    appSubtitle: "Resident's Activity Desk",
+    backToStartAria: "Return to starting desk and notepad",
+    weatherLoading: "Loading weather...",
+    weatherUnavailable: "Weather: API offline",
+    weatherRetryAria: "Refresh Gdańsk weather forecast",
+    weatherRainChance: "precip.",
+    weatherRainAlertShort: "Rain expected",
+    modeGroupLabel: "Companion & plan profile",
+    modeStandard: "Standard",
+    modeSenior: "Senior 60+",
+    modeFamily: "Family",
+    a11yLargeText: "Large text",
+    a11yHighContrast: "High contrast",
+    languageSelectLabel: "Interface language selector",
+
+    notepadHeading: "Plan your day in Gdańsk",
+    notepadSubheading: "Fill out the notepad or pick up the corded phone beside it",
+    voiceFilledNotice:
+      "Voice assistant filled in your notepad. Review the fields and click the button below.",
+    fieldOriginLabel: "1. Where are you starting from?",
+    fieldOriginPlaceholder: "District, stop, or street in Gdańsk",
+    originUseGps: "Use my current location (GPS)",
+    originLocatingGps: "Finding district...",
+    originChooseDistrict: "Pick a district from list",
+    originSearchDistrictPlaceholder: "Filter Gdańsk districts...",
+    originCustomAddressHint: "You can also type any street address or transit stop.",
+    originSavedBadge: "Saved locally",
+    gpsOutsideGdanskNotice:
+      "Location outside Gdańsk detected — selected nearest district:",
+    gpsPermissionDenied:
+      "Browser GPS permission denied. Please choose a district manually.",
+    gpsUnsupported: "Geolocation is not supported by this browser.",
+
+    fieldAgeLabel: "2. Age",
+    fieldAgeUnit: "yrs",
+    ageSeniorHint: "Senior 60+ comfort mode activated",
+    ageDecreaseAria: "Decrease age",
+    ageIncreaseAria: "Increase age",
+
+    fieldHoursLabel: "3. Available hours",
+    hoursFrom: "From",
+    hoursTo: "Until",
+    hoursValidationError: "End time must be later than start time.",
+
+    fieldBudgetLabel: "4. Maximum budget",
+    budgetFreeOnly: "0 PLN (Free events only)",
+    budgetNoLimit: "200+ PLN (No limit)",
+    budgetUpTo: "up to",
+
+    fieldInterestsLabel: "5. Interests & mood",
+    interestsCustomPlaceholder: "Add keywords, e.g. jazz, yoga, pottery...",
+    interestMusic: "Music",
+    interestSport: "Sports & active",
+    interestCulture: "Culture",
+    interestWorkshops: "Workshops",
+    interestMeetings: "Meetups",
+    interestFamily: "Family",
+
+    moreOptionsToggle: "More options (accessibility, transfers, rain)",
+    lessOptionsToggle: "Hide extra options",
+    optStepFree: "Step-free / elevator / stroller",
+    optAvoidTransfers: "Avoid transit transfers",
+    optWithChildren: "Traveling with children",
+    optIndoorOnly: "Indoor activities only",
+
+    submitPlanButton: "Plan your day",
+    submitPlanBusy: "Building itinerary...",
+
+    phoneTitleStart: "Call the Assistant",
+    phoneSubtitleStart:
+      "Tell me your preferences — I will fill out the notepad right before your eyes",
+    phoneTitleWorkspace: "Desk Handset",
+    phoneSubtitleWorkspace: "Modify the schedule and inspect venues by voice",
+    phonePickUp: "Pick up handset",
+    phoneHangUp: "Hang up handset",
+    phoneConnecting: "Connecting...",
+    phoneSpeaking: "Assistant speaking",
+    phoneListening: "Listening...",
+    phoneIdleHintStart:
+      "Pick up the handset, tell us your starting district and free hours, then click Plan your day.",
+    phoneIdleHintWorkspace:
+      "Say e.g. 'something closer', 'no evening', or 'focus on the second event'.",
+    liveCaptionsLabel: "Live captions",
+    liveCaptionsEmpty: "Live conversation captions appear here once connected.",
+    speakerUser: "You",
+    speakerAgent: "Assistant",
+
+    loadingTitle: "Unfolding the Gdańsk map on your desk...",
+    loadingSubtitle:
+      "Checking verified local event sources, ZTM transit stops, and hourly weather.",
+    errorBackendTitle: "Cannot reach itinerary backend",
+    errorBackendDescription:
+      "Failed to fetch live data from /api. Make sure the FastAPI backend is running on port 8000.",
+    emptyPlanTitle: "No matching events in this window",
+    emptyPlanDescription:
+      "No verified local events matched all filters. Try widening your hours, budget, or district.",
+    retryButton: "Try again",
+    backToNotepadButton: "Back to notepad",
+
+    tabPlanA: "Plan A",
+    tabPlanB: "Plan B (Rain)",
+    rainBannerText:
+      "Rain forecasted in Gdańsk — indoor backup options are ready.",
+    switchToPlanBCta: "Show Plan B",
+    requestFullIndoorPlan: "Rebuild full indoor plan",
+    anotherPlanButton: "Another plan",
+    costSummaryLabel: "Estimated day cost",
+    costKnownPrefix: "Known prices",
+    costHasUnknownNote: "some items: no data",
+    postcardsCountLabel: "Itinerary stops",
+
+    cardScheduledWindow: "Scheduled",
+    cardOfficialEnd: "Official end",
+    cardVenueLabel: "Venue",
+    cardDistanceLabel: "Distance",
+    cardPriceLabel: "Price",
+    cardSourceLabel: "Source",
+    cardIndoorTag: "Indoor",
+    cardOutdoorTag: "Outdoor",
+    cardReplaceItem: "Swap stop",
+    cardRainBackupClip: "Plan B paperclip: indoor rain backup",
+    cardRainBackupActive: "Active indoor rain backup (Plan B)",
+    cardOpenDetailsAria: "Open detailed event card on the map",
+
+    transitWalk: "Walk",
+    transitPublic: "ZTM Transit",
+    transitFromStart: "Departing from origin",
+    transitBreakBefore: "Break before start",
+    transitOpenRoute: "Route map",
+    transitMinutesUnit: "min",
+
+    mapSheetTitle: "Gdańsk Day Itinerary Map",
+    mapOriginMarker: "Starting point",
+    mapLegendPlanA: "Plan A route",
+    mapLegendPlanB: "Plan B (Rain) route",
+    detailCloseButton: "Close card",
+    detailDescriptionHeading: "Event description",
+    detailLocationHeading: "Venue & transit",
+    detailAddressLabel: "Address",
+    detailDistrictLabel: "District",
+    detailScheduleHeading: "Schedule & price",
+    detailAccessibilityHeading: "Architectural accessibility (C3)",
+    a11yStepFreeLabel: "Step-free access / ramp",
+    a11yElevatorLabel: "Elevator",
+    a11yToiletLabel: "Accessible restroom",
+    a11yInductionLoopLabel: "Induction loop",
+    a11yNotesLabel: "Barrier notes",
+    detailBackupHeading: "Prepared rainy-day indoor backup (Plan B)",
+    detailUseBackupButton: "Switch to this indoor backup",
+    detailRestorePrimaryButton: "Restore Plan A event",
+    detailVisitSourceButton: "Open official source",
+
+    stripNotepadTitle: "Notepad",
+    stripNotepadSubtitle: "Quick edits & filters",
+    stripNotepadOpenButton: "Open edits",
+    stripNotepadCloseButton: "Hide sheet",
+    drawerHeading: "Adjust your day plan live",
+    drawerQuickCommandsHeading: "Quick commands (1-click)",
+    cmdCloser: "Closer to me",
+    cmdCheaper: "Cheaper",
+    cmdNoEvening: "No evening",
+    cmdIndoorOnly: "Indoor only",
+    drawerCustomCommandLabel: "Type a modification command",
+    drawerCustomCommandPlaceholder: "e.g. something calmer without transfers...",
+    drawerApplyCommandButton: "Apply change",
+    drawerBasePrefsHeading: "Edit base parameters & rebuild",
+    drawerRecalculateButton: "Rebuild plan",
+
+    dismissNoticeAria: "Dismiss notice",
+    planVariantsAria: "Day plan variants",
+    transitRainSwapNote:
+      "Switched to Plan B venue — rebuild indoor plan to refresh ZTM stops",
+    micPermissionDenied:
+      "Microphone access denied or unavailable. Enable microphone permissions or use the notepad.",
+    mapFocusedSearchPin: "Selected event",
+  },
+
+  ua: {
+    langCode: "ua",
+    htmlLang: "uk",
+    langLabelShort: "UA",
+    langLabelFull: "Українська",
+
+    noData: "немає даних",
+    freePrice: "Безкоштовно",
+    currencyPln: "зл",
+    yes: "Так",
+    no: "Ні",
+
+    appTitle: "Гданськ на сьогодні",
+    appSubtitle: "Цифровий стіл мешканця",
+    backToStartAria: "Повернутися до початкового столу та записника",
+    weatherLoading: "Завантаження погоди...",
+    weatherUnavailable: "Погода: немає зв'язку з API",
+    weatherRetryAria: "Оновити прогноз погоди у Гданську",
+    weatherRainChance: "опади",
+    weatherRainAlertShort: "Можливий дощ",
+    modeGroupLabel: "Профіль розмови та плану",
+    modeStandard: "Стандарт",
+    modeSenior: "Сеньйор 60+",
+    modeFamily: "Родина",
+    a11yLargeText: "Великий шрифт",
+    a11yHighContrast: "Високий контраст",
+    languageSelectLabel: "Вибір мови інтерфейсу",
+
+    notepadHeading: "Сплануйте свій день у Гданську",
+    notepadSubheading: "Заповніть коротку картку або підніміть слухавку поруч",
+    voiceFilledNotice:
+      "Голосовий помічник заповнив поля записника. Перевірте дані та натисніть кнопку нижче.",
+    fieldOriginLabel: "1. Звідки вирушаєте?",
+    fieldOriginPlaceholder: "Район, зупинка або вулиця у Гданську",
+    originUseGps: "Використати мою локацію (GPS)",
+    originLocatingGps: "Визначення району...",
+    originChooseDistrict: "Обрати район зі списку",
+    originSearchDistrictPlaceholder: "Пошук району Гданська...",
+    originCustomAddressHint: "Можна також ввести точну адресу або зупинку.",
+    originSavedBadge: "Збережено локально",
+    gpsOutsideGdanskNotice:
+      "Локація поза межами Гданська — обрано найближчий район:",
+    gpsPermissionDenied:
+      "Немає доступу до GPS у браузері. Оберіть район вручну.",
+    gpsUnsupported: "Браузер не підтримує геолокацію GPS.",
+
+    fieldAgeLabel: "2. Вік",
+    fieldAgeUnit: "років",
+    ageSeniorHint: "Увімкнено зручний режим Сеньйор 60+",
+    ageDecreaseAria: "Зменшити вік",
+    ageIncreaseAria: "Збільшити вік",
+
+    fieldHoursLabel: "3. Вільні години",
+    hoursFrom: "Від",
+    hoursTo: "До",
+    hoursValidationError: "Час завершення має бути пізнішим за час початку.",
+
+    fieldBudgetLabel: "4. Максимальний бюджет",
+    budgetFreeOnly: "0 зл (Лише безкоштовні)",
+    budgetNoLimit: "200+ зл (Без ліміту)",
+    budgetUpTo: "до",
+
+    fieldInterestsLabel: "5. Що вам подобається?",
+    interestsCustomPlaceholder: "Додайте власні слова, напр. джаз, йога, кераміка...",
+    interestMusic: "Музика",
+    interestSport: "Спорт і рух",
+    interestCulture: "Культура",
+    interestWorkshops: "Майстер-класи",
+    interestMeetings: "Зустрічі",
+    interestFamily: "Родина",
+
+    moreOptionsToggle: "Більше опцій (бар'єри, пересадки, дощ)",
+    lessOptionsToggle: "Сховати додаткові опції",
+    optStepFree: "Без сходів / ліфт / візок",
+    optAvoidTransfers: "Уникати пересадок у транспорті",
+    optWithChildren: "Подорож із дітьми",
+    optIndoorOnly: "Лише під дахом",
+
+    submitPlanButton: "Спланувати свій день",
+    submitPlanBusy: "Складаємо план дня...",
+
+    phoneTitleStart: "Телефон помічника",
+    phoneSubtitleStart:
+      "Розкажіть голосом про свої плани — я заповню записник просто перед вами",
+    phoneTitleWorkspace: "Слухавка на столі",
+    phoneSubtitleWorkspace: "Змінюйте план та питайте про деталі наживо",
+    phonePickUp: "Підняти слухавку",
+    phoneHangUp: "Покласти слухавку",
+    phoneConnecting: "З'єднання...",
+    phoneSpeaking: "Помічник говорить",
+    phoneListening: "Слухаю вас...",
+    phoneIdleHintStart:
+      "Натисніть слухавку, скажіть звідки вирушаєте та скільки маєте часу, а потім підтвердьте картку.",
+    phoneIdleHintWorkspace:
+      "Скажіть напр. «щось ближче», «без вечора» або «покажи другий пункт на мапі».",
+    liveCaptionsLabel: "Субтитри наживо",
+    liveCaptionsEmpty: "Текст розмови з'явиться тут одразу після з'єднання.",
+    speakerUser: "Ви",
+    speakerAgent: "Помічник",
+
+    loadingTitle: "Розкладаємо мапу Гданська на столі...",
+    loadingSubtitle:
+      "Перевіряємо події з міських джерел, маршрути ZTM та прогноз погоди.",
+    errorBackendTitle: "Немає з'єднання із сервером планування",
+    errorBackendDescription:
+      "Не вдалося отримати дані з API (/api). Переконайтеся, що сервер FastAPI працює на порту 8000.",
+    emptyPlanTitle: "Немає подій для обраних фільтрів",
+    emptyPlanDescription:
+      "Жодна реальна подія не відповідає всім умовам. Розширте години, бюджет або змініть район.",
+    retryButton: "Спробувати знову",
+    backToNotepadButton: "Повернутися до записника",
+
+    tabPlanA: "План А",
+    tabPlanB: "План Б (Дощ)",
+    rainBannerText:
+      "Прогноз обіцяє опади у Гданську — підготовлено варіант під дахом.",
+    switchToPlanBCta: "Показати План Б",
+    requestFullIndoorPlan: "Перерахувати весь день під дахом",
+    anotherPlanButton: "Інший план",
+    costSummaryLabel: "Орієнтовна вартість дня",
+    costKnownPrefix: "Відомі ціни",
+    costHasUnknownNote: "частина подій: немає даних",
+    postcardsCountLabel: "Пункти плану",
+
+    cardScheduledWindow: "Розклад",
+    cardOfficialEnd: "Кінець за джерелом",
+    cardVenueLabel: "Місце",
+    cardDistanceLabel: "Відстань",
+    cardPriceLabel: "Ціна",
+    cardSourceLabel: "Джерело",
+    cardIndoorTag: "Під дахом",
+    cardOutdoorTag: "Просто неба",
+    cardReplaceItem: "Замінити пункт",
+    cardRainBackupClip: "Скріпка Плану Б: заміна на дощ",
+    cardRainBackupActive: "Активна заміна на дощ (План Б)",
+    cardOpenDetailsAria: "Відкрити детальну картку події на мапі",
+
+    transitWalk: "Пішки",
+    transitPublic: "Транспорт ZTM",
+    transitFromStart: "Виїзд із точки старту",
+    transitBreakBefore: "Перерва перед початком",
+    transitOpenRoute: "Маршрут на мапі",
+    transitMinutesUnit: "хв",
+
+    mapSheetTitle: "Мапа плану дня — Гданськ",
+    mapOriginMarker: "Точка старту",
+    mapLegendPlanA: "Маршрут Плану А",
+    mapLegendPlanB: "Маршрут Плану Б (Дощ)",
+    detailCloseButton: "Закрити картку",
+    detailDescriptionHeading: "Опис події",
+    detailLocationHeading: "Локація та доїзд",
+    detailAddressLabel: "Адреса",
+    detailDistrictLabel: "Район",
+    detailScheduleHeading: "Час і вартість",
+    detailAccessibilityHeading: "Архітектурна доступність (C3)",
+    a11yStepFreeLabel: "Без сходів / пандус",
+    a11yElevatorLabel: "Ліфт",
+    a11yToiletLabel: "Доступний туалет",
+    a11yInductionLoopLabel: "Індукційна петля",
+    a11yNotesLabel: "Примітки про бар'єри",
+    detailBackupHeading: "Підготовлена заміна на випадок дощу (План Б)",
+    detailUseBackupButton: "Замінити на цей варіант під дахом",
+    detailRestorePrimaryButton: "Повернути подію з Плану А",
+    detailVisitSourceButton: "Відкрити сторінку джерела",
+
+    stripNotepadTitle: "Записник",
+    stripNotepadSubtitle: "Швидкі зміни та фільтри",
+    stripNotepadOpenButton: "Відкрити зміни",
+    stripNotepadCloseButton: "Сховати картку",
+    drawerHeading: "Коригування плану наживо",
+    drawerQuickCommandsHeading: "Швидкі команди (1 клік)",
+    cmdCloser: "Щось ближче",
+    cmdCheaper: "Дешевше",
+    cmdNoEvening: "Без вечора",
+    cmdIndoorOnly: "Лише під дахом",
+    drawerCustomCommandLabel: "Напишіть побажання власними словами",
+    drawerCustomCommandPlaceholder: "напр. щось спокійніше без пересадок...",
+    drawerApplyCommandButton: "Застосувати зміну",
+    drawerBasePrefsHeading: "Змінити базові параметри та перерахувати",
+    drawerRecalculateButton: "Скласти план наново",
+
+    dismissNoticeAria: "Закрити повідомлення",
+    planVariantsAria: "Варіанти плану дня",
+    transitRainSwapNote:
+      "Змінено місце на План Б — перерахуйте день під дахом для зупинок ZTM",
+    micPermissionDenied:
+      "Немає доступу до мікрофона у браузері. Дозвольте мікрофон або скористайтеся записником.",
+    mapFocusedSearchPin: "Обрана подія",
+  },
+
+  csb: {
+    langCode: "csb",
+    htmlLang: "csb",
+    langLabelShort: "CSB",
+    langLabelFull: "Kaszëbsczi",
+
+    noData: "felënk pòdôwków",
+    freePrice: "Za darmo",
+    currencyPln: "zł",
+    yes: "Jo",
+    no: "Nié",
+
+    appTitle: "Gduńsk na dzys",
+    appSubtitle: "Cyfrowé biórkò mieszkóńca",
+    backToStartAria: "Wrócë do startowégò biórka i notésu",
+    weatherLoading: "Ładowanié pògòdë...",
+    weatherUnavailable: "Pògòda: felënk pòłączenia z API",
+    weatherRetryAria: "Òdswiéżë prognozã pògòdë w Gduńskù",
+    weatherRainChance: "òpadë",
+    weatherRainAlertShort: "Mòżlëwi deszcz",
+    modeGroupLabel: "Profil rozmòwcë i planu",
+    modeStandard: "Standard",
+    modeSenior: "Senior 60+",
+    modeFamily: "Rodzëzna",
+    a11yLargeText: "Wiôldżi tekst",
+    a11yHighContrast: "Wësoczi kòntrast",
+    languageSelectLabel: "Wëbiérk jãzëka interfejsu",
+
+    notepadHeading: "Zaplanëjë swój dzéń w Gduńskù",
+    notepadSubheading: "Wëpełni krótką kôrtkã abò pòdniész słëchôwkã kòl ni",
+    voiceFilledNotice:
+      "Głosowi pòmòcnik wpisôł parametrë do notésu. Sprôwdzë kôrtkã i klëkni knąpã niżi.",
+    fieldOriginLabel: "1. Skądka rëszôsz?",
+    fieldOriginPlaceholder: "Dzélëca, przëstónk abò ùlëca w Gduńskù",
+    originUseGps: "Ùżëjë mòji lokalizacji (GPS)",
+    originLocatingGps: "Szëkanié dzélëcë...",
+    originChooseDistrict: "Wëbierzë dzélëcã z lëstë",
+    originSearchDistrictPlaceholder: "Szëkôj westrzód dzélëców Gduńska...",
+    originCustomAddressHint: "Mòżesz téż wpisac dokładną adresã abò przëstónk.",
+    originSavedBadge: "Spamiãtóné lokalno",
+    gpsOutsideGdanskNotice:
+      "Lokalizacjô bùten Gduńska — nastôwiono nôblëższą dzélëcã:",
+    gpsPermissionDenied:
+      "Felënk zgòdë na GPS w przezérnikù. Wëbierzë dzélëcã rãczno.",
+    gpsUnsupported: "Przezérnik nié òbsługùje geolokalizacji GPS.",
+
+    fieldAgeLabel: "2. Lata (wiek)",
+    fieldAgeUnit: "lat",
+    ageSeniorHint: "Włączono ùdogòdnienia profilu Senior 60+",
+    ageDecreaseAria: "Zmiészë wiek",
+    ageIncreaseAria: "Zwiãkszë wiek",
+
+    fieldHoursLabel: "3. Czas do dyspozycji",
+    hoursFrom: "Òd",
+    hoursTo: "Do",
+    hoursValidationError:
+      "Gòdzëna zakùńczenia mùszi bëc pózniészô jak gòdzëna zaczãcô.",
+
+    fieldBudgetLabel: "4. Maksymalny bùdżet",
+    budgetFreeOnly: "0 zł (Blós za darmo)",
+    budgetNoLimit: "200+ zł (Bez limitu)",
+    budgetUpTo: "do",
+
+    fieldInterestsLabel: "5. Co lubisz i na co môsz chãc?",
+    interestsCustomPlaceholder: "Dopiszë swòje słowò, np. jazz, joga, ceramika...",
+    interestMusic: "Mùzyka",
+    interestSport: "Spòrt i rëch",
+    interestCulture: "Kùltura",
+    interestWorkshops: "Warsztatë",
+    interestMeetings: "Spòtkania",
+    interestFamily: "Rodzëzna",
+
+    moreOptionsToggle: "Wicy òpcji (barierë, przesôdczi, deszcz)",
+    lessOptionsToggle: "Schòwôj dodôwkòwé òpcje",
+    optStepFree: "Bez schòdów / winda / wózk",
+    optAvoidTransfers: "Ùnikôj przesôdków w kòmùnikacji",
+    optWithChildren: "Wanożba z dzecama",
+    optIndoorOnly: "Blós aktiwnoscë pòd dachã",
+
+    submitPlanButton: "Zaplanëjë swój dzéń",
+    submitPlanBusy: "Ùkładanié planu dnia...",
+
+    phoneTitleStart: "Telefón do pòmòcnika",
+    phoneSubtitleStart:
+      "Òpòwiédz głosowo ò swòjich planach — wëpełniã kôrtkã przed Twòjima òczama",
+    phoneTitleWorkspace: "Słëchôwka na biórkù",
+    phoneSubtitleWorkspace: "Zmieniôj plan i pëtôj ò detale na żëwò",
+    phonePickUp: "Pòdniész słëchôwkã",
+    phoneHangUp: "Òdłożë słëchôwkã",
+    phoneConnecting: "Łączenié z pòmòcnikã...",
+    phoneSpeaking: "Pòmòcnik gôdô",
+    phoneListening: "Słëchóm Ce...",
+    phoneIdleHintStart:
+      "Klëkni słëchôwkã, pòwiédz skądka rëszôsz i wiele môsz czasu, a pòtemù zatwierdzë kôrtkã.",
+    phoneIdleHintWorkspace:
+      "Pòwiédz np. „cos blëżi”, „bez wieczora” abò „pòkôżë drëdżi pùnkt na kôrce”.",
+    liveCaptionsLabel: "Napisë na żëwò",
+    liveCaptionsEmpty: "Napisë rozmòwë pòkôżą sã tuwò zarô pò pòłączenim.",
+    speakerUser: "Të",
+    speakerAgent: "Pòmòcnik",
+
+    loadingTitle: "Rozkładómë kôrtã Gduńska na biórkù...",
+    loadingSubtitle:
+      "Sprôwdzómë wëdarzenia z miejsczich zdrzódłów, dojazdë ZTM i prognozã pògòdë.",
+    errorBackendTitle: "Felënk pòłączenia z serwerã planu dnia",
+    errorBackendDescription:
+      "Nié darzëło sã pòbrac pòdôwków z backendu API (/api). Ùgwësni sã, że serwer FastAPI robi na pòrce 8000.",
+    emptyPlanTitle: "Felënk pasownëch wëdarzeniów w tim czasu",
+    emptyPlanDescription:
+      "Żódné prôwdzëwé wëdarzenié nié spełniło wszëtczich filtrów. Rozszérzë gòdzënë, bùdżet abò zmiéń dzélëcã.",
+    retryButton: "Spróbùjë znowa",
+    backToNotepadButton: "Wrócë do notésu",
+
+    tabPlanA: "Plan A",
+    tabPlanB: "Plan B (Deszcz)",
+    rainBannerText:
+      "Prognoza zapòwiôdô deszcz w Gduńskù — mómë rëchtowóny wariant pòd dachã.",
+    switchToPlanBCta: "Pòkôżë Plan B",
+    requestFullIndoorPlan: "Przelëczë całi dzéń pòd dachã",
+    anotherPlanButton: "Jinny plan",
+    costSummaryLabel: "Szacowóny kòszt dnia",
+    costKnownPrefix: "Znóné cenë",
+    costHasUnknownNote: "dzél atrakcji: felënk pòdôwków",
+    postcardsCountLabel: "Pùnktë planu",
+
+    cardScheduledWindow: "Harmònogram",
+    cardOfficialEnd: "Kùńc wg zdrzódła",
+    cardVenueLabel: "Miejscé",
+    cardDistanceLabel: "Dalekòsc",
+    cardPriceLabel: "Cena",
+    cardSourceLabel: "Zdrzódło",
+    cardIndoorTag: "Pòd dachã",
+    cardOutdoorTag: "Bùten",
+    cardReplaceItem: "Wëmieni pùnkt",
+    cardRainBackupClip: "Spinôcz Planu B: zamiennik na deszcz",
+    cardRainBackupActive: "Aktiwny zamiennik na deszcz (Plan B)",
+    cardOpenDetailsAria: "Òtemkni kôrtã detalów wëdarzenia na kôrce",
+
+    transitWalk: "Pieszò",
+    transitPublic: "Kòmùnikacjô ZTM",
+    transitFromStart: "Wërëszenié z pùnktu startu",
+    transitBreakBefore: "Przestónk przed wejscym",
+    transitOpenRoute: "Trasa na kôrce",
+    transitMinutesUnit: "min",
+
+    mapSheetTitle: "Kôrta planu dnia — Gduńsk",
+    mapOriginMarker: "Pùnkt startu",
+    mapLegendPlanA: "Trasa Planu A",
+    mapLegendPlanB: "Trasa Planu B (Deszcz)",
+    detailCloseButton: "Zamkni kôrtã",
+    detailDescriptionHeading: "Òpisënk wëdarzenia",
+    detailLocationHeading: "Lokalizacjô i dojôzd",
+    detailAddressLabel: "Adresa",
+    detailDistrictLabel: "Dzélëca",
+    detailScheduleHeading: "Czas i kòszt",
+    detailAccessibilityHeading: "Architektonicznô przëstãpnosc (C3)",
+    a11yStepFreeLabel: "Bez schòdów / pòdjôzd",
+    a11yElevatorLabel: "Winda",
+    a11yToiletLabel: "Przëstãpnô toaleta",
+    a11yInductionLoopLabel: "Indukcëjnô pãtla",
+    a11yNotesLabel: "Ùwôdżi ò barierach",
+    detailBackupHeading: "Rëchtowóny zamiennik na deszcz (Plan B)",
+    detailUseBackupButton: "Pòdmieni na tã òpcjã pòd dachã",
+    detailRestorePrimaryButton: "Wrócë do propozycji z Planu A",
+    detailVisitSourceButton: "Òtemkni stronã zdrzódła",
+
+    stripNotepadTitle: "Notatnik",
+    stripNotepadSubtitle: "Chùtkô kòrekta i filtrë",
+    stripNotepadOpenButton: "Òtemkni kòrektã",
+    stripNotepadCloseButton: "Schòwôj kôrtkã",
+    drawerHeading: "Kòrekta planu dnia na żëwò",
+    drawerQuickCommandsHeading: "Chùtczé kòmendy (1 klëkniãcé)",
+    cmdCloser: "Cos blëżi",
+    cmdCheaper: "Tani",
+    cmdNoEvening: "Bez wieczora",
+    cmdIndoorOnly: "Blós pòd dachã",
+    drawerCustomCommandLabel: "Wpiszë pòlecenié swòjima słowama",
+    drawerCustomCommandPlaceholder: "np. cos spòkòjniészégò bez przesôdków...",
+    drawerApplyCommandButton: "Zastosëjë kòrektã",
+    drawerBasePrefsHeading: "Zmiéń bazowé parametrë i przelëczë òd nowa",
+    drawerRecalculateButton: "Ùłożë plan òd nowa",
+
+    dismissNoticeAria: "Zamkni kòmùnikat",
+    planVariantsAria: "Wariantë planu dnia",
+    transitRainSwapNote:
+      "Zmieniono atrakcjã na Plan B — przelëczë dzéń pòd dachã dlô przëstónków ZTM",
+    micPermissionDenied:
+      "Felënk przëstãpù do mikrofónu w przezérnikù. Zezwòlë na mikrofón abò ùżëjë notésu.",
+    mapFocusedSearchPin: "Wëbróné wëdarzenié",
+  },
+};

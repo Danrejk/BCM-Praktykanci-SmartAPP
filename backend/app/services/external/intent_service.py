@@ -94,6 +94,16 @@ def parse_plan_rules(instruction: str) -> PlanModifiers:
     ):
         mods.accessibility_needed = True
 
+    # 5b. Transport mode ("rowerem", "pieszo", "autem", "tramwajem")
+    if any(kw in norm for kw in ("rowerem", "na rowerze", "rower", "bike", "bicycle")):
+        mods.transport_mode = "bike"
+    elif any(kw in norm for kw in ("autem", "samochodem", "samochod", "car", "drive")):
+        mods.transport_mode = "car"
+    elif any(kw in norm for kw in ("pieszo", "spacerem", "na nogach", "walk", "on foot")):
+        mods.transport_mode = "walk"
+    elif any(kw in norm for kw in ("tramwajem", "autobusem", "komunikacj", "ztm", "transit")):
+        mods.transport_mode = "transit"
+
     # 6. Category inclusions & negations ("bez sportu", "nie chcę muzyki" vs "więcej muzyki")
     for cat, stems in _CATEGORY_SYNONYMS.items():
         for stem in stems:

@@ -11,6 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 UserMode = Literal["standard", "senior", "family", "en_ua"]
+TransportMode = Literal["transit", "walk", "bike", "car"]
 
 
 class AccessibilityInfo(BaseModel):
@@ -72,6 +73,7 @@ class PlanGenerateRequest(BaseModel):
     max_budget: float | None = None
     interests: str | None = None
     user_mode: UserMode = "standard"
+    transport_mode: TransportMode | None = None
     avoid_transfers: bool = False
     accessibility_needed: bool = False
     indoor_only: bool = False
@@ -89,6 +91,7 @@ class PlanModifiers(BaseModel):
     indoor_only: bool | None = None
     avoid_transfers: bool | None = None
     accessibility_needed: bool | None = None
+    transport_mode: TransportMode | None = None
     exclude_categories: list[str] = Field(default_factory=list)
     include_categories: list[str] = Field(default_factory=list)
 
@@ -104,18 +107,33 @@ class PlanModifyRequest(BaseModel):
     indoor_only: bool | None = None
     avoid_transfers: bool | None = None
     accessibility_needed: bool | None = None
+    transport_mode: TransportMode | None = None
     remove_item_order: int | None = None
     exclude_event_ids: list[str] = Field(default_factory=list)
     instruction: str | None = None         # Polecenie tekstowe z UI (np. "coś bliżej i bez wieczoru")
 
 
+class RouteSegment(BaseModel):
+    mode: Literal["walk", "tram", "bus", "bike", "car"]
+    line_number: str | None = None
+    from_label: str | None = None
+    to_label: str | None = None
+    duration_min: int = 0
+    distance_km: float = 0.0
+    coordinates: list[tuple[float, float]] = Field(default_factory=list)
+
+
 class TransitLeg(BaseModel):
-    mode: Literal["walk", "transit"]
+    mode: Literal["walk", "transit", "bike", "car"]
     duration_min: int
     distance_km: float
     from_stop: str | None = None           # Prawdziwa nazwa z ZTM Gdańsk stopsingdansk.json
     to_stop: str | None = None
     stop_type: str | None = None           # np. "TRAM", "BUS", "BUS_TRAM"
+    line_label: str | None = None          # np. "Tramwaj 6", "Tramwaj 6 -> Autobus 154"
+    departure_time: str | None = None      # HH:MM wyjścia z poprzedniego miejsca/domu
+    parking_buffer_min: int = 0
+    segments: list[RouteSegment] = Field(default_factory=list)
     route_url: str                         # Deep-link do Google Maps Transit / Walking
 
 
@@ -127,6 +145,8 @@ class PlanItem(BaseModel):
     transit_from_prev: TransitLeg | None = None
     break_before_min: int = 0
     backup_indoor_event: Event | None = None  # Zamiennik pod dachem / Plan B (C4)
+    is_filler: bool = False
+    match_reason: str | None = None
 
 
 class WeatherSummary(BaseModel):
@@ -145,6 +165,9 @@ class DayPlanResponse(BaseModel):
     date: str
     start_time: str
     end_time: str
+    transport_mode: TransportMode = "transit"
+    transport_advisory: str | None = None
+    suggested_mode: TransportMode | None = None
     total_cost_pln: float | None           # None, jeśli którekolwiek wydarzenie ma price_pln == None
     known_cost_sum_pln: float = 0.0        # Suma znanych cen
     has_unknown_prices: bool = False

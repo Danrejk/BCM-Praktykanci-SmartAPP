@@ -1,11 +1,43 @@
+from datetime import UTC, datetime
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
 from app import db
+from app.config import get_settings
 from app.schemas import Event, EventSearchRequest, EventSearchResponse
 from app.services import event_catalog as catalog
+from app.services.data.ingest import SOURCE
 from app.services.voice_formatter import build_events_voice_summary
 
 router = APIRouter(prefix="/api/events", tags=["events"])
+
+
+class EventSourceStatus(BaseModel):
+    source_name: str
+    auto_refresh: bool
+    status: Literal["fresh", "stale", "unavailable"]
+    last_success_at: datetime | None
+    last_failure_at: datetime | None
+    expires_at: datetime | None
+
+
+@router.get("/sources", response_model=list[EventSourceStatus])
+def event_sources() -> list[EventSourceStatus]:
+    settings = get_settings()
+    success, failure, expires = db.event_refresh_times(SOURCE)
+    status = "unavailable"
+    if expires is not None and expires > datetime.now(UTC).timestamp():
+        status = "stale" if failure is not None and (success is None or failure > success) else "fresh"
+    return [EventSourceStatus(
+        source_name=SOURCE,
+        auto_refresh=settings.ae_auto_refresh and bool(settings.ae_api_key.get_secret_value()),
+        status=status,
+        last_success_at=datetime.fromtimestamp(success, UTC) if success is not None else None,
+        last_failure_at=datetime.fromtimestamp(failure, UTC) if failure is not None else None,
+        expires_at=datetime.fromtimestamp(expires, UTC) if expires is not None else None,
+    )]
 
 
 @router.post("/search", response_model=EventSearchResponse)
