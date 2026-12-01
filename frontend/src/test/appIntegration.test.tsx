@@ -421,12 +421,10 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       screen.getByText(/Znane ceny: 25 zł \(część atrakcji: brak danych\)/i)
     ).toBeInTheDocument();
 
-    // Verify null end_time, null distance_km, null price_pln show "brak danych" on card 1
-    expect(
-      screen.getByText(/\(Koniec wg źródła: brak danych\)/i)
-    ).toBeInTheDocument();
+    // Verify null distance_km & price_pln show "brak danych" on Awers card 1
+    expect(screen.getAllByText("brak danych").length).toBeGreaterThanOrEqual(2);
 
-    // Click Postcard 1 to open enlarged EventDetailSheet over the map
+    // Click Postcard 1 to open enlarged EventDetailSheet (Rewers) over the map
     fireEvent.click(
       screen.getByRole("button", {
         name: /Otwórz kartę szczegółów wydarzenia na mapie: Spacer architektoniczny po Stoczni/i,
@@ -437,6 +435,9 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       name: "Spacer architektoniczny po Stoczni",
     });
     expect(dialog).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/\(Koniec wg źródła: brak danych\)/i)
+    ).toBeInTheDocument();
     expect(within(dialog).getByText("Dostępność architektoniczna (C3)")).toBeInTheDocument();
     // Description, address, elevator, induction_loop, notes are null -> must render "brak danych"
     const brakDanychMatches = within(dialog).getAllByText("brak danych");

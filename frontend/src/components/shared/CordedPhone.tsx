@@ -699,3 +699,72 @@ export function CordedPhone({
     </aside>
   );
 }
+export function WorkspaceHandset({ isConnected }: { isConnected: boolean }) {
+  const { highContrast } = useUiPreferences();
+  return (
+    <svg
+      viewBox="0 0 140 88"
+      className="h-20 w-28 shrink-0 drop-shadow-md"
+      stroke={highContrast ? "#ffffff" : "#c99b65"}
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
+      {/* Cradle Base */}
+      <rect
+        x="28"
+        y="46"
+        width="84"
+        height="24"
+        rx="6"
+        fill={highContrast ? "#000000" : "#2b1d16"}
+      />
+      <rect
+        x="38"
+        y="38"
+        width="14"
+        height="10"
+        rx="2"
+        fill={highContrast ? "#000000" : "#8b6935"}
+      />
+      <rect
+        x="88"
+        y="38"
+        width="14"
+        height="10"
+        rx="2"
+        fill={highContrast ? "#000000" : "#8b6935"}
+      />
+
+      {/* Handset (lifted when connected) */}
+      <g
+        transform={
+          isConnected
+            ? "translate(0, -12) rotate(-7 70 28)"
+            : "translate(0, 0)"
+        }
+      >
+        <path
+          d="M24 28 C24 14, 116 14, 116 28 L108 38 C100 34, 92 34, 88 28 L52 28 C48 34, 40 34, 32 38 Z"
+          fill={
+            isConnected
+              ? highContrast
+                ? "#991b1b"
+                : "#9e2a1c"
+              : highContrast
+                ? "#1e293b"
+                : "#3d261c"
+          }
+        />
+      </g>
+
+      {/* Coiled Spring Cord reaching bottom edge */}
+      <path
+        d="M70 70 C56 72, 84 75, 68 78 C54 81, 86 84, 70 87"
+        stroke={highContrast ? "#ffffff" : "#c99b65"}
+        strokeWidth="3.2"
+        fill="none"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

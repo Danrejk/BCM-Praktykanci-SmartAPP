@@ -7,6 +7,7 @@ import type { NotepadFormState } from "../landing/CompactNotepad";
 import { DeskMap } from "./DeskMap";
 import { EditPlanDrawer, type QuickModifyPayload } from "./EditPlanDrawer";
 import { EventDetailSheet } from "./EventDetailSheet";
+import { PlanCommandBubble } from "./PlanCommandBubble";
 import {
   PostcardColumn,
   type PlanTabVariant,
@@ -24,7 +25,7 @@ export interface MainDeskViewProps {
   formState: NotepadFormState;
   onChangeForm: (updater: (prev: NotepadFormState) => NotepadFormState) => void;
   onRecalculateBasePlan: () => void;
-  onModifyPlan: (mods: QuickModifyPayload) => void;
+  onModifyPlan: (mods: QuickModifyPayload) => Promise<boolean>;
   onReplaceStop: (order: number, currentEventId: string) => void;
   onRequestAnotherPlan: () => void;
   isModifying: boolean;
@@ -32,13 +33,6 @@ export interface MainDeskViewProps {
   voiceIsSpeaking: boolean;
   voiceTranscript: TranscriptEntry[];
   voiceError: string | null;
-  voiceInputVolume?: number;
-  voiceActiveTool?: string | null;
-  voiceMicMuted?: boolean;
-  voicePushToTalk?: boolean;
-  onSetVoiceMicMuted?: (muted: boolean) => void;
-  onToggleVoicePushToTalk?: (enabled: boolean) => void;
-  onOpenVoiceDevTools?: () => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
 }
@@ -61,13 +55,6 @@ export function MainDeskView({
   voiceIsSpeaking,
   voiceTranscript,
   voiceError,
-  voiceInputVolume,
-  voiceActiveTool,
-  voiceMicMuted,
-  voicePushToTalk,
-  onSetVoiceMicMuted,
-  onToggleVoicePushToTalk,
-  onOpenVoiceDevTools,
   onStartVoice,
   onStopVoice,
 }: MainDeskViewProps) {
@@ -232,93 +219,88 @@ export function MainDeskView({
         isModifying={isModifying}
       />
 
-      {/* Zone 2 (Middle ~58.33% = 2/3 of main 7/8): Paper Map + Detail Sheet + Right-Edge Edit Drawer */}
-      <div className="h-full min-h-0 relative overflow-hidden">
-        {modificationNotice && (
-          <div
-            role="alert"
-            className={`absolute top-16 left-1/2 -translate-x-1/2 z-[1200] max-w-lg rounded-lg px-4 py-2.5 text-xs font-semibold flex items-center gap-2.5 border shadow-lg ${
-              highContrast
-                ? "bg-amber-200 text-black border-2 border-black"
-                : "bg-amber-50 text-amber-950 border-amber-400"
-            }`}
-          >
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-800" aria-hidden="true" />
-            <span>{modificationNotice}</span>
-            <button
-              type="button"
-              onClick={onDismissNotice}
-              aria-label="Zamknij komunikat"
-              className="p-0.5 rounded hover:bg-amber-200/60"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
-        <DeskMap
-          plan={plan}
-          resolvedStops={resolvedStops}
-          activeTab={activeTab}
-          selectedOrder={selectedOrder}
-          onSelectStop={(order) => {
-            setStandaloneFocusedEvent(null);
-            setSelectedOrder(order);
-          }}
-          onModifyPlan={onModifyPlan}
+      <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
+        <PlanCommandBubble
+          status={voiceStatus}
+          isSpeaking={voiceIsSpeaking}
+          transcript={voiceTranscript}
+          error={voiceError}
           isModifying={isModifying}
+          onStart={onStartVoice}
+          onStop={onStopVoice}
+          onSubmitInstruction={(instruction) => onModifyPlan({ instruction })}
         />
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          {modificationNotice && (
+            <div
+              role="alert"
+              className={`absolute top-16 left-1/2 -translate-x-1/2 z-[1200] max-w-lg rounded-lg px-4 py-2.5 text-xs font-semibold flex items-center gap-2.5 border shadow-lg ${
+                highContrast
+                  ? "bg-amber-200 text-black border-2 border-black"
+                  : "bg-amber-50 text-amber-950 border-amber-400"
+              }`}
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-800" aria-hidden="true" />
+              <span>{modificationNotice}</span>
+              <button
+                type="button"
+                onClick={onDismissNotice}
+                aria-label="Zamknij komunikat"
+                className="p-0.5 rounded hover:bg-amber-200/60"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
-        {selectedStop && (
-          <EventDetailSheet
-            stop={selectedStop}
-            onClose={() => {
-              setSelectedOrder(null);
+          <DeskMap
+            plan={plan}
+            resolvedStops={resolvedStops}
+            activeTab={activeTab}
+            selectedOrder={selectedOrder}
+            onSelectStop={(order) => {
               setStandaloneFocusedEvent(null);
-            }}
-            onToggleRainBackup={() => {
-              if (selectedStop.item.order > 0) {
-                handleToggleStopBackup(selectedStop.item.order);
-              }
+              setSelectedOrder(order);
             }}
           />
-        )}
 
-        <EditPlanDrawer
-          isOpen={isDrawerOpen}
-          onClose={() => setIsDrawerOpen(false)}
-          onQuickModify={(mods) => {
-            onModifyPlan(mods);
-            setIsDrawerOpen(false);
-          }}
-          formState={formState}
-          onChangeForm={onChangeForm}
-          onRecalculateBasePlan={() => {
-            onRecalculateBasePlan();
-            setIsDrawerOpen(false);
-          }}
-          isModifying={isModifying}
-        />
+          {selectedStop && (
+            <EventDetailSheet
+              stop={selectedStop}
+              onClose={() => {
+                setSelectedOrder(null);
+                setStandaloneFocusedEvent(null);
+              }}
+              onToggleRainBackup={() => {
+                if (selectedStop.item.order > 0) {
+                  handleToggleStopBackup(selectedStop.item.order);
+                }
+              }}
+            />
+          )}
+
+          <EditPlanDrawer
+            isOpen={isDrawerOpen}
+            onClose={() => setIsDrawerOpen(false)}
+            onQuickModify={(mods) => {
+              onModifyPlan(mods);
+              setIsDrawerOpen(false);
+            }}
+            formState={formState}
+            onChangeForm={onChangeForm}
+            onRecalculateBasePlan={() => {
+              onRecalculateBasePlan();
+              setIsDrawerOpen(false);
+            }}
+            isModifying={isModifying}
+          />
+        </div>
       </div>
 
-      {/* Zone 3 (Rightmost 12.50% = exact 1/8): Notepad Trigger + Corded Handset */}
       <RightToolStrip
         isDrawerOpen={isDrawerOpen}
         onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
         formState={formState}
-        voiceStatus={voiceStatus}
-        voiceIsSpeaking={voiceIsSpeaking}
-        voiceTranscript={voiceTranscript}
-        voiceError={voiceError}
-        voiceInputVolume={voiceInputVolume}
-        voiceActiveTool={voiceActiveTool}
-        voiceMicMuted={voiceMicMuted}
-        voicePushToTalk={voicePushToTalk}
-        onSetVoiceMicMuted={onSetVoiceMicMuted}
-        onToggleVoicePushToTalk={onToggleVoicePushToTalk}
-        onOpenVoiceDevTools={onOpenVoiceDevTools}
-        onStartVoice={onStartVoice}
-        onStopVoice={onStopVoice}
       />
     </main>
   );

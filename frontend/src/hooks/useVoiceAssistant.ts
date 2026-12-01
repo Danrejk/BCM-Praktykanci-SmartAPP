@@ -325,11 +325,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       role?: "user" | "agent";
       source?: "user" | "ai";
     }) => {
-      const speaker =
-        payload.role === "user" || payload.source === "user"
-          ? "user"
-          : "agent";
-      if (speaker === "user" && optionsRef.current.interactionStage === "notepad") {
+      const isUser = payload.role === "user" || payload.source === "user";
+      const speaker = isUser ? "user" : "agent";
+      if (isUser && optionsRef.current.interactionStage === "notepad") {
         const age = readSpokenAge(payload.message);
         if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
       }
