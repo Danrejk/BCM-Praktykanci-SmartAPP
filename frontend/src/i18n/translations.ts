@@ -233,7 +233,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     voiceFilledNotice:
       "Asystent głosowy wpisał parametry do notesu. Sprawdź kartkę i kliknij przycisk poniżej.",
     fieldOriginLabel: "1. Skąd ruszasz?",
-    fieldOriginPlaceholder: "Dzielnica, przystanek lub ulica w Gdańsku",
+    fieldOriginPlaceholder: "np. ul. Gościnna 5, Orunia",
     originUseGps: "Użyj mojej lokalizacji (GPS)",
     originLocatingGps: "Ustalanie dzielnicy...",
     originChooseDistrict: "Wybierz dzielnicę z listy",
@@ -241,7 +241,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     originCustomAddressHint: "Możesz też wpisać dokładny adres lub przystanek.",
     originSavedBadge: "Zapamiętano lokalnie",
     gpsOutsideGdanskNotice:
-      "Wykryto lokalizację poza Gdańskiem — ustawiono najbliższą dzielnicę:",
+      "Lokalizacja poza obszarem Gdańska. Wpisz adres startowy lub wybierz dzielnicę.",
     gpsPermissionDenied:
       "Brak zgody na odczyt GPS w przeglądarce. Wybierz dzielnicę ręcznie.",
     gpsUnsupported: "Przeglądarka nie obsługuje geolokalizacji GPS.",
@@ -440,7 +440,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     originCustomAddressHint: "You can also type any street address or transit stop.",
     originSavedBadge: "Saved locally",
     gpsOutsideGdanskNotice:
-      "Location outside Gdańsk detected — selected nearest district:",
+      "Your location is outside the Gdańsk area. Enter a starting address or choose a district.",
     gpsPermissionDenied:
       "Browser GPS permission denied. Please choose a district manually.",
     gpsUnsupported: "Geolocation is not supported by this browser.",
@@ -638,7 +638,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     originCustomAddressHint: "Можна також ввести точну адресу або зупинку.",
     originSavedBadge: "Збережено локально",
     gpsOutsideGdanskNotice:
-      "Локація поза межами Гданська — обрано найближчий район:",
+      "Ваше місцезнаходження поза межами Гданська. Введіть початкову адресу або виберіть район.",
     gpsPermissionDenied:
       "Немає доступу до GPS у браузері. Оберіть район вручну.",
     gpsUnsupported: "Браузер не підтримує геолокацію GPS.",
@@ -836,7 +836,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     originCustomAddressHint: "Mòżesz téż wpisac dokładną adresã abò przëstónk.",
     originSavedBadge: "Spamiãtóné lokalno",
     gpsOutsideGdanskNotice:
-      "Lokalizacjô bùten Gduńska — nastôwiono nôblëższą dzélëcã:",
+      "Lokalizacjô bùten Gduńska. Wpisz adres abò wëbierz dzélëcã.",
     gpsPermissionDenied:
       "Felënk zgòdë na GPS w przezérnikù. Wëbierzë dzélëcã rãczno.",
     gpsUnsupported: "Przezérnik nié òbsługùje geolokalizacji GPS.",

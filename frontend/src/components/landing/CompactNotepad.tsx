@@ -15,12 +15,13 @@ import {
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import { DEFAULT_ORIGIN_DISTRICT } from "../../utils/gdanskDistricts";
-import { LocationSelector } from "./LocationSelector";
+import { LocationSelector, type OriginCoords } from "./LocationSelector";
 
 export const BUDGET_UNLIMITED_STEP = 210;
 
 export interface NotepadFormState {
   originDistrict: string;
+  originCoords?: OriginCoords;
   age: number;
   startTime: string;
   endTime: string;
@@ -260,8 +261,8 @@ export function CompactNotepad({
         {/* Field 1: Origin Location (District / GPS / Custom Address) */}
         <LocationSelector
           value={formState.originDistrict}
-          onChange={(nextOrigin) =>
-            onChange((prev) => ({ ...prev, originDistrict: nextOrigin }))
+          onChange={(nextOrigin, originCoords) =>
+            onChange((prev) => ({ ...prev, originDistrict: nextOrigin, originCoords }))
           }
           highlighted={isFieldHighlighted("origin_district")}
           compact={compactMode}

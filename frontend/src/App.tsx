@@ -126,6 +126,7 @@ function DeskApplicationContent() {
 
         if (draft.origin_district && draft.origin_district.trim()) {
           next.originDistrict = draft.origin_district.trim();
+          next.originCoords = undefined;
           setSavedOriginDistrict(next.originDistrict);
           updatedKeys.add("origin_district");
         }
@@ -226,10 +227,12 @@ function DeskApplicationContent() {
 
   const buildGeneratePayload = useCallback((): PlanGenerateRequest => {
     const origin = formState.originDistrict.trim() || DEFAULT_ORIGIN_DISTRICT;
-    setSavedOriginDistrict(origin);
+    if (!formState.originCoords) setSavedOriginDistrict(origin);
 
     return {
       origin_district: origin,
+      origin_lat: formState.originCoords?.lat,
+      origin_lng: formState.originCoords?.lng,
       start_time: formState.startTime,
       end_time: formState.endTime,
       max_budget: sliderToMaxBudget(formState.budgetSlider),

@@ -18,7 +18,12 @@ from app.schemas import (
     WeatherSummary,
 )
 from app.services import event_catalog as catalog
-from app.services.external.geocoding import geocode_gdansk, haversine_km, match_district_name, resolve_district_coords
+from app.services.external.geocoding import (
+    geocode_gdansk,
+    haversine_km,
+    match_exact_district_name,
+    resolve_district_coords,
+)
 from app.services.external.transit import build_transit_leg, estimate_transit_fast
 from app.services.external.weather import get_weather_for_window
 from app.services.voice_formatter import build_voice_summary
@@ -79,14 +84,21 @@ async def build_plan(
     catalog.validate_nonnegative(modifiers.max_distance_km, "Maksymalna odległość")
     lower, upper = catalog.local_window(request.date, request.start_time, request.end_time)
     origin_name = request.origin_district.strip()
-    district = match_district_name(origin_name)
-    if district:
-        origin = resolve_district_coords(district)
+    lat, lng = request.origin_lat, request.origin_lng
+    if lat is not None or lng is not None:
+        if lat is None or lng is None or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise HTTPException(422, "Podaj poprawną parę współrzędnych GPS.")
+        origin = lat, lng
     else:
-        point = await geocode_gdansk(origin_name)
-        if point is None:
-            raise HTTPException(422, "Podaj rozpoznawalną dzielnicę, przystanek lub adres w Gdańsku.")
-        origin = point.lat, point.lng
+        district = match_exact_district_name(origin_name)
+        if district:
+            origin = resolve_district_coords(district)
+            origin_name = district
+        else:
+            point = await geocode_gdansk(origin_name)
+            if point is None:
+                raise HTTPException(422, "Podaj rozpoznawalną dzielnicę, przystanek lub adres w Gdańsku.")
+            origin = point.lat, point.lng
 
     day = lower.date().isoformat()
     weather = await get_weather_for_window(day, request.start_time, request.end_time)
@@ -442,7 +454,7 @@ async def build_plan(
     summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost)
     return DayPlanResponse(
         plan_id=plan_id,
-        origin_district=district or origin_name,
+        origin_district=origin_name,
         origin_lat=origin[0],
         origin_lng=origin[1],
         date=day,
