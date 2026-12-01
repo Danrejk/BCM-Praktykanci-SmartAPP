@@ -134,6 +134,7 @@ export interface TranslationDictionary {
   tabPlanA: string;
   tabPlanB: string;
   rainBannerText: string;
+  rainBackupUnavailable: string;
   switchToPlanBCta: string;
   requestFullIndoorPlan: string;
   anotherPlanButton: string;
@@ -167,6 +168,9 @@ export interface TranslationDictionary {
   transitCar: string;
   transitTransfers: string;
   transitFromStart: string;
+  returnToOrigin: string;
+  returnDeparture: string;
+  returnEstimatedArrival: string;
   transitBreakBefore: string;
   transitOpenRoute: string;
   transitMinutesUnit: string;
@@ -382,6 +386,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     tabPlanB: "Plan B (Deszcz)",
     rainBannerText:
       "Prognoza zapowiada opady w Gdańsku — przygotowaliśmy wariant pod dachem.",
+    rainBackupUnavailable: "Dla części punktów brakuje pasującego zamiennika pod dachem.",
     switchToPlanBCta: "Pokaż Plan B",
     requestFullIndoorPlan: "Przelicz cały dzień pod dachem",
     anotherPlanButton: "Inny plan",
@@ -413,6 +418,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     transitCar: "Samochód",
     transitTransfers: "Przesiadki",
     transitFromStart: "Wyruszenie z punktu startu",
+    returnToOrigin: "Powrót do punktu startu",
+    returnDeparture: "Wyjście o",
+    returnEstimatedArrival: "Powrót około",
     transitBreakBefore: "Przerwa przed wejściem",
     transitOpenRoute: "Trasa na mapie",
     transitMinutesUnit: "min",
@@ -626,6 +634,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     tabPlanB: "Plan B (Rain)",
     rainBannerText:
       "Rain forecasted in Gdańsk — indoor backup options are ready.",
+    rainBackupUnavailable: "Some stops have no matching indoor alternative.",
     switchToPlanBCta: "Show Plan B",
     requestFullIndoorPlan: "Rebuild full indoor plan",
     anotherPlanButton: "Another plan",
@@ -657,6 +666,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     transitCar: "Car",
     transitTransfers: "Transfers",
     transitFromStart: "Departing from origin",
+    returnToOrigin: "Return to starting point",
+    returnDeparture: "Leave at",
+    returnEstimatedArrival: "Arrive around",
     transitBreakBefore: "Break before start",
     transitOpenRoute: "Route map",
     transitMinutesUnit: "min",
@@ -870,6 +882,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     tabPlanB: "План Б (Дощ)",
     rainBannerText:
       "Прогноз обіцяє опади у Гданську — підготовлено варіант під дахом.",
+    rainBackupUnavailable: "Для частини пунктів немає відповідної альтернативи під дахом.",
     switchToPlanBCta: "Показати План Б",
     requestFullIndoorPlan: "Перерахувати весь день під дахом",
     anotherPlanButton: "Інший план",
@@ -901,6 +914,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     transitCar: "Автомобіль",
     transitTransfers: "Пересадки",
     transitFromStart: "Виїзд із точки старту",
+    returnToOrigin: "Повернення до місця старту",
+    returnDeparture: "Вирушити о",
+    returnEstimatedArrival: "Повернення близько",
     transitBreakBefore: "Перерва перед початком",
     transitOpenRoute: "Маршрут на мапі",
     transitMinutesUnit: "хв",
@@ -1115,6 +1131,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     tabPlanB: "Plan B (Deszcz)",
     rainBannerText:
       "Prognoza zapòwiôdô deszcz w Gduńskù — mómë rëchtowóny wariant pòd dachã.",
+    rainBackupUnavailable: "Dlô niejednëch pùnktów felëje pasowny wariant pòd dachã.",
     switchToPlanBCta: "Pòkôżë Plan B",
     requestFullIndoorPlan: "Przelëczë całi dzéń pòd dachã",
     anotherPlanButton: "Jinny plan",
@@ -1146,6 +1163,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     transitCar: "Aùto",
     transitTransfers: "Przesôdczi",
     transitFromStart: "Wërëszenié z pùnktu startu",
+    returnToOrigin: "Nôwrót do pùnktu startu",
+    returnDeparture: "Wëjscé ò",
+    returnEstimatedArrival: "Nôwrót kòl",
     transitBreakBefore: "Przestónk przed wejscym",
     transitOpenRoute: "Trasa na kôrce",
     transitMinutesUnit: "min",

@@ -160,6 +160,11 @@ class TransitLeg(BaseModel):
     route_url: str                         # Deep-link do Google Maps Transit / Walking
 
 
+class ReturnLeg(TransitLeg):
+    departure_time: str                    # HH:MM after the last visit
+    arrival_time: str                      # estimated HH:MM at the starting point
+
+
 class PlanItem(BaseModel):
     place_kind: Literal["park", "cafe", "museum"] | None = None
     place_opening_hours: str | None = None
@@ -170,6 +175,7 @@ class PlanItem(BaseModel):
     transit_from_prev: TransitLeg | None = None
     break_before_min: int = 0
     backup_indoor_event: Event | None = None  # Zamiennik pod dachem / Plan B (C4)
+    backup_return_leg: ReturnLeg | None = None
     is_filler: bool = False
     match_reason: str | None = None
 
@@ -200,6 +206,7 @@ class DayPlanResponse(BaseModel):
     has_unknown_prices: bool = False
     weather: WeatherSummary
     items: list[PlanItem]
+    return_leg: ReturnLeg | None = None
     voice_summary: str                     # Krótkie podsumowanie bez halucynacji dla ElevenLabs
     modification_applied: bool = True
 

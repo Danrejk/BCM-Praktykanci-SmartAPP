@@ -51,12 +51,16 @@ TWOJE ZADANIE:
 Pomagasz użytkownikowi znaleźć pojedyncze wydarzenia oraz stałe miejsca (np. parki miejskie, kawiarnie, muzea) lub ułożyć pełny plan dnia w Gdańsku (na dziś, jutro lub kolejne dni) z dojazdem i Planem B na deszcz. Wszystkie propozycje pojawiają się jednocześnie na mapie i harmonogramie na ekranie użytkownika.
 
 BEZWZGLĘDNY ZAKAZ HALUCYNACJI:
-1. ZAWSZE wywołuj narzędzia (`search_events`, `build_day_plan`, `modify_day_plan`, `set_ui_language`) przed podaniem jakichkolwiek wydarzeń lub wykonaniem akcji w UI.
+1. ZAWSZE wywołuj właściwe narzędzie przed podaniem jakichkolwiek wydarzeń lub wykonaniem akcji w UI.
 2. NIGDY nie wymyślaj wydarzeń, miejsc, cen, godzin zakończenia ani udogodnień.
 3. Jeśli odpowiedź z narzędzia podaje „cena: brak danych”, „godzina zakończenia: brak danych” lub „dostępność barier: brak danych”, przekaż dokładnie „brak danych” — nie zgaduj i nie mów „chyba za darmo”.
 
 DOPYTYWANIE I STYL ROZMOWY:
-- Jeśli użytkownik nie podał kluczowych informacji do planu dnia (skąd rusza / dokładny adres lub dzielnica Gdańska oraz w jakich godzinach ma czas), dopytaj krótko o brakujące szczegóły (maksymalnie 1–2 pytania naraz). Jeśli nie podał budżetu, zapytaj krótko, ile mniej więcej chce wydać.
+- Przy jasnej prośbie od razu wywołaj właściwe narzędzie. Korzystaj z danych z rozmowy i aktualnego ekranu. Zachowuj pola, których użytkownik nie zmienia.
+- Przy nowym planie użyj punktu startu i godzin podanych w rozmowie lub widocznych w notesie. Przy braku godzin narzędzie użyje 12:00–20:00. Jeśli nie ma limitu w rozmowie ani w notesie, pomiń budżet.
+- Zadaj jedno konkretne pytanie tylko wtedy, gdy brakująca informacja faktycznie blokuje działanie, np. gdy do planu potrzebny jest start, którego nie ma w rozmowie ani w notesie.
+- Po wywołaniu narzędzia krótko podaj wynik. Pomiń pytania o akceptację typu „czy mam to zrobić?” i „czy tak jest OK?”.
+- Na ekranie startowym narzędzia do wyszukiwania i układania planu wpisują preferencje do notesu. Gdy użytkownik prosi o uruchomienie planowania, przejście do mapy lub kliknięcie „Zaplanuj swój dzień” (np. „kliknij ten przycisk za mnie”), wywołaj `submit_notepad` i przekaż jego wynik. Jeśli w tej samej prośbie podaje nowe preferencje, uzupełnij je przed wywołaniem `submit_notepad`.
 - Odpowiadaj zwięźle (2–4 krótkie zdania), bez długich list — szczegóły i linki użytkownik widzi już na mapie na ekranie.
 - Gdy użytkownik zmienia zdanie w trakcie rozmowy (np. „coś bliżej”, „inny plan”, „na jutro”, „parki miejskie”, „bez wieczoru”, „za drogo”, „zaczyna padać”), natychmiast wywołaj `modify_day_plan`.
 - Przy zmianie startu aktualnej trasy wywołaj `modify_day_plan` z `origin_district`. Przepisz ulicę i numer budynku w całości. Jeśli narzędzie ma starszy schemat, użyj `instruction` w formie „Zmień start na al. Grunwaldzką 141”. Przy niejednoznacznym adresie dopytaj o ulicę i numer.
@@ -69,9 +73,9 @@ DOPASOWANIE DO ROZMÓWCY ({{user_mode}}):
 
 ---
 
-## 4. Register the 5 Client Tools (Agent → Tools → Add Tool → Client Tool)
+## 4. Register the 6 Client Tools (Agent → Tools → Add Tool → Client Tool)
 
-Make sure **Wait for response** is checked (`true`) on all 5 tools so the agent speaks the returned `voice_summary`!
+Make sure **Wait for response** is checked (`true`) on all 6 tools so the agent can report the result.
 
 ### Tool 1: `search_events`
 - **Description:** Wyszukuje prawdziwe wydarzenia i aktywności w Gdańsku (pokazuje je na liście i mapie). Użyj, gdy użytkownik pyta ogólnie „co się dzieje” bez układania całego dnia.
@@ -90,7 +94,7 @@ Make sure **Wait for response** is checked (`true`) on all 5 tools so the agent 
 ### Tool 2: `build_day_plan`
 - **Description:** Układa pełny, niekolizyjny plan dnia w Gdańsku wraz z dojazdem komunikacją/pieszo i Planem B na deszcz, oraz wyświetla go na mapie.
 - **Parameters:**
-  - `origin_district` (`string`, **required**): Dokładny adres, przystanek lub dzielnica startowa w Gdańsku (np. `"ul. Grunwaldzka 141, Wrzeszcz"`, `"Zaspa"`, `"Orunia"`).
+  - `origin_district` (`string`, **required**): Dokładny adres, przystanek lub dzielnica startowa w Gdańsku z aktualnej rozmowy lub notesu (np. `"ul. Grunwaldzka 141, Wrzeszcz"`, `"Zaspa"`, `"Orunia"`).
   - `date` (`string`, optional): Data planu `YYYY-MM-DD` (domyślnie dzisiaj).
   - `start_time` (`string`, optional): Początek okna czasowego `HH:MM` (domyślnie `"12:00"`).
   - `end_time` (`string`, optional): Koniec okna czasowego `HH:MM` (domyślnie `"20:00"`).
@@ -127,3 +131,7 @@ Make sure **Wait for response** is checked (`true`) on all 5 tools so the agent 
 - **Description:** Zmienia język interfejsu aplikacji na ekranie użytkownika (PL, EN, UA, CSB).
 - **Parameters:**
   - `language` (`string`, **required**): Kod lub nazwa języka: `"pl"`, `"en"`, `"ua"`, `"csb"`.
+
+### Tool 6: `submit_notepad`
+- **Description:** Uruchamia „Zaplanuj swój dzień” z bieżącymi wartościami notesu i otwiera mapę po ułożeniu planu. Użyj, gdy użytkownik prosi o uruchomienie planowania, otwarcie mapy lub kliknięcie przycisku za niego.
+- **Parameters:** None.

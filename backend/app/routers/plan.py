@@ -6,7 +6,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app import db
 from app.schemas import DayPlanResponse, PlanGenerateRequest, PlanModifiers, PlanModifyRequest
-from app.services.event_catalog import local_window
+from app.services.data.embeddings import EventPreferences
+from app.services.event_catalog import local_window, normalized
 from app.services.external.intent_service import (
     NEARBY_RADIUS_KM,
     parse_distance_preference,
@@ -27,12 +28,16 @@ REQUEST_FILTERS = {
     "transport_mode",
     "has_transit_pass",
     "transit_discount_pct",
+    "interests",
 }
 START_CHANGE = re.compile(
     r"^(?:proszę\s+)?(?:zmie[nń](?:my)?\s+(?:punkt\s+)?start(?:owy)?\s+na\s+"
     r"|(?:start|punkt startowy)\s*:\s*|(?:ruszam|startuj[eę])\s+(?:z|ze|od)\s+)"
     r"(?P<address>.+?)(?:\s*[,.;]?\s+(?:ale\s+)?(?:zachowaj|zostaw|bez zmiany|do tego samego)\b.*)?[.!?]?$",
     re.IGNORECASE,
+)
+PREFERENCE_CHANGE = re.compile(
+    r"\b(?:mam ochote na|interesuje mnie|wole|zamiast tego|zmien temat na)\b"
 )
 
 
@@ -90,8 +95,23 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if asks_for_place:
         changes["place_query"] = request.instruction
         changes["include_categories"] = []
+        changes["interests"] = request.instruction
     elif asks_for_events:
         changes["place_query"] = ""
+        if place_intent(state.request.interests) or places_only_intent(state.request.interests):
+            changes["interests"] = None
+    elif request.instruction:
+        preferences = EventPreferences.parse(request.instruction)
+        if preferences.has_known_topic or (
+            preferences.alternatives and PREFERENCE_CHANGE.search(normalized(request.instruction))
+        ):
+            changes["interests"] = request.instruction
+            changes["include_categories"] = []
+            changes["exclude_categories"] = []
+            changes["place_query"] = None
+        elif preferences.excluded_terms:
+            changes["interests"] = ", ".join(filter(None, (state.request.interests, request.instruction)))
+            changes["exclude_categories"] = []
     if parsed.max_distance_km is not None:
         changes["closer"] = parsed.closer
     explicit = request.model_dump(
@@ -180,7 +200,7 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
                     "Zostawiam obecny plan."
                 ),
             })
-    if (asks_for_place or asks_for_events or "max_distance_km" in changes) and not response.items:
+    if not response.items and (state.response.items or asks_for_place or asks_for_events or "max_distance_km" in changes):
         return state.response.model_copy(update={
             "modification_applied": False,
             "voice_summary": f"{response.voice_summary} Zostawiam obecny plan.",

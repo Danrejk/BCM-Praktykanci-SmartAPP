@@ -5,11 +5,12 @@ from datetime import datetime, timedelta
 
 from starlette.concurrency import run_in_threadpool
 
-from app.schemas import AccessibilityInfo, Event, PlanGenerateRequest, PlanItem, PlanModifiers, TransportMode
+from app.schemas import AccessibilityInfo, Event, PlanGenerateRequest, PlanItem, PlanModifiers, ReturnLeg, TransportMode
 from app.services.data.places import OSM_ATTRIBUTION, PlaceKind, list_places
+from app.services.data.embeddings import EventPreferences
 from app.services.event_catalog import normalized
 from app.services.external.geocoding import haversine_km
-from app.services.external.transit import build_transit_leg
+from app.services.external.transit import build_transit_leg, schedule_return_leg
 
 _KINDS: dict[PlaceKind, re.Pattern[str]] = {
     "park": re.compile(r"\b(?:park\w*|spacer\w*)\b"),
@@ -63,7 +64,8 @@ async def schedule_place(
     upper: datetime,
     mode: TransportMode,
     max_leg_minutes: int | None,
-) -> PlanItem | None:
+    preferences: EventPreferences,
+) -> tuple[PlanItem, ReturnLeg] | None:
     kind = place_intent(query)
     if query and kind is None and not places_only_intent(query):
         return None
@@ -72,6 +74,9 @@ async def schedule_place(
     for place in await run_in_threadpool(list_places):
         name = normalized(place.name)
         if place.id in excluded or (kind and place.kind != kind) or (name_hint and name_hint not in name):
+            continue
+        title = f"{'Spacer' if place.kind == 'park' else 'Wizyta'} — {place.name}"
+        if preferences.match(title, _LABELS[place.kind]) is None:
             continue
         public_park = place.kind == "park" and place.is_free is None
         free = place.is_free is True or public_park
@@ -96,9 +101,20 @@ async def schedule_place(
             continue
         if mode == "transit" and request.avoid_transfers and leg.mode != "walk" and leg.distance_km > 5.5:
             continue
+        route_home = await build_transit_leg(
+            place.lat, place.lng, *origin, transport_mode=mode,
+            senior_mode=request.user_mode == "senior", avoid_transfers=request.avoid_transfers,
+            route_date=lower.date().isoformat(),
+        )
         start = lower + timedelta(minutes=leg.duration_min)
-        end = min(upper, start + timedelta(minutes=60 if place.kind == "museum" else 45))
+        end = min(
+            upper - timedelta(minutes=route_home.duration_min),
+            start + timedelta(minutes=60 if place.kind == "museum" else 45),
+        )
         if end - start < timedelta(minutes=15):
+            continue
+        return_leg = schedule_return_leg(route_home, end, upper)
+        if return_leg is None:
             continue
         activity = "Spacer" if place.kind == "park" else "Wizyta"
         leg.departure_time = lower.strftime("%H:%M")
@@ -115,5 +131,5 @@ async def schedule_place(
             order=1, scheduled_start=start.strftime("%H:%M"), scheduled_end_est=end.strftime("%H:%M"),
             event=entry, transit_from_prev=leg, place_kind=place.kind,
             place_opening_hours=place.opening_hours,
-        )
+        ), return_leg
     return None

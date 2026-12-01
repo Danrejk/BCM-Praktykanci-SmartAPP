@@ -61,7 +61,7 @@ import { DeskMap } from "../components/workspace/DeskMap";
 import { EventDetailSheet } from "../components/workspace/EventDetailSheet";
 import { PostcardCard } from "../components/workspace/PostcardCard";
 import type { ResolvedPlanStop } from "../components/workspace/PostcardColumn";
-import type { DayPlanResponse, Event } from "../types/api";
+import type { DayPlanResponse, Event, ReturnLeg } from "../types/api";
 import { getEventImageUrl, getFallbackEventImage } from "../utils/eventImages";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -246,18 +246,40 @@ it("registers the MapLibre worker URL and feeds detailed route segments to the G
     voice_summary: "",
   };
 
-  mapMockFns.setData.mockClear();
-  render(
+  const returnLeg: ReturnLeg = {
+    mode: "walk",
+    duration_min: 25,
+    distance_km: 1.5,
+    from_stop: null,
+    to_stop: null,
+    stop_type: null,
+    route_url: "https://maps.google.com",
+    departure_time: "19:00",
+    arrival_time: "19:25",
+    segments: [{
+      mode: "walk",
+      duration_min: 25,
+      distance_km: 1.5,
+      coordinates: [[event.lat, event.lng], [plan.origin_lat, plan.origin_lng]],
+    }],
+  };
+  const view = (stop: ResolvedPlanStop, route: ReturnLeg, activeTab: "A" | "B") => (
     <UiPreferencesProvider>
       <DeskMap
         plan={plan}
-        resolvedStops={[stopWithSegments]}
-        activeTab="A"
+        resolvedStops={[stop]}
+        returnLeg={route}
+        activeTab={activeTab}
         selectedOrder={null}
         onSelectStop={vi.fn()}
       />
     </UiPreferencesProvider>
   );
+  mapMockFns.setData.mockClear();
+  const { rerender } = render(view(stopWithSegments, returnLeg, "A"));
+  expect(mapMockFns.lastStyle?.layers).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: "desk-route-return", filter: ["==", ["get", "dashKind"], "return"] }),
+  ]));
 
   expect(mapMockFns.setData).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -287,9 +309,43 @@ it("registers the MapLibre worker URL and feeds detailed route segments to the G
             title: "Tramwaj 6",
           }),
         }),
+        expect.objectContaining({
+          geometry: {
+            type: "LineString",
+            coordinates: [[event.lng, event.lat], [plan.origin_lng, plan.origin_lat]],
+          },
+          properties: expect.objectContaining({ dashKind: "return", meta: "Powrót około 19:25" }),
+        }),
       ],
     })
   );
+
+  const backup = makeEvent({ id: "rain-stop", lat: 54.36, lng: 18.65, is_indoor: true });
+  mapMockFns.setData.mockClear();
+  rerender(view(
+    { ...stopWithSegments, displayedEvent: backup, isUsingRainBackup: true },
+    { ...returnLeg, segments: [], departure_time: "19:10", arrival_time: "19:35" },
+    "B"
+  ));
+  expect(mapMockFns.setData).toHaveBeenLastCalledWith({
+    type: "FeatureCollection",
+    features: [
+      expect.objectContaining({
+        geometry: {
+          type: "LineString",
+          coordinates: [[plan.origin_lng, plan.origin_lat], [backup.lng, backup.lat]],
+        },
+        properties: expect.objectContaining({ dashKind: "dashed" }),
+      }),
+      expect.objectContaining({
+        geometry: {
+          type: "LineString",
+          coordinates: [[backup.lng, backup.lat], [plan.origin_lng, plan.origin_lat]],
+        },
+        properties: expect.objectContaining({ dashKind: "return", meta: "Powrót około 19:35" }),
+      }),
+    ],
+  });
 });
 
 describe("Postcard polish & event images", () => {

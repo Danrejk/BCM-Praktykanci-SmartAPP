@@ -3,6 +3,7 @@
 from datetime import date
 
 from app.schemas import Event
+from app.services.data import embeddings
 from app.services.data.embeddings import score_query_relevance
 from app.services.data.normalization import (
     classify_indoor,
@@ -128,6 +129,17 @@ def test_multilingual_search_pl_en_uk_csb():
     assert score_query_relevance(kids, "kids workshop") > 0
     assert score_query_relevance(kids, "діти") > 0
     assert score_query_relevance(jazz, "szachy i pływanie") == 0
+
+
+def test_embeddings_rank_matches_without_admitting_unrelated_events(monkeypatch):
+    exhibition = Event(
+        id="art", title="Wystawa rysunku", category="kultura",
+        start_time="2026-12-01T14:00:00", venue_name="Centrum Sportowe",
+        lat=54.35, lng=18.64, source_name="Fixture", source_url="https://example.test/art",
+    )
+    monkeypatch.setattr(embeddings, "_dense_score", lambda *args: 100.0)
+    assert embeddings.EventPreferences.parse("sport").score(exhibition) is None
+    assert score_query_relevance(exhibition, "kultura") > 100.0
 
 
 def test_image_url_extraction_and_normalization():

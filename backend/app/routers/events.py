@@ -8,6 +8,7 @@ from app import db
 from app.config import get_settings
 from app.schemas import Event, EventSearchRequest, EventSearchResponse
 from app.services import event_catalog as catalog
+from app.services.data.embeddings import EventPreferences
 from app.services.data.ingest import WEB_SOURCE_NAMES
 from app.services.data.sources.allevents import SOURCE
 from app.services.voice_formatter import build_events_voice_summary
@@ -63,9 +64,10 @@ def search_events(request: EventSearchRequest) -> EventSearchResponse:
     catalog.validate_nonnegative(request.max_budget, "Budżet")
     lower, upper = catalog.local_window(request.date, request.start_time, request.end_time)
     candidates = catalog.matching_events(request, lower, upper)
-    ranked = [(catalog.relevance(event, request.query), event) for event in candidates]
-    if request.query and request.query.strip():
-        ranked = [(score, event) for score, event in ranked if score]
+    preferences = EventPreferences.parse(
+        request.query, include_categories=(request.category,) if request.category else (),
+    )
+    ranked = [(score, event) for event in candidates if (score := preferences.score(event)) is not None]
     ranked.sort(key=lambda pair: (-pair[0], db.event_datetime(pair[1].start_time).timestamp(), pair[1].id))
     events = [event for _, event in ranked[:request.limit]]
     return EventSearchResponse(
