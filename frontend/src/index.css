@@ -166,6 +166,124 @@ html[data-high-contrast="true"] .notepad-ruled {
   border: 2px solid #000000;
 }
 
+/* One rail follows the full height of the scrollable plan. */
+.plan-timeline {
+  --timeline-gutter: 1.75rem;
+  --timeline-gap: 0.375rem;
+  --timeline-marker-size: 1.5rem;
+  --timeline-background: #3c2618;
+  --timeline-line: #c7aa91;
+  --timeline-muted: #ead6bf;
+  --timeline-accent: #ffc692;
+  --timeline-number-bg: var(--desk-accent);
+  --timeline-tram-roof: #ef812b;
+  --timeline-tram-body: #c8432c;
+  --timeline-tram-glass: #fff4e3;
+  --timeline-tram-outline: #381e12;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  color: #fff7ee;
+}
+
+.plan-timeline-line {
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--timeline-marker-size) / 2);
+  inset-inline-start: calc(var(--timeline-gutter) / 2 - 2px);
+  width: 4px;
+  height: calc(100% - var(--timeline-marker-size) / 2);
+  color: var(--timeline-line);
+  pointer-events: none;
+}
+
+.plan-timeline-row {
+  display: grid;
+  grid-template-columns: var(--timeline-gutter) minmax(0, 1fr);
+  column-gap: var(--timeline-gap);
+  align-items: center;
+}
+
+.plan-timeline-stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.plan-timeline-stop::before {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  inset-inline-start: 50%;
+  inset-inline-end: calc(0px - var(--timeline-gap));
+  height: 1px;
+  border-radius: 999px;
+  background-color: var(--timeline-line);
+  content: "";
+}
+
+.plan-timeline-number {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: var(--timeline-marker-size);
+  height: var(--timeline-marker-size);
+  border: 1px solid var(--timeline-line);
+  border-radius: 50%;
+  background-color: var(--timeline-number-bg);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-timeline-origin {
+  align-self: start;
+  background-color: var(--timeline-accent);
+  color: var(--timeline-background);
+}
+
+.plan-timeline-vehicle {
+  display: grid;
+  place-items: center;
+  width: var(--timeline-gutter);
+  height: var(--timeline-gutter);
+  border-radius: 50%;
+  background-color: var(--timeline-background);
+  color: var(--timeline-accent);
+}
+
+.plan-timeline-muted {
+  color: var(--timeline-muted);
+}
+
+.plan-timeline-link {
+  color: var(--timeline-accent);
+}
+
+.plan-timeline-link:hover {
+  color: inherit;
+}
+
+html[data-high-contrast="true"] .plan-timeline {
+  --timeline-background: #0f172a;
+  --timeline-line: #fff;
+  --timeline-muted: #fff;
+  --timeline-accent: #ffde9a;
+  --timeline-number-bg: #000;
+  --timeline-tram-roof: #fff;
+  --timeline-tram-body: #ffde9a;
+  --timeline-tram-glass: #fff;
+  --timeline-tram-outline: #000;
+  color: #fff;
+}
+
+html[data-high-contrast="true"] .plan-timeline-link:focus-visible {
+  outline-color: #fff;
+}
+
 /* Event postcards use a message area and a ruled address area. */
 .postcard-card {
   --postcard-rule: #c9bfb5;
