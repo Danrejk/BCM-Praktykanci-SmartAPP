@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import {
   CloudRain,
   Coins,
@@ -49,7 +50,7 @@ export function PostcardColumn({
   const { t, highContrast } = useUiPreferences();
 
   // Compute displayed cost accurately without guessing unknown prices
-  const computeCostSummary = (): string => {
+  const computeCostSummary = (): { amount: string; hasUnknown: boolean } => {
     let knownSum = 0;
     let hasUnknown = false;
 
@@ -68,25 +69,62 @@ export function PostcardColumn({
     }
 
     if (!hasUnknown && activeTab === "A" && plan.total_cost_pln !== null && !plan.has_unknown_prices) {
-      return formatPrice(plan.total_cost_pln, plan.total_cost_pln === 0, {
-        free: t.freePrice,
-        noData: t.noData,
-        currency: t.currencyPln,
-      });
+      return {
+        amount: formatPrice(plan.total_cost_pln, plan.total_cost_pln === 0, {
+          free: t.freePrice,
+          noData: t.noData,
+          currency: t.currencyPln,
+        }),
+        hasUnknown,
+      };
     }
 
     if (!hasUnknown) {
-      return formatPrice(knownSum, knownSum === 0, {
-        free: t.freePrice,
-        noData: t.noData,
-        currency: t.currencyPln,
-      });
+      return {
+        amount: formatPrice(knownSum, knownSum === 0, {
+          free: t.freePrice,
+          noData: t.noData,
+          currency: t.currencyPln,
+        }),
+        hasUnknown,
+      };
     }
 
     const formattedSum = Number.isInteger(knownSum)
       ? String(knownSum)
       : knownSum.toFixed(2);
-    return `${t.costKnownPrefix}: ${formattedSum} ${t.currencyPln} (${t.costHasUnknownNote})`;
+    return { amount: `${formattedSum} ${t.currencyPln}`, hasUnknown };
+  };
+
+  const cost = computeCostSummary();
+
+  const keepSpaceInMenu = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.code === "Space" && event.target instanceof HTMLButtonElement) {
+      // The workspace also listens for Space as a push-to-talk shortcut.
+      event.stopPropagation();
+    }
+  };
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    let nextTab: PlanTabVariant;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowRight":
+        nextTab = activeTab === "A" ? "B" : "A";
+        break;
+      case "Home":
+        nextTab = "A";
+        break;
+      case "End":
+        nextTab = "B";
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    onSelectTab(nextTab);
+    event.currentTarget.querySelector<HTMLButtonElement>(`[data-variant="${nextTab}"]`)?.focus();
   };
 
   return (
@@ -98,80 +136,43 @@ export function PostcardColumn({
           : "bg-[#3c2618]/85 border-[#6b482e]"
       }`}
     >
-      {/* Top Binder Controls: Rain Banner + Plan A / Plan B Tabs + Another Plan + Cost Summary */}
       <div
-        className={`p-3 border-b shrink-0 space-y-2 ${
-          highContrast
-            ? "bg-white text-black border-b-2 border-black"
-            : "bg-desk-paperAged text-desk-ink border-desk-border shadow-sm"
-        }`}
+        className="plan-binder min-w-0 shrink-0 px-2.5 pt-2"
+        data-variant={activeTab}
+        onKeyDown={keepSpaceInMenu}
+        onKeyUp={keepSpaceInMenu}
       >
-        {plan.weather.will_rain && activeTab === "A" && (
-          <div
-            role="status"
-            className={`rounded-md p-2 text-xs flex items-center justify-between gap-2 border ${
-              highContrast
-                ? "bg-amber-200 text-black border-black font-semibold"
-                : "bg-sky-950 text-sky-50 border-sky-800"
-            }`}
-          >
-            <span className="flex items-center gap-1.5">
-              <CloudRain className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.rainBannerText}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => onSelectTab("B")}
-              className="px-2 py-1 rounded text-[11px] font-bold bg-amber-400 text-black shrink-0 hover:bg-amber-300"
-            >
-              {t.switchToPlanBCta}
-            </button>
-          </div>
-        )}
-
-        {/* Binder Tabs + "Inny plan" Reject Button */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="plan-binder-controls">
           <div
             role="tablist"
-            aria-label="Warianty planu dnia"
-            className={`inline-flex rounded-lg p-0.5 border ${
-              highContrast
-                ? "bg-slate-100 border-black"
-                : "bg-[#e5d8bc] border-desk-border"
-            }`}
+            aria-label={t.planVariantsAria}
+            className="plan-binder-tabs"
+            onKeyDown={handleTabKeyDown}
           >
             <button
               type="button"
               role="tab"
+              data-variant="A"
               aria-selected={activeTab === "A"}
+              tabIndex={activeTab === "A" ? 0 : -1}
               onClick={() => onSelectTab("A")}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors ${
-                activeTab === "A"
-                  ? highContrast
-                    ? "bg-amber-300 text-black"
-                    : "bg-desk-paper text-desk-ink shadow-sm"
-                  : "text-desk-inkMuted hover:text-desk-ink"
-              }`}
+              className="plan-binder-tab font-serif text-sm font-bold leading-tight"
             >
               <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.tabPlanA}</span>
+              <span className="min-w-0">{t.tabPlanA}</span>
             </button>
 
             <button
               type="button"
               role="tab"
+              data-variant="B"
               aria-selected={activeTab === "B"}
+              tabIndex={activeTab === "B" ? 0 : -1}
               onClick={() => onSelectTab("B")}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors ${
-                activeTab === "B"
-                  ? highContrast
-                    ? "bg-amber-300 text-black"
-                    : "bg-sky-900 text-white shadow-sm"
-                  : "text-desk-inkMuted hover:text-desk-ink"
-              }`}
+              className="plan-binder-tab font-serif text-sm font-bold leading-tight"
             >
               <CloudRain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.tabPlanB}</span>
+              <span className="min-w-0">{t.tabPlanB}</span>
             </button>
           </div>
 
@@ -179,15 +180,11 @@ export function PostcardColumn({
             type="button"
             disabled={isModifying}
             onClick={onRequestAnotherPlan}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors shrink-0 ${
-              highContrast
-                ? "bg-white text-black border-2 border-black hover:bg-slate-100"
-                : "bg-desk-paper text-desk-ink border-desk-border hover:bg-white"
-            } disabled:opacity-50`}
+            className="plan-binder-tag font-serif text-xs font-bold leading-tight disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 shrink-0 ${
-                isModifying ? "animate-spin" : ""
+                isModifying ? "motion-safe:animate-spin" : ""
               }`}
               aria-hidden="true"
             />
@@ -195,33 +192,52 @@ export function PostcardColumn({
           </button>
         </div>
 
-        {activeTab === "B" && (
-          <div className="flex items-center justify-end">
+        <div className="plan-binder-paper">
+          <dl className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <dt className="plan-binder-caption flex min-w-0 items-center gap-1.5 text-xs leading-snug">
+              <Coins className="plan-binder-cost-icon h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0">{t.costSummaryLabel}</span>
+            </dt>
+            <dd className="min-w-0 leading-snug">
+              {cost.hasUnknown && (
+                <span className="plan-binder-caption text-xs">{t.costKnownPrefix}: </span>
+              )}
+              <strong className="font-serif text-base font-bold">{cost.amount}</strong>
+            </dd>
+          </dl>
+          {cost.hasUnknown && (
+            <p className="plan-binder-caption mt-0.5 text-xs leading-snug">
+              {t.costHasUnknownNote}
+            </p>
+          )}
+
+          {plan.weather.will_rain && activeTab === "A" && (
+            <div className="plan-binder-note mt-1.5 flex items-start gap-1.5 px-1.5 py-1 text-xs leading-snug">
+              <CloudRain className="plan-binder-rain-icon mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <span role="status">{t.rainBannerText}</span>{" "}
+                <button
+                  type="button"
+                  onClick={() => onSelectTab("B")}
+                  className="plan-binder-note-action text-left font-semibold underline underline-offset-2"
+                >
+                  {t.switchToPlanBCta}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "B" && (
             <button
               type="button"
               disabled={isModifying}
               onClick={onRequestFullIndoorPlan}
-              className={`w-full py-1.5 px-2.5 rounded text-xs font-semibold flex items-center justify-center gap-1.5 border transition-colors ${
-                highContrast
-                  ? "bg-slate-900 text-white border-black hover:bg-black"
-                  : "bg-sky-900 hover:bg-sky-950 text-white border-sky-950"
-              } disabled:opacity-50`}
+              className="plan-binder-note-action mt-1 inline-flex min-h-6 max-w-full items-center gap-1.5 text-left text-xs font-semibold leading-snug underline underline-offset-2 disabled:opacity-50"
             >
               <Umbrella className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.requestFullIndoorPlan}</span>
+              <span className="min-w-0">{t.requestFullIndoorPlan}</span>
             </button>
-          </div>
-        )}
-
-        {/* Day Total Cost Summary */}
-        <div className="flex items-center justify-between gap-2 pt-1 border-t border-desk-border text-xs">
-          <span className="inline-flex items-center gap-1.5 text-desk-inkMuted font-medium">
-            <Coins className="h-3.5 w-3.5 text-desk-brass shrink-0" aria-hidden="true" />
-            <span>{t.costSummaryLabel}:</span>
-          </span>
-          <strong className="font-bold text-desk-ink text-right">
-            {computeCostSummary()}
-          </strong>
+          )}
         </div>
       </div>
 
