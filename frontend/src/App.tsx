@@ -359,13 +359,6 @@ function DeskApplicationContent() {
           voiceIsSpeaking={voice.isSpeaking}
           voiceTranscript={voice.transcript}
           voiceError={voice.error}
-          voiceInputVolume={voice.inputVolume}
-          voiceActiveTool={voice.activeTool}
-          voiceMicMuted={voice.micMuted}
-          voicePushToTalk={voice.pushToTalk}
-          onSetVoiceMicMuted={voice.setMicMuted}
-          onToggleVoicePushToTalk={voice.setPushToTalk}
-          onOpenVoiceDevTools={() => setIsVoiceDevToolsOpen((prev) => !prev)}
           onStartVoice={() => void voice.start(userMode)}
           onStopVoice={() => void voice.stop()}
         />
@@ -401,13 +394,6 @@ function DeskApplicationContent() {
           voiceIsSpeaking={voice.isSpeaking}
           voiceTranscript={voice.transcript}
           voiceError={voice.error}
-          voiceInputVolume={voice.inputVolume}
-          voiceActiveTool={voice.activeTool}
-          voiceMicMuted={voice.micMuted}
-          voicePushToTalk={voice.pushToTalk}
-          onSetVoiceMicMuted={voice.setMicMuted}
-          onToggleVoicePushToTalk={voice.setPushToTalk}
-          onOpenVoiceDevTools={() => setIsVoiceDevToolsOpen((prev) => !prev)}
           onStartVoice={() => void voice.start(userMode)}
           onStopVoice={() => void voice.stop()}
         />
