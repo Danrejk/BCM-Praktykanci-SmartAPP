@@ -23,7 +23,7 @@ SOURCE_NAME = "WiMBP w Gdańsku"
 SOURCE_SLUG = "wbp"
 CALENDAR_URL = "https://wbpg.org.pl/nadchodzace-wydarzenia/"
 
-_ENTRY_RE = re.compile(r"\{text:'((?:\\'|[^'])*)',link:'(https://wbpg\.org\.pl/wydarzenia/[^']+)'\}")
+_ENTRY_RE = re.compile(r"\{text:'((?:\\'|[^'])*)',link:'(https://wbpg\.org\.pl/wydarzenia/[^']+)',?\s*\}")
 _HOUR_RE = re.compile(r"(\d{1,2}:\d{2})")
 _DESC_HOUR_RE = re.compile(r"(?:godz\.?|o\s+)(\d{1,2}:\d{2})", re.IGNORECASE)
 
