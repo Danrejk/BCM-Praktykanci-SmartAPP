@@ -1,123 +1,140 @@
-"""CLI ingestion pipeline for Gdańsk event sources (B1 — >= 3 real sources)."""
+"""Import one bounded AllEvents snapshot with python -m app.services.data.ingest."""
 
-from __future__ import annotations
-
-import argparse
 import asyncio
-import json
-from collections import Counter
-from datetime import date, datetime
+import math
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 import httpx
 
 from app import db
+from app.config import get_settings
 from app.schemas import Event
-from app.services.data.normalization import strip_accents
-from app.services.data.sources import gdansk_pl, nck, trojmiasto, wbp
-from app.services.external.geocoding import USER_AGENT
+from app.services.external.geocoding import geocode_gdansk, match_district_name
 
-SOURCES = {
-    "trojmiasto": trojmiasto.fetch_events,
-    "wbp": wbp.fetch_events,
-    "gdansk_pl": gdansk_pl.fetch_events,
-    "nck": nck.fetch_events,
+SOURCE = "AllEvents"
+LIST_URL = "https://developer.allevents.in/v1/events/list_es"
+PAGE_LIMIT = 2  # Bound credit usage and import at most 20 upcoming listings.
+CATEGORIES = {
+    "music": "muzyka", "concerts": "muzyka", "sports": "sport",
+    "art": "kultura", "theatre": "kultura", "kids": "rodzina",
+    "workshops": "warsztaty",
 }
 
 
-def _richness_score(ev: Event) -> int:
-    score = 0
-    if ev.price_pln is not None:
-        score += 2
-    if ev.end_time is not None:
-        score += 2
-    if ev.description:
-        score += 1
-    if ev.address:
-        score += 1
-    if ev.is_indoor is not None:
-        score += 1
-    if any(
-        v is not None
-        for v in (
-            ev.accessibility.step_free,
-            ev.accessibility.elevator,
-            ev.accessibility.accessible_toilet,
-            ev.accessibility.induction_loop,
-        )
+async def normalize_event(raw: dict) -> Event | None:
+    event_id = raw.get("event_id")
+    title = raw.get("eventname")
+    url = raw.get("event_url")
+    start = raw.get("start_at")
+    venue = raw.get("venue") or {}
+    venue_name = venue.get("name")
+    address = venue.get("street") or venue.get("full_address")
+    if raw.get("is_online") or not all((event_id, title, url, start, venue_name or address)):
+        return None
+    parsed_url = urlsplit(url)
+    if parsed_url.scheme != "https" or parsed_url.hostname not in {"allevents.in", "www.allevents.in"}:
+        return None
+    start_time = db.event_datetime(start)
+    end = raw.get("end_at")
+    end_time = db.event_datetime(end) if end else None
+    if end_time is not None and end_time.timestamp() <= start_time.timestamp():
+        end_time = None
+
+    lat, lng = venue.get("latitude"), venue.get("longitude")
+    district = match_district_name(address)
+    if not (
+        isinstance(lat, (int, float)) and isinstance(lng, (int, float))
+        and not isinstance(lat, bool) and not isinstance(lng, bool)
+        and -90 <= lat <= 90 and -180 <= lng <= 180 and (lat, lng) != (0, 0)
     ):
-        score += 1
-    return score
+        point = await geocode_gdansk(", ".join(dict.fromkeys(filter(None, (venue_name, address)))))
+        if point is None:
+            return None
+        lat, lng, district = point.lat, point.lng, point.district
+
+    price = raw.get("price") or {}
+    is_free = price.get("is_free")
+    minimum = price.get("min")
+    price_pln = None
+    if is_free is True:
+        price_pln = 0.0
+    elif price.get("currency") == "PLN" and isinstance(minimum, (int, float)):
+        if not isinstance(minimum, bool) and math.isfinite(minimum) and minimum >= 0:
+            price_pln = minimum
+    categories = raw.get("categories") or []
+    category = next((CATEGORIES[c] for c in categories if c in CATEGORIES), None)
+
+    return Event(
+        id=f"allevents:{event_id}",
+        title=title,
+        description=(raw.get("description") or {}).get("short"),
+        category=category or (categories[0] if categories else "inne"),
+        start_time=start_time.isoformat(),
+        end_time=end_time.isoformat() if end_time else None,
+        price_pln=price_pln,
+        is_free=is_free if isinstance(is_free, bool) else None,
+        venue_name=venue_name or address,
+        address=address,
+        district=district,
+        lat=lat,
+        lng=lng,
+        source_name=SOURCE,
+        source_url=url,
+    )
 
 
-def deduplicate_events(events: list[Event]) -> list[Event]:
-    """Deduplicate cross-portal duplicates while keeping the most complete record."""
-    by_key: dict[tuple[str, str], Event] = {}
-    for ev in events:
-        key = (strip_accents(ev.title)[:35], ev.start_time[:16])
-        existing = by_key.get(key)
-        if existing is None or _richness_score(ev) > _richness_score(existing):
-            by_key[key] = ev
-    return list(by_key.values())
+async def refresh_allevents(client: httpx.AsyncClient) -> tuple[int, int]:
+    settings = get_settings()
+    key = settings.ae_api_key.get_secret_value()
+    if not key:
+        raise RuntimeError("Ustaw AE_API_KEY w lokalnym .env.")
+    params = {"city": settings.ae_city, "country": "Poland", "reqRows": 10, "shortDesc": 1}
+    if settings.ae_state:
+        params["state"] = settings.ae_state
+    listings = []
+    for page in range(PAGE_LIMIT):
+        response = await client.get(LIST_URL, params={**params, "page": page}, headers={"X-API-Key": key})
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("error") != 0 or not isinstance(payload.get("data"), list):
+            raise RuntimeError("AllEvents nie zwrócił prawidłowej listy wydarzeń.")
+        if not payload["data"]:
+            break
+        listings.extend(payload["data"])
+    fetched_at = datetime.now(UTC)
+
+    events = {}
+    skipped = 0
+    for raw in listings:
+        try:
+            event = await normalize_event(raw) if isinstance(raw, dict) else None
+        except (ValueError, TypeError, AttributeError):
+            event = None
+        if event is None:
+            skipped += 1
+        else:
+            events[event.id] = event
+    if listings and not events:
+        raise RuntimeError("Żadne wydarzenie z odpowiedzi AllEvents nie przeszło normalizacji.")
+    expires_at = fetched_at + timedelta(minutes=settings.ae_cache_minutes)
+    db.replace_event_snapshot(SOURCE, list(events.values()), expires_at)
+    return len(events), skipped
 
 
-async def run_ingestion(
-    start_date: date | None = None,
-    days: int = 7,
-    selected_sources: list[str] | None = None,
-) -> dict:
-    """Fetch, normalize, deduplicate, and store events in SQLite."""
-    target_date = start_date or datetime.now(db.WARSAW).date()
-    names = selected_sources or list(SOURCES.keys())
-
-    all_events: list[Event] = []
-    errors: dict[str, str] = {}
-    per_source_raw: dict[str, int] = {}
-
-    async with httpx.AsyncClient(
-        timeout=15.0,
-        follow_redirects=True,
-        headers={"User-Agent": USER_AGENT},
-    ) as client:
-        tasks = {name: SOURCES[name](target_date, days, client) for name in names if name in SOURCES}
-        results = await asyncio.gather(*tasks.values(), return_exceptions=True)
-        for name, res in zip(tasks.keys(), results):
-            if isinstance(res, Exception):
-                errors[name] = f"{type(res).__name__}: {res}"
-                per_source_raw[name] = 0
-            else:
-                per_source_raw[name] = len(res)
-                all_events.extend(res)
-
-    deduped = deduplicate_events(all_events)
+async def main() -> None:
     db.init_db()
-    if deduped:
-        db.upsert_events(deduped)
-
-    by_source = dict(Counter(ev.source_name for ev in deduped))
-    by_date = dict(sorted(Counter(ev.start_time[:10] for ev in deduped).items()))
-    return {
-        "start_date": target_date.isoformat(),
-        "days": days,
-        "raw_counts": per_source_raw,
-        "stored_total": len(deduped),
-        "by_source": by_source,
-        "by_date": by_date,
-        "errors": errors,
-    }
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Ingest real Gdańsk events into SQLite.")
-    parser.add_argument("--days", type=int, default=7, help="Number of days from start-date to fetch.")
-    parser.add_argument("--start-date", type=str, default=None, help="YYYY-MM-DD (defaults to today in Warsaw).")
-    parser.add_argument("--sources", type=str, default="all", help="Comma-separated source keys or 'all'.")
-    args = parser.parse_args()
-
-    start_d = date.fromisoformat(args.start_date) if args.start_date else None
-    selected = None if args.sources == "all" else [s.strip() for s in args.sources.split(",") if s.strip()]
-    summary = asyncio.run(run_ingestion(start_date=start_d, days=args.days, selected_sources=selected))
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            stored, skipped = await refresh_allevents(client)
+    except (RuntimeError, ValueError, httpx.HTTPError) as exc:
+        if isinstance(exc, httpx.HTTPStatusError):
+            raise SystemExit(f"AllEvents zwrócił HTTP {exc.response.status_code}.") from None
+        if isinstance(exc, RuntimeError):
+            raise SystemExit(str(exc)) from None
+        raise SystemExit("Nie udało się odczytać danych z AllEvents.") from None
+    print(f"AllEvents: zapisano {stored} wydarzeń, pominięto {skipped}.")
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
