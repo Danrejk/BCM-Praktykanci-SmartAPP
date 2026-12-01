@@ -9,6 +9,7 @@ import {
 >>>>>>> 1e092b9 (feat(voice): fix mic leak, sync screen context, expose full action transcript & Voice DevTools)
   Loader2,
   Mic,
+  MicOff,
   PhoneCall,
   PhoneOff,
   Wrench,
@@ -23,6 +24,10 @@ export interface CordedPhoneProps {
   error: string | null;
   inputVolume?: number;
   activeTool?: string | null;
+  micMuted?: boolean;
+  pushToTalk?: boolean;
+  onSetMicMuted?: (muted: boolean) => void;
+  onTogglePushToTalk?: (enabled: boolean) => void;
   onOpenDevTools?: () => void;
   onStart: () => void;
   onStop: () => void;
@@ -35,6 +40,10 @@ export function CordedPhone({
   error,
   inputVolume = 0,
   activeTool = null,
+  micMuted = false,
+  pushToTalk = true,
+  onSetMicMuted,
+  onTogglePushToTalk,
   onOpenDevTools,
   onStart,
   onStop,
@@ -54,14 +63,42 @@ export function CordedPhone({
     }
   }, [transcript.length]);
 
-<<<<<<< HEAD
-  const bubbleEntries = transcript.slice(-3);
-  const statusText = isConnecting
-    ? t.phoneConnecting
-    : isSpeaking
-      ? t.phoneSpeaking
-      : t.phoneListening;
-=======
+  useEffect(() => {
+    if (!isConnected || !pushToTalk || !onSetMicMuted) return;
+
+    const isTextTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target.isContentEditable
+      );
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !e.repeat && !isTextTarget(e.target)) {
+        e.preventDefault();
+        onSetMicMuted(false);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !isTextTarget(e.target)) {
+        e.preventDefault();
+        onSetMicMuted(true);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [isConnected, pushToTalk, onSetMicMuted]);
+
   const micPercent = Math.min(100, Math.round(inputVolume * 100));
 
   const statusText = isConnecting
@@ -71,7 +108,11 @@ export function CordedPhone({
         ? `Wykonuję: ${activeTool}...`
         : isSpeaking
           ? t.phoneSpeaking
-          : t.phoneListening
+          : micMuted
+            ? pushToTalk
+              ? "Trzymaj Spację lub przycisk, aby mówić"
+              : "Mikrofon wyciszony"
+            : t.phoneListening
       : variant === "desk-large"
         ? t.phoneIdleHintStart
         : t.phoneIdleHintWorkspace;
@@ -255,6 +296,72 @@ export function CordedPhone({
           >
             <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
             <span className="line-clamp-3">{error}</span>
+          </div>
+        )}
+
+        {isConnected && onSetMicMuted && (
+          <div className="mt-1.5 space-y-1 shrink-0">
+            {pushToTalk ? (
+              <button
+                type="button"
+                onPointerDown={() => onSetMicMuted(false)}
+                onPointerUp={() => onSetMicMuted(true)}
+                onPointerLeave={() => {
+                  if (!micMuted) onSetMicMuted(true);
+                }}
+                onPointerCancel={() => onSetMicMuted(true)}
+                className={`w-full py-2 px-2 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 select-none transition-colors ${
+                  micMuted
+                    ? "bg-emerald-700 hover:bg-emerald-800 text-white"
+                    : "bg-red-600 text-white ring-2 ring-red-300 animate-pulse"
+                }`}
+              >
+                {micMuted ? (
+                  <>
+                    <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Trzymaj i mów (Spacja)</span>
+                  </>
+                ) : (
+                  <>
+                    <AudioLines className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Mówisz... (puść, aby wysłać)</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSetMicMuted(!micMuted)}
+                className={`w-full py-1.5 px-2 rounded-md font-semibold text-[11px] flex items-center justify-center gap-1.5 border transition-colors ${
+                  micMuted
+                    ? "bg-amber-100 border-amber-400 text-amber-950"
+                    : "bg-desk-paperAged border-desk-border text-desk-ink hover:bg-white"
+                }`}
+              >
+                {micMuted ? (
+                  <>
+                    <MicOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Odcisz mikrofon</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Skończyłem mówić (Wycisz)</span>
+                  </>
+                )}
+              </button>
+            )}
+            {onTogglePushToTalk && (
+              <label className="flex items-center justify-between text-[10px] text-desk-inkMuted cursor-pointer px-0.5">
+                <span>Push-to-Talk (Spacja)</span>
+                <input
+                  type="checkbox"
+                  checked={pushToTalk}
+                  onChange={(e) => onTogglePushToTalk(e.target.checked)}
+                  className="accent-desk-accent"
+                />
+              </label>
+            )}
           </div>
         )}
 
@@ -536,6 +643,72 @@ export function CordedPhone({
           >
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {isConnected && onSetMicMuted && (
+          <div className="space-y-1.5">
+            {pushToTalk ? (
+              <button
+                type="button"
+                onPointerDown={() => onSetMicMuted(false)}
+                onPointerUp={() => onSetMicMuted(true)}
+                onPointerLeave={() => {
+                  if (!micMuted) onSetMicMuted(true);
+                }}
+                onPointerCancel={() => onSetMicMuted(true)}
+                className={`w-full py-2.5 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 select-none transition-colors shadow-sm ${
+                  micMuted
+                    ? "bg-emerald-700 hover:bg-emerald-800 text-white"
+                    : "bg-red-600 text-white ring-2 ring-red-300 animate-pulse"
+                }`}
+              >
+                {micMuted ? (
+                  <>
+                    <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Przytrzymaj i mów (Spacja)</span>
+                  </>
+                ) : (
+                  <>
+                    <AudioLines className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Mówisz... (puść, aby wysłać)</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSetMicMuted(!micMuted)}
+                className={`w-full py-2 px-3 rounded-lg font-semibold text-xs flex items-center justify-center gap-2 border transition-colors ${
+                  micMuted
+                    ? "bg-amber-100 border-amber-400 text-amber-950"
+                    : "bg-desk-paperAged border-desk-border text-desk-ink hover:bg-white"
+                }`}
+              >
+                {micMuted ? (
+                  <>
+                    <MicOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Odcisz mikrofon</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Skończyłem mówić (Wycisz szmer)</span>
+                  </>
+                )}
+              </button>
+            )}
+            {onTogglePushToTalk && (
+              <label className="flex items-center justify-between text-[11px] text-desk-inkMuted cursor-pointer px-1">
+                <span>Tryb sali: Push-to-Talk (Spacja)</span>
+                <input
+                  type="checkbox"
+                  checked={pushToTalk}
+                  onChange={(e) => onTogglePushToTalk(e.target.checked)}
+                  className="accent-desk-accent"
+                />
+              </label>
+            )}
           </div>
         )}
 

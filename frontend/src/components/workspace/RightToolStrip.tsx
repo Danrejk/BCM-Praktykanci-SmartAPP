@@ -14,6 +14,10 @@ export interface RightToolStripProps {
   voiceError: string | null;
   voiceInputVolume?: number;
   voiceActiveTool?: string | null;
+  voiceMicMuted?: boolean;
+  voicePushToTalk?: boolean;
+  onSetVoiceMicMuted?: (muted: boolean) => void;
+  onToggleVoicePushToTalk?: (enabled: boolean) => void;
   onOpenVoiceDevTools?: () => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
@@ -32,6 +36,10 @@ export function RightToolStrip({
   voiceError,
   voiceInputVolume,
   voiceActiveTool,
+  voiceMicMuted,
+  voicePushToTalk,
+  onSetVoiceMicMuted,
+  onToggleVoicePushToTalk,
   onOpenVoiceDevTools,
   onStartVoice,
   onStopVoice,
@@ -124,6 +132,10 @@ export function RightToolStrip({
           error={voiceError}
           inputVolume={voiceInputVolume}
           activeTool={voiceActiveTool}
+          micMuted={voiceMicMuted}
+          pushToTalk={voicePushToTalk}
+          onSetMicMuted={onSetVoiceMicMuted}
+          onTogglePushToTalk={onToggleVoicePushToTalk}
           onOpenDevTools={onOpenVoiceDevTools}
           onStart={onStartVoice}
           onStop={onStopVoice}
