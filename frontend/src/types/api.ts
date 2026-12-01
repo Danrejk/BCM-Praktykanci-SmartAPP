@@ -137,6 +137,8 @@ export interface TransitLeg {
 }
 
 export interface PlanItem {
+  place_kind?: "park" | "cafe" | "museum" | null;
+  place_opening_hours?: string | null;
   order: number;
   scheduled_start: string;
   scheduled_end_est: string;

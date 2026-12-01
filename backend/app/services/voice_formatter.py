@@ -70,7 +70,7 @@ def build_voice_summary(
     """Concise factual summary of a full DayPlan for ElevenLabs `build_day_plan` / `modify_day_plan`."""
     if not items:
         return (
-            "Nie udało się ułożyć planu z prawdziwych wydarzeń dla podanych ograniczeń. "
+            "Nie udało się ułożyć planu dla podanych ograniczeń. "
             "Spróbuj zwiększyć budżet, rozszerzyć godziny lub obszar."
         )
 
@@ -103,6 +103,13 @@ def build_voice_summary(
         )
         acc_str = f", {_format_accessibility_pl(ev)}" if user_mode == "senior" else ""
 
+        if item.place_kind:
+            parts.append(
+                f"Punkt {item.order}: {ev.title}. Proponowana pora {item.scheduled_start}–{item.scheduled_end_est}, "
+                f"{transit_str}{_format_price_pl(ev)}. Przed wyjściem sprawdź godziny dostępu."
+            )
+            continue
+
         parts.append(
             f"Punkt {item.order}: od {item.scheduled_start} ({end_info}) — {ev.title} w {ev.venue_name}, "
             f"{transit_str}{_format_price_pl(ev)}{acc_str}{backup_str}."
@@ -110,7 +117,7 @@ def build_voice_summary(
 
     if has_unknown_prices or total_cost_pln is None:
         parts.append(
-            f"Suma znanych cen: {known_cost_sum_pln:.0f} zł (część wydarzeń ma cenę: brak danych)."
+            f"Suma znanych cen: {known_cost_sum_pln:.0f} zł (dla części punktów brakuje ceny)."
         )
     else:
         parts.append(f"Łączny koszt planu: {total_cost_pln:.0f} zł.")

@@ -12,6 +12,7 @@ from app.services.external.intent_service import (
     parse_modify_instruction,
 )
 from app.services.planner import build_plan
+from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
 REQUEST_FILTERS = {
@@ -50,10 +51,17 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
 
     parsed = await parse_modify_instruction(request.instruction) if request.instruction else PlanModifiers()
     changes = parsed.model_dump(exclude_defaults=True)
+    asks_for_place = bool(place_intent(request.instruction)) or places_only_intent(request.instruction)
+    asks_for_events = events_only_intent(request.instruction)
+    if asks_for_place:
+        changes["place_query"] = request.instruction
+        changes["include_categories"] = []
+    elif asks_for_events:
+        changes["place_query"] = ""
     if parsed.max_distance_km is not None:
         changes["closer"] = parsed.closer
     explicit = request.model_dump(
-        exclude={"plan_id", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
+        exclude={"plan_id", "preview", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
     )
     if "different_plan" not in request.model_fields_set:
         explicit.pop("different_plan", None)
@@ -99,6 +107,17 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     active_request = state.request.model_copy(update=filters)
     modifiers = state.modifiers.model_copy(update=changes)
     response = await build_plan(request.plan_id, active_request, modifiers, sorted(excluded))
+    if request.preview:
+        item = response.items[0] if response.items else None
+        summary = response.voice_summary
+        if item and item.place_kind:
+            cost = "Opcja bezpłatna." if item.event.is_free else "Koszt niepotwierdzony."
+            summary = (
+                f"Propozycja: {item.event.title}. Proponowana pora "
+                f"{item.scheduled_start}–{item.scheduled_end_est}. {cost} "
+                "Godziny dostępu sprawdź przed wyjściem. Zapytaj, czy zapisać tę propozycję w planie."
+            )
+        return response.model_copy(update={"modification_applied": False, "voice_summary": summary})
     if date_changed:
         if not response.items:
             return state.response.model_copy(update={
@@ -127,7 +146,7 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
                     "Zostawiam obecny plan."
                 ),
             })
-    if "max_distance_km" in changes and not response.items:
+    if (asks_for_place or asks_for_events or "max_distance_km" in changes) and not response.items:
         return state.response.model_copy(update={
             "modification_applied": False,
             "voice_summary": f"{response.voice_summary} Zostawiam obecny plan.",

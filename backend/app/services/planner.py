@@ -27,6 +27,7 @@ from app.services.external.geocoding import (
 from app.services.external.intent_service import MEDIUM_RADIUS_KM
 from app.services.external.transit import build_transit_leg, estimate_transit_fast
 from app.services.external.weather import get_weather_for_window
+from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent, schedule_place
 from app.services.voice_formatter import build_voice_summary
 
 _FLEXIBLE_KEYWORDS = ("wystaw", "ekspozycj", "galeri", "jarmark", "targi")
@@ -109,7 +110,10 @@ async def build_plan(
         if modifiers.max_distance_km <= MEDIUM_RADIUS_KM:
             max_leg_minutes = 40
 
-    candidates = catalog.matching_events(EventSearchRequest(
+    place_query = modifiers.place_query if modifiers.place_query is not None else request.interests
+    requested_place = bool(place_intent(place_query)) or places_only_intent(place_query)
+    only_events = modifiers.place_query == "" or events_only_intent(place_query)
+    candidates = [] if requested_place else catalog.matching_events(EventSearchRequest(
         end_time=request.end_time,
         max_budget=request.max_budget,
         indoor_only=request.indoor_only,
@@ -406,6 +410,18 @@ async def build_plan(
         if event in candidates:
             candidates.remove(event)
 
+    if not items and not only_events:
+        place_item = await schedule_place(
+            place_query if requested_place else None, request, modifiers,
+            excluded_event_ids, origin, lower, upper, transport_mode, max_leg_minutes,
+        )
+        if place_item:
+            items.append(place_item)
+            known_cost = catalog.known_price(place_item.event) or 0
+            has_unknown_prices = catalog.known_price(place_item.event) is None
+            if place_item.transit_from_prev:
+                total_leg_km = place_item.transit_from_prev.distance_km
+
     # C4 Rain Plan B attachment
     for idx, item in enumerate(items):
         needs_backup = item.event.is_indoor is False or (
@@ -461,7 +477,9 @@ async def build_plan(
     )
     total = None if has_unknown_prices else known_cost
     summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost)
-    if not items and modifiers.max_distance_km is not None:
+    if requested_place and not items:
+        summary = "Nie znalazłem stałego miejsca pasującego do prośby i ustawionych ograniczeń."
+    elif not items and modifiers.max_distance_km is not None:
         travel_limit = f" i z dojazdem do {max_leg_minutes} minut" if max_leg_minutes else ""
         summary = (
             f"Nie znalazłem propozycji w promieniu {modifiers.max_distance_km:g} km"

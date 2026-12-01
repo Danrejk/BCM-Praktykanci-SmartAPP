@@ -209,7 +209,7 @@ function DeskApplicationContent() {
             `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
         )
         .join("; ");
-      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Prośby o coś blisko lub dalej obsługuj przez modify_day_plan, przekazując treść prośby jako instruction. Korzystaj z podsumowania narzędzia.`;
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Dla spaceru, kawiarni, muzeum albo prośby bez wydarzeń możesz zaproponować stałe miejsce przez search_events. Jeśli użytkownik prosi o ułożenie planu albo akceptuje propozycję, użyj modify_day_plan i podaj w instruction typ lub nazwę miejsca oraz warunki rozmówcy. Prośby o coś blisko lub dalej też przekazuj przez modify_day_plan. Korzystaj z podsumowania narzędzia.`;
     }
     return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj). Aktualne pola notesu: dzielnica="${formState.originDistrict}", godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. Jeżeli użytkownik prosi o coś blisko, dalej lub podaje promień w kilometrach, zachowaj tę prośbę w polu interests.`;
   }, [activePlan, formState, screen]);

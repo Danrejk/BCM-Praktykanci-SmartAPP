@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     ae_state: str = ""
     ae_cache_minutes: int = Field(default=60, gt=0, le=360)
     ae_auto_refresh: bool = False
+    places_auto_refresh: bool = True
     ors_api_key: SecretStr = SecretStr("")
 
     # App & CORS

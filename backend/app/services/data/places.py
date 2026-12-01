@@ -1,8 +1,10 @@
-"""Import a small OSM catalog for Oliwa and neighboring parts of Gdańsk."""
+"""Import a catalog of permanent places in the Gdańsk area."""
 
 import argparse
 import asyncio
+import logging
 import sqlite3
+import time
 from contextlib import closing
 from typing import Literal
 
@@ -15,17 +17,20 @@ from app.services.external.geocoding import USER_AGENT
 PLACE_DB = BACKEND_DIR / "places.db"
 OSM_ATTRIBUTION = "© OpenStreetMap contributors"
 OVERPASS_URL = "https://ovp.dresel.systems/api/interpreter"
-# Pilot area covers Oliwa and nearby neighborhoods, not the entire city.
+REFRESH_SECONDS = 6 * 60 * 60
+RETRY_SECONDS = 15 * 60
+logger = logging.getLogger(__name__)
 OVERPASS_QUERY = """
-[out:json][timeout:25][bbox:54.385,18.530,54.430,18.620];
+[out:json][timeout:35][bbox:54.270,18.420,54.460,18.950];
 (
   nwr["leisure"="park"]["name"]["access"!~"^(private|no|customers)$"];
   nwr["amenity"="cafe"]["name"]["access"!~"^(private|no)$"];
+  nwr["tourism"="museum"]["name"]["access"!~"^(private|no)$"];
 );
 out center;
 """
 
-PlaceKind = Literal["park", "cafe"]
+PlaceKind = Literal["park", "cafe", "museum"]
 
 
 class Place(BaseModel):
@@ -35,6 +40,9 @@ class Place(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
     opening_hours: str | None = None
+    is_free: bool | None = None
+    step_free: bool | None = None
+    is_indoor: bool | None = None
     source_url: str
 
 
@@ -61,7 +69,11 @@ def get_place(place_id: str) -> Place | None:
 
 def normalize_place(element: dict) -> Place | None:
     tags = element.get("tags", {})
-    kind = "park" if tags.get("leisure") == "park" else "cafe" if tags.get("amenity") == "cafe" else None
+    kind = next((
+        kind for tag, osm_value, kind in (
+            ("leisure", "park", "park"), ("amenity", "cafe", "cafe"), ("tourism", "museum", "museum"),
+        ) if tags.get(tag) == osm_value
+    ), None)
     element_type = element.get("type")
     osm_id = element.get("id")
     name = tags.get("name", "").strip()
@@ -75,6 +87,9 @@ def normalize_place(element: dict) -> Place | None:
         lat=location.get("lat"),
         lng=location.get("lon"),
         opening_hours=tags.get("opening_hours"),
+        is_free={"no": True, "yes": False}.get(tags.get("fee")) if kind != "cafe" else None,
+        step_free={"yes": True, "no": False}.get(tags.get("wheelchair")),
+        is_indoor=False if kind == "park" else {"yes": True, "no": False}.get(tags.get("indoor")),
         source_url=f"https://www.openstreetmap.org/{element_type}/{osm_id}",
     )
 
@@ -97,21 +112,50 @@ async def import_places(client: httpx.AsyncClient, endpoint: str = OVERPASS_URL)
             continue
         if place is not None:
             places[place.id] = place
-    counts = {kind: sum(place.kind == kind for place in places.values()) for kind in ("park", "cafe")}
+    counts = {kind: sum(place.kind == kind for place in places.values()) for kind in ("park", "cafe", "museum")}
     if not all(counts.values()):
-        raise ValueError("Overpass nie zwrócił miejsc obu typów. Zachowano poprzednią bazę.")
+        raise ValueError("Overpass nie zwrócił miejsc wszystkich typów. Zachowano poprzednią bazę.")
     with closing(_connection()) as conn, conn:
         conn.execute("DELETE FROM places")
         conn.executemany("INSERT INTO places VALUES (?, ?)", [(p.id, p.model_dump_json()) for p in places.values()])
     return counts
 
 
+def _initial_refresh_delay() -> float:
+    try:
+        modified_at = PLACE_DB.stat().st_mtime
+        with closing(_connection()) as conn:
+            has_places = conn.execute("SELECT 1 FROM places LIMIT 1").fetchone() is not None
+    except (OSError, sqlite3.Error):
+        return 0
+    if not has_places:
+        return 0
+    return max(0, min(REFRESH_SECONDS, REFRESH_SECONDS - (time.time() - modified_at)))
+
+
+async def refresh_places_periodically() -> None:
+    initial_delay = _initial_refresh_delay()
+    if initial_delay > 0:
+        await asyncio.sleep(initial_delay)
+    async with httpx.AsyncClient(timeout=55, follow_redirects=True) as client:
+        while True:
+            try:
+                counts = await import_places(client)
+                logger.info("Odświeżono katalog miejsc OSM: %s", counts)
+            except (httpx.HTTPError, ValueError, sqlite3.Error) as exc:
+                status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+                logger.warning("Błąd odświeżania katalogu miejsc: %s (%s)", type(exc).__name__, status)
+                await asyncio.sleep(RETRY_SECONDS)
+            else:
+                await asyncio.sleep(REFRESH_SECONDS)
+
+
 async def main() -> None:
-    parser = argparse.ArgumentParser(description="Import parks and cafés from an Overpass instance.")
+    parser = argparse.ArgumentParser(description="Import parks, cafés and museums from Overpass.")
     parser.add_argument("--overpass-url", default=OVERPASS_URL)
     args = parser.parse_args()
     try:
-        async with httpx.AsyncClient(timeout=40, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=55, follow_redirects=True) as client:
             print(await import_places(client, args.overpass_url))
     except httpx.HTTPStatusError as exc:
         raise SystemExit(f"Overpass: HTTP {exc.response.status_code}") from None

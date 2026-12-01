@@ -92,6 +92,7 @@ class PlanModifiers(BaseModel):
 
     date: str | None = None
     different_plan: bool = False
+    place_query: str | None = None
     closer: bool = False
     cheaper: bool = False
     max_budget: float | None = None
@@ -108,6 +109,7 @@ class PlanModifiers(BaseModel):
 
 class PlanModifyRequest(BaseModel):
     plan_id: str
+    preview: bool = False
     date: str | None = None
     different_plan: bool = False
     closer: bool | None = None
@@ -150,6 +152,8 @@ class TransitLeg(BaseModel):
 
 
 class PlanItem(BaseModel):
+    place_kind: Literal["park", "cafe", "museum"] | None = None
+    place_opening_hours: str | None = None
     order: int
     scheduled_start: str                   # HH:MM
     scheduled_end_est: str                 # HH:MM (szacowane okno w planie, jeśli event.end_time == None)

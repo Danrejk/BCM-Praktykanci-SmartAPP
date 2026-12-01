@@ -15,6 +15,7 @@ import type {
 
 import type { UiLanguage } from "../i18n/translations";
 import { readSpokenAge } from "../utils/spokenAge";
+import { isSpokenPlaceRequest } from "../utils/spokenPlaces";
 
 export interface TranscriptEntry {
   role: "user" | "agent" | "action";
@@ -171,6 +172,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const optionsRef = useRef(options);
   const presetRef = useRef<UserMode>(activePreset);
   const lastPlanIdRef = useRef<string | null>(options.activePlanId);
+  const lastUserMessageRef = useRef("");
   const lastContextSentRef = useRef<string>("");
   const pushToTalkRef = useRef<boolean>(pushToTalk);
 
@@ -222,6 +224,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     onConnect: (props?: { conversationId?: string }) => {
       setError(null);
       const cid = props?.conversationId ?? null;
+      lastUserMessageRef.current = "";
       setConversationId(cid);
       lastContextSentRef.current = "";
       const initialMuted = pushToTalkRef.current;
@@ -292,10 +295,12 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     }) => {
       const isUser = payload.role === "user" || payload.source === "user";
       if (isUser && !/[\p{L}\p{N}]/u.test(payload.message)) return;
+      if (isUser) lastUserMessageRef.current = payload.message;
       const speaker = isUser ? "user" : "agent";
       if (isUser && optionsRef.current.interactionStage === "notepad") {
         const age = readSpokenAge(payload.message);
-        if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+        const interests = isSpokenPlaceRequest(payload.message) ? payload.message : undefined;
+        if (age !== undefined || interests) optionsRef.current.onNotepadDraftUpdated?.({ age, interests });
       }
       setTranscript((prev) => [
         ...prev,
@@ -342,9 +347,28 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.category === "string"
               ? params.category.trim() || undefined
               : undefined;
+          const placeQuery = [lastUserMessageRef.current, query, category]
+            .find((text) => text && isSpokenPlaceRequest(text));
+          if (placeQuery && optionsRef.current.interactionStage !== "notepad") {
+            const planId = optionsRef.current.activePlanId || lastPlanIdRef.current;
+            if (!planId) return "Utwórz plan, żebym mógł wyszukać miejsca od Twojego punktu startu.";
+            const response = await fetch(`${apiBaseUrl}/api/plan/modify`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                plan_id: planId, preview: true, instruction: placeQuery,
+                start_time: startTime, end_time: endTime,
+                max_budget: freeOnly ? 0 : maxBudget, indoor_only: indoorOnly,
+                accessibility_needed: accessibilityNeeded,
+              }),
+            });
+            if (!response.ok) return "Nie udało się sprawdzić stałych miejsc.";
+            const proposal: DayPlanResponse = await response.json();
+            return proposal.voice_summary;
+          }
 
           if (optionsRef.current.interactionStage === "notepad") {
-            const combinedInterests = [category, query]
+            const combinedInterests = placeQuery || [category, query]
               .filter(Boolean)
               .join(", ");
             const draft: NotepadVoiceDraft = {
@@ -506,8 +530,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             params.accessibility_needed
           );
           const removeItemOrder = normalizeNumberParam(params.remove_item_order);
-          const instruction =
-            typeof params.instruction === "string"
+          const instruction = isSpokenPlaceRequest(lastUserMessageRef.current)
+            ? lastUserMessageRef.current
+            : typeof params.instruction === "string"
               ? params.instruction.trim() || undefined
               : undefined;
 
@@ -738,6 +763,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     (text: string) => {
       const cleaned = text.trim();
       if (!/[\p{L}\p{N}]/u.test(cleaned) || conversation.status !== "connected") return;
+      lastUserMessageRef.current = cleaned;
       if (optionsRef.current.interactionStage === "notepad") {
         const age = readSpokenAge(cleaned);
         if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
