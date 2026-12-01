@@ -161,3 +161,38 @@ def test_avoid_transfers_allows_short_direct_transit(tmp_path, monkeypatch):
         res = client.post("/api/plan", json={"date": DAY, "origin_district": "Orunia", "start_time": "12:00", "end_time": "20:00", "avoid_transfers": True})
         assert res.status_code == 200
         assert [i["event"]["id"] for i in res.json()["items"]] == ["near"]
+
+
+def test_multistop_fills_earlier_slots_before_high_relevance_evening(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def walk(*args, **kwargs):
+        return TransitLeg(mode="walk", duration_min=10, distance_km=0.5, route_url="https://example.test/route")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(planner, "build_transit_leg", walk)
+
+    with TestClient(app) as client:
+        afternoon = Event(
+            id="afternoon-art", title="Wystawa malarstwa", category="kultura",
+            start_time=f"{DAY}T12:30:00", end_time=f"{DAY}T14:00:00",
+            price_pln=0, venue_name="Galeria", district="Wrzeszcz",
+            lat=54.377, lng=18.606, source_name="Fixture", source_url="https://example.test/a",
+        )
+        evening_jazz = Event(
+            id="evening-jazz", title="Koncert jazzowy", category="muzyka",
+            start_time=f"{DAY}T18:00:00", end_time=f"{DAY}T19:30:00",
+            price_pln=0, venue_name="Klub", district="Wrzeszcz",
+            lat=54.378, lng=18.607, source_name="Fixture", source_url="https://example.test/b",
+        )
+        db.upsert_events([afternoon, evening_jazz])
+
+        res = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz",
+            "start_time": "12:00", "end_time": "20:00", "interests": "muzyka",
+        })
+        assert res.status_code == 200
+        assert [i["event"]["id"] for i in res.json()["items"]] == ["afternoon-art", "evening-jazz"]
