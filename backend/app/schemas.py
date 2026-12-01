@@ -111,6 +111,7 @@ class PlanModifiers(BaseModel):
 
 class PlanModifyRequest(BaseModel):
     plan_id: str
+    origin_district: str | None = None
     preview: bool = False
     date: str | None = None
     different_plan: bool = False
