@@ -88,6 +88,10 @@ export interface TranslationDictionary {
   phoneSubtitleWorkspace: string;
   phonePickUp: string;
   phoneHangUp: string;
+  startMicrophone: string;
+  stopMicrophone: string;
+  planChangePrompt: string;
+  sendPlanChange: string;
   phoneConnecting: string;
   phoneSpeaking: string;
   phoneListening: string;
@@ -278,6 +282,10 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneSubtitleWorkspace: "Rozmowa z agentem",
     phonePickUp: "Rozpocznij",
     phoneHangUp: "Zakończ",
+    startMicrophone: "Włącz mikrofon",
+    stopMicrophone: "Zakończ rozmowę",
+    planChangePrompt: "Co chcesz zmienić w planie?",
+    sendPlanChange: "Wyślij polecenie",
     phoneConnecting: "Łączenie z agentem...",
     phoneSpeaking: "Asystent mówi",
     phoneListening: "Słucham Cię...",
@@ -466,6 +474,10 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneSubtitleWorkspace: "Talk to agent",
     phonePickUp: "Start",
     phoneHangUp: "End",
+    startMicrophone: "Turn on microphone",
+    stopMicrophone: "End conversation",
+    planChangePrompt: "What would you like to change in the plan?",
+    sendPlanChange: "Send request",
     phoneConnecting: "Connecting...",
     phoneSpeaking: "Assistant speaking",
     phoneListening: "Listening...",
@@ -654,6 +666,10 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneSubtitleWorkspace: "Розмова з агентом",
     phonePickUp: "Почати",
     phoneHangUp: "Завершити",
+    startMicrophone: "Увімкнути мікрофон",
+    stopMicrophone: "Завершити розмову",
+    planChangePrompt: "Що ви хочете змінити в плані?",
+    sendPlanChange: "Надіслати запит",
     phoneConnecting: "З'єднання...",
     phoneSpeaking: "Помічник говорить",
     phoneListening: "Слухаю вас...",
@@ -843,6 +859,10 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneSubtitleWorkspace: "Rozmòwa z agentã",
     phonePickUp: "Zacznij",
     phoneHangUp: "Skùńczë",
+    startMicrophone: "Włączë mikrofón",
+    stopMicrophone: "Skùńczë rozmòwã",
+    planChangePrompt: "Co chcesz zmienic w plónie?",
+    sendPlanChange: "Wësli pòlecenié",
     phoneConnecting: "Łączenié z pòmòcnikã...",
     phoneSpeaking: "Pòmòcnik gôdô",
     phoneListening: "Słëchóm Ce...",

@@ -306,7 +306,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         }
 
         try {
-          await navigator.mediaDevices.getUserMedia({ audio: true });
+          const permissionStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          permissionStream.getTracks().forEach((track) => track.stop());
         } catch {
           throw new Error(
             "Brak dostępu do mikrofonu w przeglądarce. Zezwól na mikrofon lub skorzystaj z notesu."

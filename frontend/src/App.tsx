@@ -236,7 +236,7 @@ function DeskApplicationContent() {
   const handleModifyPlan = useCallback(
     async (mods: QuickModifyPayload) => {
       if (!activePlan) {
-        return;
+        return false;
       }
       setIsModifying(true);
       setModificationNotice(null);
@@ -249,14 +249,16 @@ function DeskApplicationContent() {
 
         if (!updated.items || updated.items.length === 0) {
           setModificationNotice(t.emptyPlanDescription);
-          return;
+          return false;
         }
 
         setActivePlan(updated);
+        return true;
       } catch (err: unknown) {
         const msg =
           err instanceof Error ? err.message : t.errorBackendDescription;
         setModificationNotice(msg);
+        return false;
       } finally {
         setIsModifying(false);
       }
@@ -347,7 +349,7 @@ function DeskApplicationContent() {
           formState={formState}
           onChangeForm={setFormState}
           onRecalculateBasePlan={() => void submitGeneratePlan()}
-          onModifyPlan={(mods) => void handleModifyPlan(mods)}
+          onModifyPlan={handleModifyPlan}
           onReplaceStop={handleReplaceSingleStop}
           onRequestAnotherPlan={handleRejectWholePlan}
           isModifying={isModifying}

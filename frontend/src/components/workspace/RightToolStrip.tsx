@@ -1,31 +1,17 @@
 import { Clock, MapPin, NotebookPen, SlidersHorizontal } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
-import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
 import type { NotepadFormState } from "../landing/CompactNotepad";
-import { CordedPhone } from "../shared/CordedPhone";
 
 export interface RightToolStripProps {
   isDrawerOpen: boolean;
   onToggleDrawer: () => void;
   formState: NotepadFormState;
-  voiceStatus: string;
-  voiceIsSpeaking: boolean;
-  voiceTranscript: TranscriptEntry[];
-  voiceError: string | null;
-  onStartVoice: () => void;
-  onStopVoice: () => void;
 }
 
 export function RightToolStrip({
   isDrawerOpen,
   onToggleDrawer,
   formState,
-  voiceStatus,
-  voiceIsSpeaking,
-  voiceTranscript,
-  voiceError,
-  onStartVoice,
-  onStopVoice,
 }: RightToolStripProps) {
   const { t, highContrast } = useUiPreferences();
 
@@ -102,18 +88,6 @@ export function RightToolStrip({
         </button>
       </section>
 
-      {/* Bottom Half: Corded Handset with Live Captions */}
-      <div className="flex-1 min-h-0">
-        <CordedPhone
-          variant="strip-compact"
-          status={voiceStatus}
-          isSpeaking={voiceIsSpeaking}
-          transcript={voiceTranscript}
-          error={voiceError}
-          onStart={onStartVoice}
-          onStop={onStopVoice}
-        />
-      </div>
     </aside>
   );
 }

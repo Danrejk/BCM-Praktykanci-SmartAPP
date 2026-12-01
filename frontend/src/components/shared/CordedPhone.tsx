@@ -11,7 +11,6 @@ import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
 
 export interface CordedPhoneProps {
-  variant: "desk-large" | "strip-compact";
   status: string;
   isSpeaking: boolean;
   transcript: TranscriptEntry[];
@@ -21,7 +20,6 @@ export interface CordedPhoneProps {
 }
 
 export function CordedPhone({
-  variant,
   status,
   isSpeaking,
   transcript,
@@ -44,183 +42,12 @@ export function CordedPhone({
     }
   }, [transcript.length]);
 
-  const recentEntries =
-    variant === "strip-compact" ? transcript.slice(-3) : transcript.slice(-5);
-  const bubbleEntries =
-    variant === "strip-compact" ? recentEntries.slice(-2) : recentEntries.slice(-3);
-
+  const bubbleEntries = transcript.slice(-3);
   const statusText = isConnecting
     ? t.phoneConnecting
-    : isConnected
-      ? isSpeaking
-        ? t.phoneSpeaking
-        : t.phoneListening
-      : variant === "desk-large"
-        ? t.phoneIdleHintStart
-        : t.phoneIdleHintWorkspace;
-
-  if (variant === "strip-compact") {
-    return (
-      <section
-        aria-label={t.phoneTitleWorkspace}
-        className={`flex flex-col justify-between h-full min-h-0 p-2.5 rounded-lg border relative overflow-y-auto desk-scroll ${
-          highContrast
-            ? "bg-white text-black border-2 border-black"
-            : "bg-desk-paper border-desk-border shadow-paper"
-        }`}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-1.5 border-b border-desk-border pb-1.5 shrink-0">
-          <div className="min-w-0">
-            <h2 className="font-serif font-bold text-xs text-desk-ink truncate">
-              {t.phoneTitleWorkspace}
-            </h2>
-          </div>
-        </div>
-
-        {/* SVG Handset + Coiled Cord Illustration */}
-        <div className="relative flex flex-col items-center justify-center my-1 shrink-0">
-          {bubbleEntries.length > 0 && (
-            <div
-              role="log"
-              aria-live="polite"
-              aria-atomic="false"
-              aria-label={t.liveCaptionsLabel}
-              className={`absolute z-10 -top-1 left-1/2 -translate-x-1/2 w-[calc(100%-0.5rem)] max-w-40 rounded-xl rounded-bl-sm border px-2 py-1.5 text-[10px] leading-snug shadow-md ${
-                highContrast
-                  ? "bg-white text-black border-2 border-black"
-                  : "bg-desk-paperAged text-desk-ink border-desk-border"
-              }`}
-            >
-              {bubbleEntries.map((entry, idx) => (
-                <p key={`${entry.timestamp}-${idx}`} className={idx > 0 ? "mt-1" : undefined}>
-                  <span className="font-bold">
-                    {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
-                  </span>
-                  <span>{entry.message}</span>
-                </p>
-              ))}
-              <div ref={captionsEndRef} />
-            </div>
-          )}
-          <svg
-            viewBox="0 0 140 88"
-            className={`w-24 h-14 shrink-0 ${bubbleEntries.length > 0 ? "mt-16" : ""}`}
-            aria-hidden="true"
-          >
-            {/* Cradle Base */}
-            <rect
-              x="28"
-              y="46"
-              width="84"
-              height="24"
-              rx="6"
-              fill={highContrast ? "#000000" : "#2b1d16"}
-            />
-            <rect
-              x="38"
-              y="38"
-              width="14"
-              height="10"
-              rx="2"
-              fill={highContrast ? "#000000" : "#8b6935"}
-            />
-            <rect
-              x="88"
-              y="38"
-              width="14"
-              height="10"
-              rx="2"
-              fill={highContrast ? "#000000" : "#8b6935"}
-            />
-
-            {/* Handset (lifted when connected) */}
-            <g
-              transform={
-                isConnected
-                  ? "translate(0, -12) rotate(-7 70 28)"
-                  : "translate(0, 0)"
-              }
-            >
-              <path
-                d="M24 28 C24 14, 116 14, 116 28 L108 38 C100 34, 92 34, 88 28 L52 28 C48 34, 40 34, 32 38 Z"
-                fill={
-                  isConnected
-                    ? highContrast
-                      ? "#991b1b"
-                      : "#9e2a1c"
-                    : highContrast
-                      ? "#1e293b"
-                      : "#3d261c"
-                }
-              />
-            </g>
-
-            {/* Coiled Spring Cord reaching bottom edge */}
-            <path
-              d="M70 70 C56 72, 84 75, 68 78 C54 81, 86 84, 70 87"
-              stroke={highContrast ? "#000000" : "#3a251a"}
-              strokeWidth="3.2"
-              fill="none"
-              strokeLinecap="round"
-            />
-          </svg>
-
-          {/* Voice Activity Indicator */}
-          {(isConnecting || isConnected) && (
-            <div
-              className="flex items-center gap-1.5 text-[11px] font-medium text-desk-ink mt-0.5 text-center"
-              aria-live="polite"
-            >
-              {isConnecting ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-desk-accent shrink-0" />
-              ) : isSpeaking ? (
-                <AudioLines className="h-3.5 w-3.5 text-desk-accent animate-pulse shrink-0" />
-              ) : (
-                <Mic className="h-3.5 w-3.5 text-emerald-700 animate-pulse shrink-0" />
-              )}
-              <span className="line-clamp-1">{statusText}</span>
-            </div>
-          )}
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="mt-1 shrink-0 rounded bg-red-50 border border-red-400 p-1.5 text-[10px] text-red-900 flex items-start gap-1"
-          >
-            <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-            <span className="line-clamp-3">{error}</span>
-          </div>
-        )}
-
-        {/* Pick up / Hang up Action Button */}
-        <button
-          type="button"
-          disabled={isConnecting}
-          onClick={isConnected ? onStop : onStart}
-          className={`mt-2 w-full shrink-0 py-2 px-2 rounded-md font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors ${
-            isConnected
-              ? "bg-slate-800 hover:bg-slate-900 text-white"
-              : "bg-desk-accent hover:bg-desk-accentHover text-white"
-          } disabled:opacity-60`}
-        >
-          {isConnected ? (
-            <>
-              <PhoneOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.phoneHangUp}</span>
-            </>
-          ) : (
-            <>
-              <PhoneCall className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t.phonePickUp}</span>
-            </>
-          )}
-        </button>
-      </section>
-    );
-  }
-
+    : isSpeaking
+      ? t.phoneSpeaking
+      : t.phoneListening;
   // Screen 1: Large Desk Telephone beside the Notepad
   return (
     <aside
@@ -413,5 +240,75 @@ export function CordedPhone({
         </button>
       </div>
     </aside>
+  );
+}
+
+export function WorkspaceHandset({ isConnected }: { isConnected: boolean }) {
+  const { highContrast } = useUiPreferences();
+  return (
+    <svg
+      viewBox="0 0 140 88"
+      className="h-20 w-28 shrink-0 drop-shadow-md"
+      stroke={highContrast ? "#ffffff" : "#c99b65"}
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
+      {/* Cradle Base */}
+      <rect
+        x="28"
+        y="46"
+        width="84"
+        height="24"
+        rx="6"
+        fill={highContrast ? "#000000" : "#2b1d16"}
+      />
+      <rect
+        x="38"
+        y="38"
+        width="14"
+        height="10"
+        rx="2"
+        fill={highContrast ? "#000000" : "#8b6935"}
+      />
+      <rect
+        x="88"
+        y="38"
+        width="14"
+        height="10"
+        rx="2"
+        fill={highContrast ? "#000000" : "#8b6935"}
+      />
+
+      {/* Handset (lifted when connected) */}
+      <g
+        transform={
+          isConnected
+            ? "translate(0, -12) rotate(-7 70 28)"
+            : "translate(0, 0)"
+        }
+      >
+        <path
+          d="M24 28 C24 14, 116 14, 116 28 L108 38 C100 34, 92 34, 88 28 L52 28 C48 34, 40 34, 32 38 Z"
+          fill={
+            isConnected
+              ? highContrast
+                ? "#991b1b"
+                : "#9e2a1c"
+              : highContrast
+                ? "#1e293b"
+                : "#3d261c"
+          }
+        />
+      </g>
+
+      {/* Coiled Spring Cord reaching bottom edge */}
+      <path
+        d="M70 70 C56 72, 84 75, 68 78 C54 81, 86 84, 70 87"
+        stroke={highContrast ? "#ffffff" : "#c99b65"}
+        strokeWidth="3.2"
+        fill="none"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
