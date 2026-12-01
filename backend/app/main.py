@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import db
 from app.config import get_settings
-from app.routers import events, plan, voice, weather
+from app.routers import events, places, plan, voice, weather
 from app.services.data.ingest import run_allevents_refresh
 
 settings = get_settings()
@@ -49,6 +49,7 @@ app.include_router(voice.router)
 app.include_router(weather.router)
 
 app.include_router(events.router)
+app.include_router(places.router)
 app.include_router(plan.router)
 
 

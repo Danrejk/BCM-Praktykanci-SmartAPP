@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   Accessibility,
   Building2,
@@ -20,7 +21,6 @@ import {
   isSafeHttpUrl,
 } from "../../utils/formatters";
 import type { ResolvedPlanStop } from "./PostcardColumn";
-import { TransitConnector } from "./TransitConnector";
 
 export interface EventDetailSheetProps {
   stop: ResolvedPlanStop;
@@ -52,9 +52,9 @@ export function EventDetailSheet({
     noData: t.noData,
   };
 
-  const a11yRows = [
+  const a11yTiles = [
     {
-      label: t.a11yStepFreeLabel,
+      label: t.a11yStepFreeShort,
       value: formatTriStateBoolean(
         displayedEvent.accessibility?.step_free,
         triLabels
@@ -68,24 +68,17 @@ export function EventDetailSheet({
       ),
     },
     {
-      label: t.a11yToiletLabel,
+      label: t.a11yToiletShort,
       value: formatTriStateBoolean(
         displayedEvent.accessibility?.accessible_toilet,
         triLabels
       ),
     },
     {
-      label: t.a11yInductionLoopLabel,
+      label: t.a11yInductionLoopShort,
       value: formatTriStateBoolean(
         displayedEvent.accessibility?.induction_loop,
         triLabels
-      ),
-    },
-    {
-      label: t.a11yNotesLabel,
-      value: formatNullableText(
-        displayedEvent.accessibility?.notes,
-        t.noData
       ),
     },
   ];
@@ -97,239 +90,301 @@ export function EventDetailSheet({
         ? t.cardOutdoorTag
         : t.noData;
 
-  return (
-    <aside
-      role="dialog"
-      aria-modal="false"
-      aria-label={displayedEvent.title}
-      className={`absolute left-6 top-14 bottom-6 w-[480px] max-w-[calc(100%-3rem)] z-[1100] rounded-xl flex flex-col overflow-hidden border ${
-        highContrast
-          ? "bg-white text-black border-4 border-black"
-          : "bg-desk-paper text-desk-ink border-2 border-desk-border shadow-lifted"
+  const priceDisplay = formatPrice(
+    displayedEvent.price_pln,
+    displayedEvent.is_free,
+    {
+      free: t.freePrice,
+      noData: t.noData,
+      currency: t.currencyPln,
+    }
+  );
+
+  const officialEndDisplay = formatEventTime(displayedEvent.end_time, t.noData);
+  const notesDisplay = formatNullableText(
+    displayedEvent.accessibility?.notes,
+    t.noData
+  );
+
+  const modalContent = (
+    <div
+      onClick={onClose}
+      aria-label={t.detailBackdropCloseAria}
+      className={`fixed inset-0 z-[2000] flex items-center justify-center p-4 postcard-backdrop-enter ${
+        highContrast ? "bg-black/80" : "bg-black/60 backdrop-blur-[2px]"
       }`}
     >
-      {/* Header Bar */}
-      <div
-        className={`px-5 py-3.5 border-b flex items-start justify-between gap-3 shrink-0 ${
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={displayedEvent.title}
+        onClick={(e) => e.stopPropagation()}
+        className={`w-[760px] max-w-[94vw] postcard-modal-ratio max-h-[92vh] overflow-hidden rounded-xl postcard-modal-enter border ${
           highContrast
-            ? "bg-slate-100 border-b-2 border-black"
-            : "bg-desk-paperAged border-desk-border"
+            ? "bg-white text-black border-4 border-black"
+            : "bg-desk-paper text-desk-ink border-2 border-desk-border shadow-lifted"
         }`}
       >
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-desk-accent text-white text-xs font-bold">
-              {item.order}
-            </span>
-            <span className="px-2 py-0.5 rounded text-xs font-serif font-bold uppercase border border-dashed border-desk-stamp text-desk-stamp">
-              {formatNullableText(displayedEvent.category, t.noData)}
-            </span>
-            <span className="inline-flex items-center gap-1 text-xs text-desk-inkMuted">
-              {displayedEvent.is_indoor === true ? (
-                <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Trees className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>{indoorStatus}</span>
-            </span>
-          </div>
-
-          <h2 className="font-serif font-bold text-lg text-desk-ink leading-snug">
-            {displayedEvent.title}
-          </h2>
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t.detailCloseButton}
-          className={`p-1.5 rounded-md border shrink-0 transition-colors ${
-            highContrast
-              ? "bg-white text-black border-black hover:bg-slate-200"
-              : "bg-desk-paper text-desk-ink border-desk-border hover:bg-white"
-          }`}
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Scrollable Dossier Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto desk-scroll p-5 space-y-4 text-xs">
-        {/* Schedule & Price Summary */}
-        <section className="rounded-lg border border-desk-border bg-white/75 p-3 space-y-1.5">
-          <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5 text-desk-accent" aria-hidden="true" />
-            <span>{t.detailScheduleHeading}</span>
-          </h3>
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div>
-              <span className="text-desk-inkMuted">{t.cardScheduledWindow}: </span>
-              <strong className="font-mono">
-                {item.scheduled_start} – {item.scheduled_end_est}
-              </strong>
-            </div>
-            <div>
-              <span className="text-desk-inkMuted">{t.cardOfficialEnd}: </span>
-              <strong>{formatEventTime(displayedEvent.end_time, t.noData)}</strong>
-            </div>
-            <div className="col-span-2 flex items-center gap-1.5">
-              <Coins className="h-3.5 w-3.5 text-desk-brass" aria-hidden="true" />
-              <span className="text-desk-inkMuted">{t.cardPriceLabel}: </span>
-              <strong className="text-sm">
-                {formatPrice(
-                  displayedEvent.price_pln,
-                  displayedEvent.is_free,
-                  {
-                    free: t.freePrice,
-                    noData: t.noData,
-                    currency: t.currencyPln,
-                  }
-                )}
-              </strong>
-            </div>
-          </div>
-        </section>
-
-        {/* Full Event Description */}
-        <section>
-          <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[11px] mb-1">
-            {t.detailDescriptionHeading}
-          </h3>
-          <p className="text-sm text-desk-ink leading-relaxed whitespace-pre-line">
-            {formatNullableText(displayedEvent.description, t.noData)}
-          </p>
-        </section>
-
-        {/* Venue, Exact Address, District & Transit Leg */}
-        <section className="rounded-lg border border-desk-border bg-white/75 p-3 space-y-2">
-          <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 text-desk-stamp" aria-hidden="true" />
-            <span>{t.detailLocationHeading}</span>
-          </h3>
-          <div className="space-y-1">
-            <div>
-              <span className="text-desk-inkMuted">{t.cardVenueLabel}: </span>
-              <strong>{displayedEvent.venue_name}</strong>
-            </div>
-            <div>
-              <span className="text-desk-inkMuted">{t.detailAddressLabel}: </span>
-              <strong>
-                {formatNullableText(displayedEvent.address, t.noData)}
-              </strong>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span>
-                <span className="text-desk-inkMuted">
-                  {t.detailDistrictLabel}:{" "}
-                </span>
-                <strong>
-                  {formatNullableText(displayedEvent.district, t.noData)}
-                </strong>
-              </span>
-              <span>
-                <span className="text-desk-inkMuted">
-                  {t.cardDistanceLabel}:{" "}
-                </span>
-                <strong>
-                  {formatDistance(displayedEvent.distance_km, t.noData)}
-                </strong>
-              </span>
-            </div>
-          </div>
-
-          <TransitConnector
-            leg={item.transit_from_prev}
-            breakBeforeMin={item.break_before_min}
-            isFirstItem={item.order === 1}
-          />
-        </section>
-
-        {/* Full C3 Architectural Accessibility Matrix */}
-        <section className="rounded-lg border border-desk-border bg-white/75 p-3">
-          <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[11px] flex items-center gap-1.5 mb-2">
-            <Accessibility
-              className="h-4 w-4 text-desk-accent"
-              aria-hidden="true"
-            />
-            <span>{t.detailAccessibilityHeading}</span>
-          </h3>
-
-          <dl className="divide-y divide-desk-border/70">
-            {a11yRows.map((row) => (
-              <div
-                key={row.label}
-                className="py-1.5 flex items-start justify-between gap-3"
-              >
-                <dt className="text-desk-inkMuted">{row.label}</dt>
-                <dd className="font-semibold text-desk-ink text-right">
-                  {row.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        {/* Rain Backup Option (C4 Plan B) */}
-        {item.backup_indoor_event && (
-          <section
-            className={`rounded-lg border p-3 space-y-2 ${
-              highContrast
-                ? "bg-slate-100 border-2 border-black"
-                : "bg-[#edf3f7] border-[#b7cad8]"
+        <div className="grid grid-cols-[1.1fr_0.9fr] h-full p-5 gap-5">
+          {/* Left Column: Header + Time/Price + Clamped Description + Location */}
+          <div
+            className={`flex flex-col min-h-0 pr-5 border-r border-dashed ${
+              highContrast ? "border-black" : "border-desk-border"
             }`}
           >
-            <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-              <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.detailBackupHeading}</span>
-            </h3>
-            <p className="font-semibold text-desk-ink">
-              {isUsingRainBackup
-                ? item.event.title
-                : item.backup_indoor_event.title}{" "}
-              —{" "}
-              <span className="font-normal text-desk-inkMuted">
-                {isUsingRainBackup
-                  ? item.event.venue_name
-                  : item.backup_indoor_event.venue_name}
-              </span>
-            </p>
-            <button
-              type="button"
-              onClick={onToggleRainBackup}
-              className="px-3 py-1.5 rounded bg-sky-900 hover:bg-sky-950 text-white font-semibold text-xs transition-colors"
+            {/* 1. Header */}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                <span
+                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold shrink-0 ${
+                    highContrast
+                      ? "bg-black text-white"
+                      : "bg-desk-accent text-white"
+                  }`}
+                >
+                  {item.order}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded text-xs font-serif font-bold uppercase border border-dashed ${
+                    highContrast
+                      ? "bg-white text-black border-black"
+                      : "border-desk-stamp text-desk-stamp"
+                  }`}
+                >
+                  {formatNullableText(displayedEvent.category, t.noData)}
+                </span>
+              </div>
+
+              <h2 className="font-serif font-bold text-lg text-desk-ink leading-tight line-clamp-2">
+                {displayedEvent.title}
+              </h2>
+            </div>
+
+            {/* 2. Compact Time & Price Bar */}
+            <div
+              className={`mt-3 rounded-lg border p-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                highContrast
+                  ? "bg-white border-2 border-black"
+                  : "bg-desk-paperAged/70 border-desk-border"
+              }`}
             >
-              {isUsingRainBackup
-                ? t.detailRestorePrimaryButton
-                : t.detailUseBackupButton}
-            </button>
-          </section>
-        )}
-      </div>
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-center gap-1.5 font-mono font-bold text-desk-ink">
+                  <Clock
+                    className="h-3.5 w-3.5 text-desk-accent shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {item.scheduled_start} – {item.scheduled_end_est}
+                  </span>
+                </div>
+                <div className="text-[11px] text-desk-inkMuted">
+                  ({t.cardOfficialEnd}: {officialEndDisplay})
+                </div>
+              </div>
 
-      {/* Footer with Mandatory Source Link */}
-      <div
-        className={`px-5 py-3 border-t flex items-center justify-between gap-3 shrink-0 ${
-          highContrast
-            ? "bg-slate-100 border-t-2 border-black"
-            : "bg-desk-paperAged border-desk-border"
-        }`}
-      >
-        <span className="text-xs text-desk-inkMuted truncate">
-          {t.cardSourceLabel}: <strong>{displayedEvent.source_name}</strong>
-        </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Coins
+                  className="h-3.5 w-3.5 text-desk-brass shrink-0"
+                  aria-hidden="true"
+                />
+                <strong className="text-sm text-desk-ink">
+                  {priceDisplay}
+                </strong>
+              </div>
+            </div>
 
-        {isSafeHttpUrl(displayedEvent.source_url) && (
-          <a
-            href={displayedEvent.source_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-lg bg-desk-accent hover:bg-desk-accentHover text-white font-semibold text-xs inline-flex items-center gap-1.5 shrink-0 transition-colors"
-          >
-            <span>{t.detailVisitSourceButton}</span>
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-        )}
-      </div>
-    </aside>
+            {/* 3. Description (clamped, zero scrollbar) */}
+            <section className="mt-3 min-h-0">
+              <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[11px] mb-1">
+                {t.detailDescriptionHeading}
+              </h3>
+              <p className="text-sm text-desk-ink leading-snug line-clamp-5">
+                {formatNullableText(displayedEvent.description, t.noData)}
+              </p>
+            </section>
+
+            {/* 4. Location at Bottom */}
+            <section
+              className={`mt-auto pt-2.5 border-t text-xs space-y-1 ${
+                highContrast ? "border-black" : "border-desk-border"
+              }`}
+            >
+              <div className="flex items-start gap-1.5 min-w-0">
+                <MapPin
+                  className="h-3.5 w-3.5 text-desk-stamp shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <span className="line-clamp-1">
+                  <strong>{displayedEvent.venue_name}</strong>
+                </span>
+              </div>
+
+              <div className="text-desk-inkMuted line-clamp-1">
+                {t.detailAddressLabel}:{" "}
+                <strong className="text-desk-ink">
+                  {formatNullableText(displayedEvent.address, t.noData)}
+                </strong>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="truncate text-desk-inkMuted">
+                  {t.detailDistrictLabel}:{" "}
+                  <strong className="text-desk-ink">
+                    {formatNullableText(displayedEvent.district, t.noData)}
+                  </strong>
+                </span>
+                <span className="shrink-0 text-desk-inkMuted">
+                  <strong className="text-desk-ink">
+                    {formatDistance(displayedEvent.distance_km, t.noData)}
+                  </strong>
+                </span>
+                <span className="inline-flex items-center gap-1 shrink-0 text-desk-inkMuted">
+                  {displayedEvent.is_indoor === true ? (
+                    <Building2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Trees className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{indoorStatus}</span>
+                </span>
+              </div>
+            </section>
+          </div>
+
+          {/* Right Column: A11y Matrix 2x2 + Notes + Optional Plan B + Footer */}
+          <div className="flex flex-col justify-between h-full min-h-0">
+            {/* 1. Top Bar */}
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[11px] flex items-center gap-1.5 pt-1">
+                <Accessibility
+                  className="h-4 w-4 text-desk-accent shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{t.detailAccessibilityHeading}</span>
+              </h3>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t.detailCloseButton}
+                className={`p-1.5 rounded-md border shrink-0 transition-colors ${
+                  highContrast
+                    ? "bg-white text-black border-2 border-black hover:bg-slate-200"
+                    : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-white"
+                }`}
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* 2. C3 Matrix 2x2 + Notes */}
+            <section className="my-2 space-y-2 min-w-0">
+              <div className="grid grid-cols-2 gap-1.5 text-xs">
+                {a11yTiles.map((tile) => (
+                  <div
+                    key={tile.label}
+                    className={`rounded border px-2 py-1.5 min-w-0 ${
+                      highContrast
+                        ? "bg-white border-2 border-black"
+                        : "bg-desk-paperAged/60 border-desk-border"
+                    }`}
+                  >
+                    <div className="text-[10px] text-desk-inkMuted truncate">
+                      {tile.label}
+                    </div>
+                    <div className="font-semibold text-desk-ink truncate">
+                      {tile.value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div
+                className={`rounded border px-2.5 py-1.5 text-xs ${
+                  highContrast
+                    ? "bg-white border-2 border-black"
+                    : "bg-desk-paperAged/60 border-desk-border"
+                }`}
+              >
+                <span className="text-[10px] uppercase tracking-wider text-desk-inkMuted font-semibold block">
+                  {t.a11yNotesLabel}
+                </span>
+                <p className="text-desk-ink line-clamp-2 leading-snug">
+                  {notesDisplay}
+                </p>
+              </div>
+            </section>
+
+            {/* 3. Optional Plan B Box */}
+            {item.backup_indoor_event && (
+              <section
+                className={`rounded-lg border p-2.5 space-y-1.5 text-xs ${
+                  highContrast
+                    ? "bg-white border-2 border-black"
+                    : "bg-[#edf3f7] border-[#b7cad8]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-desk-ink uppercase tracking-wider text-[10px] inline-flex items-center gap-1">
+                    <Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{t.detailBackupHeading}</span>
+                  </span>
+                </div>
+                <p className="font-semibold text-desk-ink line-clamp-1">
+                  {isUsingRainBackup
+                    ? item.event.title
+                    : item.backup_indoor_event.title}
+                </p>
+                <button
+                  type="button"
+                  onClick={onToggleRainBackup}
+                  className={`w-full px-2.5 py-1 rounded font-semibold text-[11px] transition-colors ${
+                    highContrast
+                      ? "bg-black text-white hover:bg-slate-800"
+                      : "bg-sky-900 hover:bg-sky-950 text-white"
+                  }`}
+                >
+                  {isUsingRainBackup
+                    ? t.detailRestorePrimaryButton
+                    : t.detailUseBackupButton}
+                </button>
+              </section>
+            )}
+
+            {/* 4. Footer */}
+            <div
+              className={`mt-auto pt-2.5 border-t flex items-center justify-between gap-2 ${
+                highContrast ? "border-black" : "border-desk-border"
+              }`}
+            >
+              <span className="text-xs text-desk-inkMuted truncate min-w-0">
+                {t.cardSourceLabel}:{" "}
+                <strong className="text-desk-ink">
+                  {displayedEvent.source_name}
+                </strong>
+              </span>
+
+              {isSafeHttpUrl(displayedEvent.source_url) && (
+                <a
+                  href={displayedEvent.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`px-3 py-1.5 rounded-lg font-semibold text-xs inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+                    highContrast
+                      ? "bg-black text-white hover:bg-slate-800"
+                      : "bg-desk-accent hover:bg-desk-accentHover text-white"
+                  }`}
+                >
+                  <span>{t.detailVisitSourceButton}</span>
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
   );
+
+  return createPortal(modalContent, document.body);
 }

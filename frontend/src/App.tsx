@@ -57,6 +57,7 @@ function DeskApplicationContent() {
     t,
     userMode,
     domesticProfile,
+    setDomesticProfile,
     savedOriginDistrict,
     setSavedOriginDistrict,
   } = useUiPreferences();
@@ -113,9 +114,15 @@ function DeskApplicationContent() {
   const handleNotepadVoiceDraft = useCallback(
     (draft: NotepadVoiceDraft) => {
       const updatedKeys = new Set<string>();
+      const age = draft.age;
+      if (age !== undefined && age >= 60) setDomesticProfile("senior");
 
       setFormState((prev) => {
         const next = { ...prev };
+        if (age !== undefined) {
+          next.age = age;
+          updatedKeys.add("age");
+        }
 
         if (draft.origin_district && draft.origin_district.trim()) {
           next.originDistrict = draft.origin_district.trim();
@@ -159,13 +166,17 @@ function DeskApplicationContent() {
           next.indoorOnly = draft.indoor_only;
         }
 
+        if (age !== undefined && age >= 60) {
+          next.avoidTransfers = true;
+          next.accessibilityNeeded = true;
+        }
         return next;
       });
 
       setHighlightedFields(updatedKeys);
       setVoiceFilledBanner(true);
     },
-    [setSavedOriginDistrict]
+    [setDomesticProfile, setSavedOriginDistrict]
   );
 
   const handleVoicePlanUpdated = useCallback((plan: DayPlanResponse) => {

@@ -8,7 +8,7 @@ from app import db
 from app.config import get_settings
 from app.schemas import Event, EventSearchRequest, EventSearchResponse
 from app.services import event_catalog as catalog
-from app.services.data.ingest import SOURCE
+from app.services.data.sources.allevents import SOURCE
 from app.services.voice_formatter import build_events_voice_summary
 
 router = APIRouter(prefix="/api/events", tags=["events"])
@@ -25,19 +25,32 @@ class EventSourceStatus(BaseModel):
 
 @router.get("/sources", response_model=list[EventSourceStatus])
 def event_sources() -> list[EventSourceStatus]:
+    """List visible catalog sources and the status of the AllEvents feed."""
     settings = get_settings()
     success, failure, expires = db.event_refresh_times(SOURCE)
     status = "unavailable"
     if expires is not None and expires > datetime.now(UTC).timestamp():
         status = "stale" if failure is not None and (success is None or failure > success) else "fresh"
-    return [EventSourceStatus(
+    allevents = EventSourceStatus(
         source_name=SOURCE,
         auto_refresh=settings.ae_auto_refresh and bool(settings.ae_api_key.get_secret_value()),
         status=status,
         last_success_at=datetime.fromtimestamp(success, UTC) if success is not None else None,
         last_failure_at=datetime.fromtimestamp(failure, UTC) if failure is not None else None,
         expires_at=datetime.fromtimestamp(expires, UTC) if expires is not None else None,
-    )]
+    )
+    sources = [allevents]
+    for source in db.list_event_sources():
+        if source != SOURCE:
+            sources.append(EventSourceStatus(
+                source_name=source,
+                auto_refresh=False,
+                status="fresh",
+                last_success_at=None,
+                last_failure_at=None,
+                expires_at=None,
+            ))
+    return sources
 
 
 @router.post("/search", response_model=EventSearchResponse)
