@@ -25,6 +25,8 @@ REQUEST_FILTERS = {
     "avoid_transfers",
     "accessibility_needed",
     "transport_mode",
+    "has_transit_pass",
+    "transit_discount_pct",
 }
 START_CHANGE = re.compile(
     r"^(?:proszę\s+)?(?:zmie[nń](?:my)?\s+(?:punkt\s+)?start(?:owy)?\s+na\s+"

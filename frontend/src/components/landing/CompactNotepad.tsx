@@ -1,17 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { type FormEvent } from "react";
 import {
   CalendarClock,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Coins,
-  Minus,
-  Plus,
-  SlidersHorizontal,
   Sparkles,
   Stamp,
-  UserCheck,
+  UserRound,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import {
@@ -19,25 +14,16 @@ import {
   getWarsawTodayIso,
   nextWeekdayIso,
 } from "../../utils/dateUtils";
-import { DEFAULT_ORIGIN_DISTRICT } from "../../utils/gdanskDistricts";
-import { LocationSelector, type OriginCoords } from "./LocationSelector";
 
 export const BUDGET_UNLIMITED_STEP = 210;
 
 export interface NotepadFormState {
-  originDistrict: string;
-  originCoords?: OriginCoords;
   date: string;
-  age: number;
   startTime: string;
   endTime: string;
   budgetSlider: number; // 0..210, where 210 means unlimited (max_budget = null)
   selectedCategories: string[];
   customInterest: string;
-  accessibilityNeeded: boolean;
-  avoidTransfers: boolean;
-  withChildren: boolean;
-  indoorOnly: boolean;
 }
 
 export const INTEREST_CATEGORIES = [
@@ -105,6 +91,7 @@ export interface CompactNotepadProps {
   formState: NotepadFormState;
   onChange: (updater: (prev: NotepadFormState) => NotepadFormState) => void;
   onSubmit: () => void;
+  onOpenProfile?: () => void;
   isSubmitting?: boolean;
   voiceFilledBanner?: boolean;
   highlightedFields?: ReadonlySet<string>;
@@ -116,37 +103,14 @@ export function CompactNotepad({
   formState,
   onChange,
   onSubmit,
+  onOpenProfile,
   isSubmitting = false,
   voiceFilledBanner = false,
   highlightedFields,
   compactMode = false,
   submitLabelOverride,
 }: CompactNotepadProps) {
-  const { t, highContrast } = useUiPreferences();
-  const [moreOpen, setMoreOpen] = useState<boolean>(
-    formState.accessibilityNeeded ||
-      formState.avoidTransfers ||
-      formState.withChildren ||
-      formState.indoorOnly
-  );
-
-  useEffect(() => {
-    if (
-      formState.accessibilityNeeded ||
-      formState.avoidTransfers ||
-      formState.withChildren ||
-      formState.indoorOnly ||
-      highlightedFields?.has("more_options")
-    ) {
-      setMoreOpen(true);
-    }
-  }, [
-    formState.accessibilityNeeded,
-    formState.avoidTransfers,
-    formState.withChildren,
-    formState.indoorOnly,
-    highlightedFields,
-  ]);
+  const { t, highContrast, profile } = useUiPreferences();
 
   const validHours = isTimeWindowValid(formState.startTime, formState.endTime);
   const todayIso = getWarsawTodayIso();
@@ -156,14 +120,6 @@ export function CompactNotepad({
     { label: t.dateSaturday, value: nextWeekdayIso(todayIso, 6) },
     { label: t.dateSunday, value: nextWeekdayIso(todayIso, 0) },
   ];
-
-  const handleAgeUpdate = (rawAge: number) => {
-    const clamped = Math.max(1, Math.min(120, Math.round(rawAge)));
-    onChange((prev) => ({
-      ...prev,
-      age: clamped,
-    }));
-  };
 
   const toggleCategory = (catKey: string) => {
     onChange((prev) => {
@@ -185,22 +141,35 @@ export function CompactNotepad({
     return `${t.budgetUpTo} ${sliderVal} ${t.currencyPln}`;
   };
 
+  const transportLabel = (() => {
+    if (profile.transportMode === "car") return t.transitCar;
+    if (profile.transportMode === "bike") return t.transitBike;
+    if (profile.transportMode === "walk") return t.transitWalk;
+    if (profile.hasTransitPass) {
+      return `${t.transitPublic} (${t.profileSummaryPass})`;
+    }
+    if (profile.transitDiscountPct > 0) {
+      return `${t.transitPublic} (${t.profileSummaryDiscount} ${profile.transitDiscountPct}%)`;
+    }
+    return t.transitPublic;
+  })();
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!validHours || isSubmitting) {
       return;
-    }
-    if (!formState.originDistrict.trim()) {
-      onChange((prev) => ({
-        ...prev,
-        originDistrict: DEFAULT_ORIGIN_DISTRICT,
-      }));
     }
     onSubmit();
   };
 
   const isFieldHighlighted = (field: string) =>
     Boolean(highlightedFields?.has(field));
+
+  const isProfileHighlighted =
+    isFieldHighlighted("profile") ||
+    isFieldHighlighted("origin_district") ||
+    isFieldHighlighted("age") ||
+    isFieldHighlighted("more_options");
 
   const fieldBoxClass = (highlighted: boolean) =>
     `rounded-lg p-2.5 border transition-colors ${
@@ -265,155 +234,106 @@ export function CompactNotepad({
       )}
 
       <div className="space-y-3">
-        {/* Field 1: Origin Location (District / GPS / Custom Address) */}
-        <LocationSelector
-          value={formState.originDistrict}
-          onChange={(nextOrigin, originCoords) =>
-            onChange((prev) => ({ ...prev, originDistrict: nextOrigin, originCoords }))
-          }
-          highlighted={isFieldHighlighted("origin_district")}
-          compact={compactMode}
-        />
-
-        {/* Row of Field 2 (Age) + Field 3 (Hours From - To) */}
+        {/* Compact 1-Line Profile Summary Pill */}
         <div
-          className={
-            compactMode ? "grid grid-cols-1 gap-3" : "grid grid-cols-12 gap-3"
-          }
+          className={`rounded-lg px-3 py-2 border flex items-center justify-between gap-2 transition-colors ${
+            isProfileHighlighted
+              ? highContrast
+                ? "border-2 border-blue-700 bg-amber-50"
+                : "border-amber-500 bg-amber-50/80 ring-2 ring-amber-400/50"
+              : highContrast
+                ? "border-black bg-slate-50"
+                : "border-desk-border bg-desk-paperAged/75"
+          }`}
         >
-          {/* Field 2: Age (Numeric + Stepper) */}
-          <div
-            className={`${compactMode ? "" : "col-span-5"} ${fieldBoxClass(
-              isFieldHighlighted("age")
-            )}`}
-          >
-            <label
-              htmlFor="notepad-age-input"
-              className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-1.5"
+          <div className="flex items-center gap-2 min-w-0 text-xs text-desk-ink">
+            <UserRound
+              className="h-3.5 w-3.5 text-desk-stamp shrink-0"
+              aria-hidden="true"
+            />
+            <span className="truncate font-medium">
+              {profile.originDistrict} · {profile.age} {t.profileSummaryYears} ·{" "}
+              {transportLabel}
+            </span>
+          </div>
+
+          {onOpenProfile && (
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              className={`shrink-0 px-2.5 py-1 rounded text-xs font-semibold border transition-colors ${
+                highContrast
+                  ? "bg-white text-black border-black hover:bg-slate-200"
+                  : "bg-desk-paper text-desk-stamp border-desk-border hover:bg-white"
+              }`}
             >
-              <UserCheck className="h-3.5 w-3.5 text-desk-accent shrink-0" aria-hidden="true" />
-              <span>{t.fieldAgeLabel}</span>
-            </label>
+              {t.profileEditButton}
+            </button>
+          )}
+        </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                aria-label={t.ageDecreaseAria}
-                onClick={() => handleAgeUpdate(formState.age - 1)}
-                className={`p-1.5 rounded border ${
-                  highContrast
-                    ? "bg-white text-black border-black hover:bg-slate-100"
-                    : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
-                }`}
-              >
-                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+        {/* Field 1: Time Window (From - To) */}
+        <div className={fieldBoxClass(isFieldHighlighted("hours"))}>
+          <span className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-1.5">
+            <Clock className="h-3.5 w-3.5 text-desk-accent shrink-0" aria-hidden="true" />
+            <span>{t.fieldHoursLabel}</span>
+          </span>
 
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-1.5 text-xs text-desk-inkMuted flex-1">
+              <span>{t.hoursFrom}</span>
               <input
-                id="notepad-age-input"
-                type="number"
-                min={1}
-                max={120}
-                value={formState.age}
-                onChange={(e) => {
-                  const parsed = Number.parseInt(e.target.value, 10);
-                  if (Number.isFinite(parsed)) {
-                    handleAgeUpdate(parsed);
-                  }
-                }}
-                className={`w-16 text-center rounded px-2 py-1 text-sm font-semibold border ${
+                aria-label={t.hoursFrom}
+                type="time"
+                value={formState.startTime}
+                onChange={(e) =>
+                  onChange((prev) => ({
+                    ...prev,
+                    startTime: e.target.value,
+                  }))
+                }
+                className={`w-full rounded px-2 py-1 text-sm font-mono border ${
                   highContrast
                     ? "bg-white text-black border-2 border-black"
                     : "bg-desk-paper text-desk-ink border-desk-border"
                 }`}
               />
+            </label>
 
-              <button
-                type="button"
-                aria-label={t.ageIncreaseAria}
-                onClick={() => handleAgeUpdate(formState.age + 1)}
-                className={`p-1.5 rounded border ${
+            <span className="text-desk-inkMuted font-bold">–</span>
+
+            <label className="flex items-center gap-1.5 text-xs text-desk-inkMuted flex-1">
+              <span>{t.hoursTo}</span>
+              <input
+                aria-label={t.hoursTo}
+                type="time"
+                value={formState.endTime}
+                onChange={(e) =>
+                  onChange((prev) => ({
+                    ...prev,
+                    endTime: e.target.value,
+                  }))
+                }
+                className={`w-full rounded px-2 py-1 text-sm font-mono border ${
                   highContrast
-                    ? "bg-white text-black border-black hover:bg-slate-100"
-                    : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
+                    ? "bg-white text-black border-2 border-black"
+                    : "bg-desk-paper text-desk-ink border-desk-border"
                 }`}
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-
-              <span className="text-xs text-desk-inkMuted ml-1">
-                {t.fieldAgeUnit}
-              </span>
-            </div>
+              />
+            </label>
           </div>
 
-          {/* Field 3: Time Window (From - To) */}
-          <div
-            className={`${compactMode ? "" : "col-span-7"} ${fieldBoxClass(
-              isFieldHighlighted("hours")
-            )}`}
-          >
-            <span className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-1.5">
-              <Clock className="h-3.5 w-3.5 text-desk-accent shrink-0" aria-hidden="true" />
-              <span>{t.fieldHoursLabel}</span>
-            </span>
-
-            <div className="flex items-center gap-2">
-              <label className="flex items-center gap-1.5 text-xs text-desk-inkMuted flex-1">
-                <span>{t.hoursFrom}</span>
-                <input
-                  aria-label={t.hoursFrom}
-                  type="time"
-                  value={formState.startTime}
-                  onChange={(e) =>
-                    onChange((prev) => ({
-                      ...prev,
-                      startTime: e.target.value,
-                    }))
-                  }
-                  className={`w-full rounded px-2 py-1 text-sm font-mono border ${
-                    highContrast
-                      ? "bg-white text-black border-2 border-black"
-                      : "bg-desk-paper text-desk-ink border-desk-border"
-                  }`}
-                />
-              </label>
-
-              <span className="text-desk-inkMuted font-bold">–</span>
-
-              <label className="flex items-center gap-1.5 text-xs text-desk-inkMuted flex-1">
-                <span>{t.hoursTo}</span>
-                <input
-                  aria-label={t.hoursTo}
-                  type="time"
-                  value={formState.endTime}
-                  onChange={(e) =>
-                    onChange((prev) => ({
-                      ...prev,
-                      endTime: e.target.value,
-                    }))
-                  }
-                  className={`w-full rounded px-2 py-1 text-sm font-mono border ${
-                    highContrast
-                      ? "bg-white text-black border-2 border-black"
-                      : "bg-desk-paper text-desk-ink border-desk-border"
-                  }`}
-                />
-              </label>
-            </div>
-
-            {!validHours && (
-              <p
-                role="alert"
-                className="mt-1.5 text-[11px] font-semibold text-red-700"
-              >
-                {t.hoursValidationError}
-              </p>
-            )}
-          </div>
+          {!validHours && (
+            <p
+              role="alert"
+              className="mt-1.5 text-[11px] font-semibold text-red-700"
+            >
+              {t.hoursValidationError}
+            </p>
+          )}
         </div>
 
-        {/* Date Selector (Today / Tomorrow / Weekend / Calendar) */}
+        {/* Field 2: Date Selector (Today / Tomorrow / Weekend / Calendar) */}
         <div className={fieldBoxClass(isFieldHighlighted("date"))}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label
@@ -475,7 +395,7 @@ export function CompactNotepad({
           </div>
         </div>
 
-        {/* Field 4: Budget Slider */}
+        {/* Field 3: Budget Slider */}
         <div className={fieldBoxClass(isFieldHighlighted("max_budget"))}>
           <div className="flex items-center justify-between gap-2 mb-1">
             <label
@@ -522,7 +442,7 @@ export function CompactNotepad({
           </div>
         </div>
 
-        {/* Field 5: Interests (Category Chips + Custom Keyword Input) */}
+        {/* Field 4: Interests (Category Chips + Custom Keyword Input) */}
         <div className={fieldBoxClass(isFieldHighlighted("interests"))}>
           <label
             htmlFor="notepad-custom-interest"
@@ -574,98 +494,6 @@ export function CompactNotepad({
                 : "bg-desk-paper text-desk-ink border-desk-border"
             }`}
           />
-        </div>
-
-        {/* Expandable "More Options" (Barriers C3 / Transfers / Family / Indoor) */}
-        <div className="pt-0.5">
-          <button
-            type="button"
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-desk-stamp hover:underline"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{moreOpen ? t.lessOptionsToggle : t.moreOptionsToggle}</span>
-            {moreOpen ? (
-              <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            )}
-          </button>
-
-          {moreOpen && (
-            <div
-              className={`mt-2 grid ${
-                compactMode ? "grid-cols-1" : "grid-cols-2"
-              } gap-2 rounded-lg p-2.5 border transition-colors ${
-                isFieldHighlighted("more_options")
-                  ? highContrast
-                    ? "border-2 border-blue-700 bg-amber-50"
-                    : "border-amber-500 bg-amber-50/80 ring-2 ring-amber-400/50"
-                  : highContrast
-                    ? "bg-slate-50 border-2 border-black"
-                    : "bg-desk-paperAged/80 border-desk-border"
-              }`}
-            >
-              <label className="flex items-center gap-2 text-xs text-desk-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formState.accessibilityNeeded}
-                  onChange={(e) =>
-                    onChange((prev) => ({
-                      ...prev,
-                      accessibilityNeeded: e.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 accent-[#9e2a1c]"
-                />
-                <span>{t.optStepFree}</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs text-desk-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formState.avoidTransfers}
-                  onChange={(e) =>
-                    onChange((prev) => ({
-                      ...prev,
-                      avoidTransfers: e.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 accent-[#9e2a1c]"
-                />
-                <span>{t.optAvoidTransfers}</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs text-desk-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formState.withChildren}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    onChange((prev) => ({ ...prev, withChildren: checked }));
-                  }}
-                  className="h-4 w-4 accent-[#9e2a1c]"
-                />
-                <span>{t.optWithChildren}</span>
-              </label>
-
-              <label className="flex items-center gap-2 text-xs text-desk-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formState.indoorOnly}
-                  onChange={(e) =>
-                    onChange((prev) => ({
-                      ...prev,
-                      indoorOnly: e.target.checked,
-                    }))
-                  }
-                  className="h-4 w-4 accent-[#9e2a1c]"
-                />
-                <span>{t.optIndoorOnly}</span>
-              </label>
-            </div>
-          )}
         </div>
 
         {/* Stamp Action Button: "Zaplanuj swój dzień" */}

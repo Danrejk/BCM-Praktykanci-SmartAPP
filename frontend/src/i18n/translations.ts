@@ -215,6 +215,27 @@ export interface TranslationDictionary {
   transitRainSwapNote: string;
   micPermissionDenied: string;
   mapFocusedSearchPin: string;
+
+  // Profile modal & transport cost
+  profileButton: string;
+  profileModalTitle: string;
+  profileModalSubtitle: string;
+  profileEditButton: string;
+  profileCloseButton: string;
+  profileTransportLabel: string;
+  profileHasPassLabel: string;
+  profileHasDiscountLabel: string;
+  profileDiscountPctLabel: string;
+  profileSeniorFreeHint: string;
+  profileCarFuelHint: string;
+  profileFreeModeHint: string;
+  profileBarriersHeading: string;
+  profileSummaryYears: string;
+  profileSummaryPass: string;
+  profileSummaryDiscount: string;
+  costEventsLabel: string;
+  costTransitLabel: string;
+  costTotalLabel: string;
 }
 
 export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
@@ -433,6 +454,28 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     micPermissionDenied:
       "Brak dostępu do mikrofonu w przeglądarce. Zezwól na mikrofon lub skorzystaj z notesu.",
     mapFocusedSearchPin: "Wybrane wydarzenie",
+
+    profileButton: "Profil",
+    profileModalTitle: "Twój profil",
+    profileModalSubtitle:
+      "Zapisywane automatycznie — nie musisz uzupełniać tego przy każdym planie.",
+    profileEditButton: "Zmień profil",
+    profileCloseButton: "Gotowe",
+    profileTransportLabel: "Domyślny środek transportu",
+    profileHasPassLabel: "Mam wykupiony bilet (nie wliczaj kosztu przejazdu)",
+    profileHasDiscountLabel: "Mam zniżkę na bilety (%)",
+    profileDiscountPctLabel: "Wysokość zniżki (%)",
+    profileSeniorFreeHint: "Od 70. roku życia przejazdy ZTM Gdańsk są bezpłatne (0 zł).",
+    profileCarFuelHint:
+      "Szacowany koszt paliwa (ok. 0,55 zł/km w obie strony) wliczy się do budżetu.",
+    profileFreeModeHint: "Przejazd rowerem lub pieszo jest bezpłatny (0 zł).",
+    profileBarriersHeading: "Bariery i stałe preferencje",
+    profileSummaryYears: "lat",
+    profileSummaryPass: "bilet",
+    profileSummaryDiscount: "zniżka",
+    costEventsLabel: "Wydarzenia",
+    costTransitLabel: "Dojazd",
+    costTotalLabel: "Łącznie",
   },
 
   en: {
@@ -649,6 +692,28 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     micPermissionDenied:
       "Microphone access denied or unavailable. Enable microphone permissions or use the notepad.",
     mapFocusedSearchPin: "Selected event",
+
+    profileButton: "Profile",
+    profileModalTitle: "Your profile",
+    profileModalSubtitle:
+      "Saved automatically — no need to re-enter this every time you plan.",
+    profileEditButton: "Edit profile",
+    profileCloseButton: "Done",
+    profileTransportLabel: "Default transport mode",
+    profileHasPassLabel: "I have a transit pass (exclude fare from cost)",
+    profileHasDiscountLabel: "I have a ticket discount (%)",
+    profileDiscountPctLabel: "Discount (%)",
+    profileSeniorFreeHint: "From age 70+, ZTM Gdansk public transit is free (0 PLN).",
+    profileCarFuelHint:
+      "Estimated fuel cost (~0.55 PLN/km round-trip) is included in the budget.",
+    profileFreeModeHint: "Cycling or walking is free (0 PLN).",
+    profileBarriersHeading: "Barriers and standing preferences",
+    profileSummaryYears: "yrs",
+    profileSummaryPass: "pass",
+    profileSummaryDiscount: "discount",
+    costEventsLabel: "Events",
+    costTransitLabel: "Transit",
+    costTotalLabel: "Total",
   },
 
   ua: {
@@ -865,6 +930,28 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     micPermissionDenied:
       "Немає доступу до мікрофона у браузері. Дозвольте мікрофон або скористайтеся записником.",
     mapFocusedSearchPin: "Обрана подія",
+
+    profileButton: "Профіль",
+    profileModalTitle: "Ваш профіль",
+    profileModalSubtitle:
+      "Зберігається автоматично — не потрібно заповнювати щоразу.",
+    profileEditButton: "Змінити профіль",
+    profileCloseButton: "Готово",
+    profileTransportLabel: "Основний транспорт",
+    profileHasPassLabel: "У мене є проїзний квиток (не враховувати вартість проїзду)",
+    profileHasDiscountLabel: "У мене є знижка на квитки (%)",
+    profileDiscountPctLabel: "Розмір знижки (%)",
+    profileSeniorFreeHint: "З 70 років проїзд у ZTM Гданськ безкоштовний (0 zł).",
+    profileCarFuelHint:
+      "Орієнтовна вартість пального (~0,55 zł/км в обидва боки) входить у бюджет.",
+    profileFreeModeHint: "Велосипед і піші прогулянки безкоштовні (0 zł).",
+    profileBarriersHeading: "Бар'єри та постійні вподобання",
+    profileSummaryYears: "р.",
+    profileSummaryPass: "проїзний",
+    profileSummaryDiscount: "знижка",
+    costEventsLabel: "Події",
+    costTransitLabel: "Доїзд",
+    costTotalLabel: "Разом",
   },
 
   csb: {
@@ -1082,5 +1169,27 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     micPermissionDenied:
       "Felënk przëstãpù do mikrofónu w przezérnikù. Zezwòlë na mikrofón abò ùżëjë notésu.",
     mapFocusedSearchPin: "Wëbróné wëdarzenié",
+
+    profileButton: "Profil",
+    profileModalTitle: "Twój profil",
+    profileModalSubtitle:
+      "Zapisëwóné aùtomatno — nie mùszisz tegò wpisëwac za kòżdim razã.",
+    profileEditButton: "Zmieni profil",
+    profileCloseButton: "Parat",
+    profileTransportLabel: "Domëszlny strzódk jôzdë",
+    profileHasPassLabel: "Móm wëkùpiony bilet (nie wrëchùwôj kòsztu)",
+    profileHasDiscountLabel: "Móm znizkã na biletë (%)",
+    profileDiscountPctLabel: "Wiôlgòsc znizczi (%)",
+    profileSeniorFreeHint: "Òd 70. rokù żëcégò jôzda ZTM Gduńsk je za darmò (0 zł).",
+    profileCarFuelHint:
+      "Szacowóny kòszt paliwa (~0,55 zł/km w òbie starnë) wrëchùje sã do budżetu.",
+    profileFreeModeHint: "Jôzda kòłã abò pieszo je za darmò (0 zł).",
+    profileBarriersHeading: "Barierë i stałé preferencje",
+    profileSummaryYears: "lat",
+    profileSummaryPass: "bilet",
+    profileSummaryDiscount: "znizka",
+    costEventsLabel: "Wëdarzenia",
+    costTransitLabel: "Dojazd",
+    costTotalLabel: "Razã",
   },
 };

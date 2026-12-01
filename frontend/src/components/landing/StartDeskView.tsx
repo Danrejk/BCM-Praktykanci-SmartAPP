@@ -6,6 +6,7 @@ export interface StartDeskViewProps {
   formState: NotepadFormState;
   onChangeForm: (updater: (prev: NotepadFormState) => NotepadFormState) => void;
   onSubmitPlan: () => void;
+  onOpenProfile?: () => void;
   isSubmitting: boolean;
   voiceFilledBanner: boolean;
   highlightedFields: ReadonlySet<string>;
@@ -28,6 +29,7 @@ export function StartDeskView({
   formState,
   onChangeForm,
   onSubmitPlan,
+  onOpenProfile,
   isSubmitting,
   voiceFilledBanner,
   highlightedFields,
@@ -51,6 +53,7 @@ export function StartDeskView({
         formState={formState}
         onChange={onChangeForm}
         onSubmit={onSubmitPlan}
+        onOpenProfile={onOpenProfile}
         isSubmitting={isSubmitting}
         voiceFilledBanner={voiceFilledBanner}
         highlightedFields={highlightedFields}
