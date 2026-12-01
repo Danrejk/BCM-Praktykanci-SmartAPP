@@ -6,7 +6,11 @@ from starlette.concurrency import run_in_threadpool
 from app import db
 from app.schemas import DayPlanResponse, PlanGenerateRequest, PlanModifiers, PlanModifyRequest
 from app.services.event_catalog import local_window
-from app.services.external.intent_service import parse_modify_instruction
+from app.services.external.intent_service import (
+    NEARBY_RADIUS_KM,
+    parse_distance_preference,
+    parse_modify_instruction,
+)
 from app.services.planner import build_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
@@ -27,9 +31,13 @@ async def generate_plan(request: PlanGenerateRequest) -> DayPlanResponse:
     lower, _ = local_window(request.date, request.start_time, request.end_time)
     active_request = request.model_copy(update={"date": lower.date().isoformat()})
     plan_id = uuid4().hex
-    response = await build_plan(plan_id, active_request, PlanModifiers(), [])
+    modifiers = PlanModifiers()
+    distance = parse_distance_preference(request.interests or "")
+    if distance is not None:
+        modifiers.closer, modifiers.max_distance_km = distance
+    response = await build_plan(plan_id, active_request, modifiers, [])
     await run_in_threadpool(db.insert_plan, db.PlanState(
-        original_request=request, request=active_request, response=response,
+        original_request=request, request=active_request, response=response, modifiers=modifiers,
     ))
     return response
 
@@ -42,6 +50,8 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
 
     parsed = await parse_modify_instruction(request.instruction) if request.instruction else PlanModifiers()
     changes = parsed.model_dump(exclude_defaults=True)
+    if parsed.max_distance_km is not None:
+        changes["closer"] = parsed.closer
     explicit = request.model_dump(
         exclude={"plan_id", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
     )
@@ -51,7 +61,9 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     date_changed = "date" in changes and changes["date"] != state.request.date
     different_plan = changes.pop("different_plan", False)
     if changes.get("closer") and "max_distance_km" not in changes:
-        changes["max_distance_km"] = 2.5
+        changes["max_distance_km"] = NEARBY_RADIUS_KM
+    if request.max_distance_km is not None and "closer" not in explicit:
+        changes["closer"] = request.max_distance_km <= NEARBY_RADIUS_KM
     if changes.get("cheaper") and "max_budget" not in changes and state.response.known_cost_sum_pln > 0:
         cur_sum = state.response.known_cost_sum_pln
         changes["max_budget"] = 0.0 if cur_sum <= 15 else round(cur_sum * 0.5, 2)
@@ -115,6 +127,11 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
                     "Zostawiam obecny plan."
                 ),
             })
+    if "max_distance_km" in changes and not response.items:
+        return state.response.model_copy(update={
+            "modification_applied": False,
+            "voice_summary": f"{response.voice_summary} Zostawiam obecny plan.",
+        })
     updated = state.model_copy(update={
         "request": active_request, "response": response, "modifiers": modifiers,
         "excluded_event_ids": sorted(excluded),

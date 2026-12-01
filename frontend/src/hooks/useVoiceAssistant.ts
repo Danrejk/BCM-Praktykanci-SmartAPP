@@ -564,7 +564,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           optionsRef.current.onPlanUpdated?.(updatedPlan);
           pushAction(
             "modify_day_plan",
-            `Zmieniono plan (${updatedPlan.items.length} pkt)`
+            updatedPlan.modification_applied === false
+              ? "Zachowano obecny plan"
+              : `Zmieniono plan (${updatedPlan.items.length} pkt)`
           );
           pushDebug("tool_result", "modify_day_plan", {
             plan_id: updatedPlan.plan_id,

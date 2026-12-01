@@ -34,6 +34,37 @@ _WEEKDAYS = (
     ("niedziele", "niedziela", "sunday"),
 )
 
+NEARBY_RADIUS_KM = 2.0
+MEDIUM_RADIUS_KM = 5.0
+WIDER_RADIUS_KM = 10.0
+_NEARBY = re.compile(
+    r"\b(?:blisko|blizej|za daleko|nie\s*daleko|w poblizu|w okolicy|obok|closer|nearby|ближче)\b"
+)
+_WIDER = re.compile(
+    r"\b(?:daleko|dalej od (?:mnie|startu)|moze byc dalej|szersz\w* (?:obszar|promien)|farther away)\b"
+)
+_MEDIUM = re.compile(
+    r"\b(?:srednio blisko|sredni\w* (?:odleglosc\w*|promien)|troche dalej|posrodku|po srodku)\b"
+)
+_RADIUS = re.compile(r"(\d+(?:[.,]\d+)?)\s*km\b")
+
+
+def parse_distance_preference(text: str) -> tuple[bool, float] | None:
+    norm = _norm(text)
+    medium = bool(_MEDIUM.search(norm))
+    nearby = not medium and bool(_NEARBY.search(norm))
+    radius = _RADIUS.search(norm)
+    if radius:
+        distance = float(radius[1].replace(",", "."))
+        return nearby or distance <= NEARBY_RADIUS_KM, distance
+    if nearby:
+        return True, NEARBY_RADIUS_KM
+    if medium:
+        return False, MEDIUM_RADIUS_KM
+    if _WIDER.search(norm):
+        return False, WIDER_RADIUS_KM
+    return None
+
 
 def _parse_plan_date(norm: str, today: date) -> date | None:
     explicit = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", norm)
@@ -82,15 +113,9 @@ def parse_plan_rules(instruction: str) -> PlanModifiers:
     if re.search(r"\b(?:inny plan|cos innego|inne propozycje|wymien plan|another plan)\b", norm):
         mods.different_plan = True
 
-    # 1. Distance ("coś bliżej", "za daleko", "niedaleko", "closer", "ближче")
-    if any(kw in norm for kw in ("blizej", "za daleko", "niedaleko", "w poblizu", "closer", "nearby", "blyzhche")):
-        mods.closer = True
-        mods.max_distance_km = 2.5
-
-    km_match = re.search(r"(\d+(?:[.,]\d+)?)\s*km", norm)
-    if km_match:
-        mods.max_distance_km = float(km_match.group(1).replace(",", "."))
-        mods.closer = True
+    distance = parse_distance_preference(norm)
+    if distance is not None:
+        mods.closer, mods.max_distance_km = distance
 
     # 2. Budget ("za darmo", "bezpłatnie", "nie mam kasy", "taniej", "do 30 zł", "free")
     if any(
@@ -194,9 +219,9 @@ async def _try_parse_with_jev(instruction: str, base_mods: PlanModifiers) -> Pla
             },
         )
         merged = base_mods.model_copy(deep=True)
-        if resp.nouls["closer"].noul >= 0.65:
+        if merged.max_distance_km is None and resp.nouls["closer"].noul >= 0.65:
             merged.closer = True
-            merged.max_distance_km = merged.max_distance_km or 2.5
+            merged.max_distance_km = NEARBY_RADIUS_KM
         if resp.nouls["cheaper"].noul >= 0.65:
             merged.cheaper = True
         if resp.nouls["remove_evening"].noul >= 0.65 and not merged.end_time:

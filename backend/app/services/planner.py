@@ -24,6 +24,7 @@ from app.services.external.geocoding import (
     match_exact_district_name,
     resolve_district_coords,
 )
+from app.services.external.intent_service import MEDIUM_RADIUS_KM
 from app.services.external.transit import build_transit_leg, estimate_transit_fast
 from app.services.external.weather import get_weather_for_window
 from app.services.voice_formatter import build_voice_summary
@@ -103,6 +104,10 @@ async def build_plan(
     day = lower.date().isoformat()
     weather = await get_weather_for_window(day, request.start_time, request.end_time)
     transport_mode: TransportMode = request.transport_mode or "transit"
+    max_leg_minutes = 25 if modifiers.closer else None
+    if not modifiers.closer and modifiers.max_distance_km is not None:
+        if modifiers.max_distance_km <= MEDIUM_RADIUS_KM:
+            max_leg_minutes = 40
 
     candidates = catalog.matching_events(EventSearchRequest(
         end_time=request.end_time,
@@ -168,6 +173,8 @@ async def build_plan(
         travel_min, dist_km = estimate_transit_fast(
             *pos, *dest, senior_mode=senior, avoid_transfers=request.avoid_transfers, transport_mode=transport_mode,
         )
+        if max_leg_minutes is not None and travel_min > max_leg_minutes:
+            return None
         if transport_mode == "transit" and request.avoid_transfers and dist_km > 5.5:
             return None
 
@@ -345,6 +352,8 @@ async def build_plan(
             avoid_transfers=request.avoid_transfers,
             route_date=day,
         )
+        if max_leg_minutes is not None and leg.duration_min > max_leg_minutes:
+            continue
         if transport_mode == "transit" and request.avoid_transfers and leg.mode != "walk" and leg.distance_km > 5.5:
             continue
 
@@ -452,6 +461,12 @@ async def build_plan(
     )
     total = None if has_unknown_prices else known_cost
     summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost)
+    if not items and modifiers.max_distance_km is not None:
+        travel_limit = f" i z dojazdem do {max_leg_minutes} minut" if max_leg_minutes else ""
+        summary = (
+            f"Nie znalazłem propozycji w promieniu {modifiers.max_distance_km:g} km"
+            f"{travel_limit} dla tych godzin i filtrów."
+        )
     return DayPlanResponse(
         plan_id=plan_id,
         origin_district=origin_name,

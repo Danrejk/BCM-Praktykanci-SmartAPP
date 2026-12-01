@@ -173,6 +173,7 @@ export interface DayPlanResponse {
   weather: WeatherSummary;
   items: PlanItem[];
   voice_summary: string;
+  modification_applied?: boolean;
 }
 
 export interface ConversationTokenResponse {

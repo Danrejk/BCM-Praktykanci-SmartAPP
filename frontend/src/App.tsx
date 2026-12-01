@@ -209,9 +209,9 @@ function DeskApplicationContent() {
             `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
         )
         .join("; ");
-      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}.`;
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Prośby o coś blisko lub dalej obsługuj przez modify_day_plan, przekazując treść prośby jako instruction. Korzystaj z podsumowania narzędzia.`;
     }
-    return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj). Aktualne pola notesu: dzielnica="${formState.originDistrict}", godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}.`;
+    return `Ekran: Notes startowy (użytkownik jeszcze nie kliknął Zaplanuj). Aktualne pola notesu: dzielnica="${formState.originDistrict}", godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. Jeżeli użytkownik prosi o coś blisko, dalej lub podaje promień w kilometrach, zachowaj tę prośbę w polu interests.`;
   }, [activePlan, formState, screen]);
 
   const voice = useVoiceAssistant({
@@ -258,7 +258,7 @@ function DeskApplicationContent() {
 
       if (!plan.items || plan.items.length === 0) {
         setActivePlan(null);
-        setApiStatus({ kind: "empty", detail: null });
+        setApiStatus({ kind: "empty", detail: plan.voice_summary });
         setScreen("api_status");
         return;
       }
@@ -286,6 +286,10 @@ function DeskApplicationContent() {
           plan_id: activePlan.plan_id,
           ...mods,
         });
+        if (updated.modification_applied === false) {
+          setModificationNotice(updated.voice_summary);
+          return false;
+        }
 
         if (!updated.items || updated.items.length === 0) {
           setModificationNotice(t.emptyPlanDescription);
