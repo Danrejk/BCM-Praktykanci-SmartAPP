@@ -41,6 +41,7 @@ class Event(BaseModel):
     accessibility: AccessibilityInfo = Field(default_factory=AccessibilityInfo)
     source_name: str                       # np. "Gdański Archipelag Kultury"
     source_url: str                        # WYMAGANE przez regulamin
+    image_url: str | None = None           # Bezpośredni URL zdjęcia ze źródła (None -> fallback kategorii w UI)
     distance_km: float | None = None       # Opcjonalnie wyliczane względem punktu startu (B3)
 
 
