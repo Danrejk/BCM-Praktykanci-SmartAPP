@@ -1,0 +1,138 @@
+/**
+ * Shared TypeScript API contracts mirroring `backend/app/schemas.py` 1:1.
+ *
+ * IMPORTANT: Fields marked `| null` represent missing source information and
+ * MUST be displayed as `"brak danych"` in the UI (never guessed or defaulted to 0).
+ */
+
+export type UserMode = "standard" | "senior" | "family" | "en_ua";
+
+export interface AccessibilityInfo {
+  step_free: boolean | null;
+  elevator: boolean | null;
+  accessible_toilet: boolean | null;
+  induction_loop: boolean | null;
+  notes: string | null;
+}
+
+export interface Event {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  start_time: string;
+  end_time: string | null;
+  estimated_duration_min: number;
+  price_pln: number | null;
+  is_free: boolean | null;
+  venue_name: string;
+  address: string | null;
+  district: string | null;
+  lat: number;
+  lng: number;
+  is_indoor: boolean | null;
+  accessibility: AccessibilityInfo;
+  source_name: string;
+  source_url: string;
+  distance_km: number | null;
+}
+
+export interface EventSearchRequest {
+  query?: string | null;
+  district?: string | null;
+  date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  max_budget?: number | null;
+  free_only?: boolean;
+  indoor_only?: boolean;
+  accessibility_needed?: boolean;
+  category?: string | null;
+  user_mode?: UserMode;
+  limit?: number;
+}
+
+export interface EventSearchResponse {
+  events: Event[];
+  origin_district: string | null;
+  voice_summary: string;
+}
+
+export interface PlanGenerateRequest {
+  origin_district: string;
+  date?: string | null;
+  start_time?: string;
+  end_time?: string;
+  max_budget?: number | null;
+  interests?: string | null;
+  user_mode?: UserMode;
+  avoid_transfers?: boolean;
+  accessibility_needed?: boolean;
+  indoor_only?: boolean;
+}
+
+export interface PlanModifyRequest {
+  plan_id: string;
+  closer?: boolean | null;
+  cheaper?: boolean | null;
+  max_budget?: number | null;
+  max_distance_km?: number | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  indoor_only?: boolean | null;
+  avoid_transfers?: boolean | null;
+  accessibility_needed?: boolean | null;
+  remove_item_order?: number | null;
+  exclude_event_ids?: string[];
+  instruction?: string | null;
+}
+
+export interface TransitLeg {
+  mode: "walk" | "transit";
+  duration_min: number;
+  distance_km: number;
+  from_stop: string | null;
+  to_stop: string | null;
+  stop_type: string | null;
+  route_url: string;
+}
+
+export interface PlanItem {
+  order: number;
+  scheduled_start: string;
+  scheduled_end_est: string;
+  event: Event;
+  transit_from_prev: TransitLeg | null;
+  break_before_min: number;
+  backup_indoor_event: Event | null;
+}
+
+export interface WeatherSummary {
+  will_rain: boolean;
+  temp_c: number | null;
+  max_precip_prob_pct: number | null;
+  rain_hours: string[];
+  description: string;
+}
+
+export interface DayPlanResponse {
+  plan_id: string;
+  origin_district: string;
+  origin_lat: number;
+  origin_lng: number;
+  date: string;
+  start_time: string;
+  end_time: string;
+  total_cost_pln: number | null;
+  known_cost_sum_pln: number;
+  has_unknown_prices: boolean;
+  weather: WeatherSummary;
+  items: PlanItem[];
+  voice_summary: string;
+}
+
+export interface ConversationTokenResponse {
+  token: string;
+  agent_id: string;
+  voices: Partial<Record<UserMode, string>>;
+}
