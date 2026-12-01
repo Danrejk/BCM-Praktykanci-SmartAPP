@@ -13,6 +13,18 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom"],
+          "vendor-leaflet": ["leaflet", "react-leaflet"],
+          "vendor-elevenlabs": ["@elevenlabs/react"],
+          "vendor-icons": ["lucide-react"],
+        },
+      },
+    },
+  },
   test: {
     globals: true,
     environment: "jsdom",

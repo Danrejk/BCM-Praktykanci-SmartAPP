@@ -1,0 +1,514 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DayPlanResponse } from "../types/api";
+
+interface CapturedConversationConfig {
+  onConnect?: () => void;
+  onMessage?: (payload: { message: string; source: "user" | "ai" }) => void;
+  onError?: (err: unknown) => void;
+  clientTools?: {
+    search_events: (params: Record<string, unknown>) => Promise<string>;
+    build_day_plan: (params: Record<string, unknown>) => Promise<string>;
+    modify_day_plan: (params: Record<string, unknown>) => Promise<string>;
+    focus_on_event: (params: { event_id: string }) => Promise<string>;
+  };
+}
+
+let latestConversationConfig: CapturedConversationConfig | null = null;
+const startSessionMock = vi.fn().mockResolvedValue("conv-123");
+const endSessionMock = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("@elevenlabs/react", () => ({
+  useConversation: (cfg: CapturedConversationConfig) => {
+    latestConversationConfig = cfg;
+    return {
+      status: "disconnected",
+      isSpeaking: false,
+      startSession: startSessionMock,
+      endSession: endSessionMock,
+    };
+  },
+}));
+
+import App from "../App";
+
+function createSamplePlanResponse(planId = "plan-gdansk-1"): DayPlanResponse {
+  return {
+    plan_id: planId,
+    origin_district: "Zaspa",
+    origin_lat: 54.3941,
+    origin_lng: 18.6042,
+    date: "2026-12-01",
+    start_time: "12:00",
+    end_time: "20:00",
+    total_cost_pln: null,
+    known_cost_sum_pln: 25,
+    has_unknown_prices: true,
+    weather: {
+      will_rain: true,
+      temp_c: 14,
+      max_precip_prob_pct: 75,
+      rain_hours: ["15:00", "16:00"],
+      description: "Przelotne opady deszczu",
+    },
+    items: [
+      {
+        order: 1,
+        scheduled_start: "13:00",
+        scheduled_end_est: "14:30",
+        event: {
+          id: "ev-outdoor-1",
+          title: "Spacer architektoniczny po Stoczni",
+          description: null,
+          category: "kultura",
+          start_time: "2026-12-01T13:00:00",
+          end_time: null,
+          estimated_duration_min: 90,
+          price_pln: null,
+          is_free: null,
+          venue_name: "Brama Stoczni Gdańskiej",
+          address: null,
+          district: "Młyniska",
+          lat: 54.361,
+          lng: 18.649,
+          is_indoor: false,
+          accessibility: {
+            step_free: true,
+            elevator: null,
+            accessible_toilet: false,
+            induction_loop: null,
+            notes: null,
+          },
+          source_name: "Instytut Kultury Miejskiej",
+          source_url: "https://ikm.gda.pl/wydarzenia/spacer-stocznia",
+          distance_km: null,
+        },
+        transit_from_prev: {
+          mode: "transit",
+          duration_min: 18,
+          distance_km: 4.2,
+          from_stop: "Zaspa SKM",
+          to_stop: "Plac Solidarności",
+          stop_type: "TRAM",
+          route_url: "https://www.google.com/maps/dir/?api=1",
+        },
+        break_before_min: 10,
+        backup_indoor_event: {
+          id: "ev-indoor-backup-1",
+          title: "Wystawa stała ECS pod dachem",
+          description: "Zwiedzanie wystawy w budynku ECS.",
+          category: "kultura",
+          start_time: "2026-12-01T13:00:00",
+          end_time: "2026-12-01T15:00:00",
+          estimated_duration_min: 120,
+          price_pln: 25,
+          is_free: false,
+          venue_name: "Europejskie Centrum Solidarności",
+          address: "płk. Jana Kilińskiego 1",
+          district: "Młyniska",
+          lat: 54.3615,
+          lng: 18.6498,
+          is_indoor: true,
+          accessibility: {
+            step_free: true,
+            elevator: true,
+            accessible_toilet: true,
+            induction_loop: true,
+            notes: "Pełna dostępność architektoniczna",
+          },
+          source_name: "ECS Gdańsk",
+          source_url: "https://ecs.gda.pl/wystawa",
+          distance_km: 4.3,
+        },
+      },
+      {
+        order: 2,
+        scheduled_start: "16:00",
+        scheduled_end_est: "17:30",
+        event: {
+          id: "ev-indoor-2",
+          title: "Kameralny koncert jazzowy we Wrzeszczu",
+          description: "Popołudniowy koncert kwartetu jazzowego.",
+          category: "muzyka",
+          start_time: "2026-12-01T16:00:00",
+          end_time: "2026-12-01T17:30:00",
+          estimated_duration_min: 90,
+          price_pln: 25,
+          is_free: false,
+          venue_name: "Stacja Orunia / GAK Wrzeszcz",
+          address: "ul. Pniewskiego 1",
+          district: "Wrzeszcz",
+          lat: 54.3774,
+          lng: 18.6056,
+          is_indoor: true,
+          accessibility: {
+            step_free: true,
+            elevator: true,
+            accessible_toilet: true,
+            induction_loop: false,
+            notes: "Wejście z poziomu chodnika",
+          },
+          source_name: "Gdański Archipelag Kultury",
+          source_url: "https://gak.gda.pl/koncert-jazzowy",
+          distance_km: 3.1,
+        },
+        transit_from_prev: {
+          mode: "walk",
+          duration_min: 12,
+          distance_km: 0.9,
+          from_stop: null,
+          to_stop: null,
+          stop_type: null,
+          route_url: "https://www.google.com/maps/dir/?api=1",
+        },
+        break_before_min: 0,
+        backup_indoor_event: null,
+      },
+    ],
+    voice_summary: "Mam dla Ciebie dwupunktowy plan dnia w Gdańsku.",
+  };
+}
+
+describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    latestConversationConfig = null;
+    startSessionMock.mockClear();
+    endSessionMock.mockClear();
+    vi.restoreAllMocks();
+  });
+
+  it("shows honest offline states without any mock data when backend /api is unreachable", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValue(new TypeError("Failed to fetch"));
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Pogoda: brak połączenia z API/i)
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Brak połączenia z serwerem planu dnia/i)
+      ).toBeInTheDocument();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/plan",
+      expect.objectContaining({ method: "POST" })
+    );
+
+    // Return to notepad cleanly
+    fireEvent.click(screen.getByRole("button", { name: /Wróć do notesu/i }));
+    expect(
+      screen.getByRole("heading", { name: /Zaplanuj swój dzień w Gdańsku/i })
+    ).toBeInTheDocument();
+  });
+
+  it("supports CSB (Kashubian), PL, EN, UA switching, C3 Large Text & High Contrast, Senior 60+ auto-mode, and hours validation", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          will_rain: false,
+          temp_c: 18,
+          max_precip_prob_pct: 10,
+          rain_hours: [],
+          description: "Słonecznie",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+
+    render(<App />);
+
+    // Switch to Kashubian (CSB)
+    fireEvent.click(screen.getByRole("button", { name: "CSB" }));
+    expect(document.documentElement.lang).toBe("csb");
+    expect(screen.getByText("Gduńsk na dzys")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Zaplanëjë swój dzéń w Gduńskù/i })
+    ).toBeInTheDocument();
+
+    // Switch C3 Large Text & High Contrast
+    fireEvent.click(screen.getByRole("button", { name: /Wiôldżi tekst/i }));
+    expect(document.documentElement.getAttribute("data-large-text")).toBe(
+      "true"
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Wësoczi kòntrast/i }));
+    expect(document.documentElement.getAttribute("data-high-contrast")).toBe(
+      "true"
+    );
+
+    // Switch back to PL
+    fireEvent.click(screen.getByRole("button", { name: "PL" }));
+    expect(document.documentElement.lang).toBe("pl");
+
+    // Entering age >= 60 activates Senior 60+ profile automatically
+    const ageInput = screen.getByLabelText(/2\. Wiek/i);
+    fireEvent.change(ageInput, { target: { value: "68" } });
+    expect(
+      screen.getByText(/Włączono udogodnienia profilu Senior 60\+/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Senior 60\+/i })
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Invalid hours (end <= start) shows alert and disables submit
+    const fromInput = screen.getByLabelText("Od");
+    const toInput = screen.getByLabelText("Do");
+    fireEvent.change(fromInput, { target: { value: "19:00" } });
+    fireEvent.change(toInput, { target: { value: "15:00" } });
+
+    expect(
+      screen.getByRole("alert")
+    ).toHaveTextContent(/Godzina zakończenia musi być późniejsza/i);
+    expect(
+      screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
+    ).toBeDisabled();
+  });
+
+  it("intercepts Screen 1 voice assistant tool calls to fill Notepad live and waits for manual 'Zaplanuj swój dzień' click", async () => {
+    const samplePlan = createSamplePlanResponse();
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.startsWith("/api/weather")) {
+          return new Response(
+            JSON.stringify(samplePlan.weather),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        if (url === "/api/plan") {
+          return new Response(JSON.stringify(samplePlan), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      });
+
+    render(<App />);
+    expect(latestConversationConfig?.clientTools).toBeDefined();
+
+    // Simulate live transcript messages for Deaf/HoH accessibility
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({
+        source: "user",
+        message: "Mieszkam na Zaspie, mam wolne od 14 do 19 i 50 złotych.",
+      });
+      latestConversationConfig?.onMessage?.({
+        source: "ai",
+        message: "Już wpisuję te dane do Twojego notesu na biurku.",
+      });
+    });
+
+    const captionsLog = screen.getByRole("log", { name: /Napisy na żywo/i });
+    expect(captionsLog).toHaveTextContent(/Mieszkam na Zaspie/i);
+    expect(captionsLog).toHaveTextContent(/Już wpisuję te dane/i);
+
+    // Agent calls build_day_plan while user is on Screen 1
+    let agentToolReply = "";
+    await act(async () => {
+      agentToolReply =
+        (await latestConversationConfig?.clientTools?.build_day_plan({
+          origin_district: "Zaspa",
+          start_time: "14:00",
+          end_time: "19:00",
+          max_budget: 50,
+          interests: "muzyka, joga",
+          accessibility_needed: true,
+        })) ?? "";
+    });
+
+    expect(agentToolReply).toMatch(/Zaplanuj swój dzień/i);
+
+    // Verify POST /api/plan was NOT called yet — user is still on Screen 1!
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url) === "/api/plan")
+    ).toBe(false);
+
+    // Verify Notepad fields were populated live in front of the user
+    expect(screen.getByLabelText(/1\. Skąd ruszasz\?/i)).toHaveValue("Zaspa");
+    expect(window.localStorage.getItem("gdansk_desk_origin_district")).toBe(
+      "Zaspa"
+    );
+    expect(screen.getByLabelText("Od")).toHaveValue("14:00");
+    expect(screen.getByLabelText("Do")).toHaveValue("19:00");
+    expect(screen.getByText(/do 50 zł/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Muzyka" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(
+      screen.getByText(/Asystent głosowy wpisał parametry do notesu/i)
+    ).toBeInTheDocument();
+
+    // Now user manually clicks "Zaplanuj swój dzień" -> transitions to Screen 2!
+    fireEvent.click(
+      screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Spacer architektoniczny po Stoczni")
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("renders Screen 2 postcards with strict 'brak danych', C3 detail sheet, Plan B rain swap, item swap, drawer quick commands, and voice focus_on_event", async () => {
+    const initialPlan = createSamplePlanResponse("plan-1");
+    const modifiedPlan: DayPlanResponse = {
+      ...initialPlan,
+      plan_id: "plan-2",
+    };
+
+    const planModifyBodies: Array<Record<string, unknown>> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) {
+        return new Response(JSON.stringify(initialPlan.weather), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url === "/api/plan") {
+        return new Response(JSON.stringify(initialPlan), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url === "/api/plan/modify") {
+        const parsed = JSON.parse(String(init?.body ?? "{}")) as Record<
+          string,
+          unknown
+        >;
+        planModifyBodies.push(parsed);
+        return new Response(JSON.stringify(modifiedPlan), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unhandled fetch URL: ${url}`);
+    });
+
+    render(<App />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Spacer architektoniczny po Stoczni")
+      ).toBeInTheDocument();
+    });
+
+    // Verify unknown total cost summary explicitly reports known sum + "brak danych"
+    expect(
+      screen.getByText(/Znane ceny: 25 zł \(część atrakcji: brak danych\)/i)
+    ).toBeInTheDocument();
+
+    // Verify null end_time, null distance_km, null price_pln show "brak danych" on card 1
+    expect(
+      screen.getByText(/\(Koniec wg źródła: brak danych\)/i)
+    ).toBeInTheDocument();
+
+    // Click Postcard 1 to open enlarged EventDetailSheet over the map
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Otwórz kartę szczegółów wydarzenia na mapie: Spacer architektoniczny po Stoczni/i,
+      })
+    );
+
+    const dialog = screen.getByRole("dialog", {
+      name: "Spacer architektoniczny po Stoczni",
+    });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByText("Dostępność architektoniczna (C3)")).toBeInTheDocument();
+    // Description, address, elevator, induction_loop, notes are null -> must render "brak danych"
+    const brakDanychMatches = within(dialog).getAllByText("brak danych");
+    expect(brakDanychMatches.length).toBeGreaterThanOrEqual(5);
+
+    // Switch language to CSB on Screen 2 -> null fields become Kashubian "felënk pòdôwków"!
+    fireEvent.click(screen.getByRole("button", { name: "CSB" }));
+    expect(
+      within(dialog).getAllByText("felënk pòdôwków").length
+    ).toBeGreaterThanOrEqual(5);
+
+    // Switch back to PL and close detail sheet
+    fireEvent.click(screen.getByRole("button", { name: "PL" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /Zamknij kartę/i })
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // Switch to Plan B (Deszcz) tab -> outdoor stop 1 automatically switches to indoor ECS backup!
+    fireEvent.click(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i }));
+    expect(
+      screen.getByText("Wystawa stała ECS pod dachem")
+    ).toBeInTheDocument();
+
+    // Switch back to Plan A
+    fireEvent.click(screen.getByRole("tab", { name: "Plan A" }));
+
+    // Voice agent triggers focus_on_event("ev-indoor-2") -> opens Detail Sheet for event 2!
+    await act(async () => {
+      await latestConversationConfig?.clientTools?.focus_on_event({
+        event_id: "ev-indoor-2",
+      });
+    });
+
+    expect(
+      screen.getByRole("dialog", {
+        name: "Kameralny koncert jazzowy we Wrzeszczu",
+      })
+    ).toBeInTheDocument();
+
+    // Click "Wymień punkt" on first postcard -> sends remove_item_order: 1 & exclude_event_ids
+    const swapButtons = screen.getAllByRole("button", {
+      name: /Wymień punkt/i,
+    });
+    fireEvent.click(swapButtons[0]);
+
+    await waitFor(() => {
+      expect(planModifyBodies.length).toBe(1);
+    });
+    expect(planModifyBodies[0]).toMatchObject({
+      plan_id: "plan-1",
+      remove_item_order: 1,
+      exclude_event_ids: ["ev-outdoor-1"],
+    });
+
+    // Open EditPlanDrawer from Right 1/8 Strip and trigger "Bez wieczoru" quick command
+    fireEvent.click(screen.getByRole("button", { name: /Otwórz korektę/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Bez wieczoru/i }));
+
+    await waitFor(() => {
+      expect(planModifyBodies.length).toBe(2);
+    });
+    expect(planModifyBodies[1]).toMatchObject({
+      plan_id: "plan-2",
+      end_time: "17:30",
+    });
+
+    // Click "Inny plan" -> rejects all current event IDs
+    fireEvent.click(screen.getByRole("button", { name: /Inny plan/i }));
+    await waitFor(() => {
+      expect(planModifyBodies.length).toBe(3);
+    });
+    expect(planModifyBodies[2].exclude_event_ids).toEqual(
+      expect.arrayContaining(["ev-outdoor-1", "ev-indoor-2"])
+    );
+  });
+});
