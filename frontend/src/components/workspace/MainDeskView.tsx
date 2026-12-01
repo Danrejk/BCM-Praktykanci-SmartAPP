@@ -34,6 +34,10 @@ export interface MainDeskViewProps {
   voiceError: string | null;
   voiceInputVolume?: number;
   voiceActiveTool?: string | null;
+  voiceMicMuted?: boolean;
+  voicePushToTalk?: boolean;
+  onSetVoiceMicMuted?: (muted: boolean) => void;
+  onToggleVoicePushToTalk?: (enabled: boolean) => void;
   onOpenVoiceDevTools?: () => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
@@ -59,6 +63,10 @@ export function MainDeskView({
   voiceError,
   voiceInputVolume,
   voiceActiveTool,
+  voiceMicMuted,
+  voicePushToTalk,
+  onSetVoiceMicMuted,
+  onToggleVoicePushToTalk,
   onOpenVoiceDevTools,
   onStartVoice,
   onStopVoice,
@@ -302,6 +310,10 @@ export function MainDeskView({
         voiceError={voiceError}
         voiceInputVolume={voiceInputVolume}
         voiceActiveTool={voiceActiveTool}
+        voiceMicMuted={voiceMicMuted}
+        voicePushToTalk={voicePushToTalk}
+        onSetVoiceMicMuted={onSetVoiceMicMuted}
+        onToggleVoicePushToTalk={onToggleVoicePushToTalk}
         onOpenVoiceDevTools={onOpenVoiceDevTools}
         onStartVoice={onStartVoice}
         onStopVoice={onStopVoice}

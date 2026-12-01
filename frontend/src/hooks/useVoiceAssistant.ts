@@ -162,12 +162,15 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const [inputVolume, setInputVolume] = useState<number>(0);
   const [outputVolume, setOutputVolume] = useState<number>(0);
   const [debugEvents, setDebugEvents] = useState<VoiceDebugEvent[]>([]);
+  const [pushToTalk, setPushToTalk] = useState<boolean>(true);
+  const [micMuted, setMicMutedState] = useState<boolean>(true);
 
   // Refs guarantee Client Tools always see latest plan_id, stage & callbacks mid-conversation
   const optionsRef = useRef(options);
   const presetRef = useRef<UserMode>(activePreset);
   const lastPlanIdRef = useRef<string | null>(options.activePlanId);
   const lastContextSentRef = useRef<string>("");
+  const pushToTalkRef = useRef<boolean>(pushToTalk);
 
   const pushDebug = useCallback(
     (kind: VoiceDebugEvent["kind"], label: string, detail?: unknown) => {
@@ -208,13 +211,24 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     presetRef.current = activePreset;
   }, [activePreset]);
 
+  useEffect(() => {
+    pushToTalkRef.current = pushToTalk;
+  }, [pushToTalk]);
+
   const conversation = useConversation({
     onConnect: (props?: { conversationId?: string }) => {
       setError(null);
       const cid = props?.conversationId ?? null;
       setConversationId(cid);
       lastContextSentRef.current = "";
-      pushDebug("sdk", "onConnect", { conversationId: cid });
+      const initialMuted = pushToTalkRef.current;
+      setMicMutedState(initialMuted);
+      try {
+        conversation.setMuted?.(initialMuted);
+      } catch {
+        // ignore if mocked
+      }
+      pushDebug("sdk", "onConnect", { conversationId: cid, initialMuted });
     },
     onDisconnect: (details?: {
       reason?: string;
@@ -726,6 +740,33 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     [conversation, pushDebug]
   );
 
+  const setMicMuted = useCallback(
+    (muted: boolean) => {
+      setMicMutedState(muted);
+      try {
+        conversation.setMuted?.(muted);
+        if (!muted) {
+          conversation.sendUserActivity?.();
+        }
+      } catch {
+        // ignore if mocked
+      }
+      pushDebug("sdk", muted ? "mic muted (silence sent)" : "mic unmuted (talking)");
+    },
+    [conversation, pushDebug]
+  );
+
+  const togglePushToTalk = useCallback(
+    (enabled: boolean) => {
+      setPushToTalk(enabled);
+      pushToTalkRef.current = enabled;
+      if (conversation.status === "connected") {
+        setMicMuted(enabled);
+      }
+    },
+    [conversation.status, setMicMuted]
+  );
+
   return {
     status: conversation.status, // "disconnected" | "connecting" | "connected" | "disconnecting"
     isSpeaking: conversation.isSpeaking,
@@ -741,6 +782,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     vadScore,
     inputVolume,
     outputVolume,
+    micMuted,
+    setMicMuted,
+    pushToTalk,
+    setPushToTalk: togglePushToTalk,
     debugEvents,
     clearDebugEvents: () => setDebugEvents([]),
     sendTextMessage,
