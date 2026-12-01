@@ -13,7 +13,7 @@ import {
   type PlanTabVariant,
   type ResolvedPlanStop,
 } from "./PostcardColumn";
-import { RightToolStrip } from "./RightToolStrip";
+import { PlanNotepadButton, RightToolStrip } from "./RightToolStrip";
 
 export interface MainDeskViewProps {
   plan: DayPlanResponse;
@@ -232,21 +232,28 @@ export function MainDeskView({
       />
 
       <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-        <PlanCommandBubble
-          status={voiceStatus}
-          isSpeaking={voiceIsSpeaking}
-          transcript={voiceTranscript}
-          error={voiceError}
-          inputVolume={voiceInputVolume}
-          micMuted={voiceMicMuted}
-          pushToTalk={voicePushToTalk}
-          onSetMicMuted={onSetVoiceMicMuted}
-          onTogglePushToTalk={onToggleVoicePushToTalk}
-          isModifying={isModifying}
-          onStart={onStartVoice}
-          onStop={onStopVoice}
-          onSubmitInstruction={(instruction) => onModifyPlan({ instruction })}
-        />
+        <div className="flex shrink-0 items-center gap-2 px-3 pt-3">
+          <PlanCommandBubble
+            status={voiceStatus}
+            isSpeaking={voiceIsSpeaking}
+            transcript={voiceTranscript}
+            error={voiceError}
+            inputVolume={voiceInputVolume}
+            micMuted={voiceMicMuted}
+            pushToTalk={voicePushToTalk}
+            onSetMicMuted={onSetVoiceMicMuted}
+            onTogglePushToTalk={onToggleVoicePushToTalk}
+            isModifying={isModifying}
+            onStart={onStartVoice}
+            onStop={onStopVoice}
+            onSubmitInstruction={(instruction) => onModifyPlan({ instruction })}
+          />
+          <PlanNotepadButton
+            isDrawerOpen={isDrawerOpen}
+            onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
+            formState={formState}
+          />
+        </div>
         <div className="relative min-h-0 flex-1 overflow-hidden">
           {modificationNotice && (
             <div
@@ -319,11 +326,7 @@ export function MainDeskView({
         </div>
       </div>
 
-      <RightToolStrip
-        isDrawerOpen={isDrawerOpen}
-        onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
-        formState={formState}
-      />
+      <RightToolStrip />
     </main>
   );
 }

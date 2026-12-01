@@ -79,6 +79,88 @@ html[data-high-contrast="true"] .desk-wood-surface {
   background-size: 100% 32px;
 }
 
+/* A small CSS-built spiral notebook used as the plan preference shortcut. */
+.workspace-notepad-pages {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid #c9b991;
+  background-color: #fcf8ee;
+}
+
+.workspace-notepad-pages::before,
+.workspace-notepad-pages::after {
+  position: absolute;
+  content: "";
+  inset: 2px -2px -2px 2px;
+  border: 1px solid #d5c9ad;
+  background-color: #f5efdf;
+}
+
+.workspace-notepad-pages::after {
+  inset: 4px -4px -4px 4px;
+  background-color: #eee6d4;
+}
+
+.workspace-notepad-rings {
+  position: absolute;
+  z-index: 0;
+  top: -8px;
+  left: 12%;
+  right: 12%;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.workspace-notepad-rings span {
+  width: 10px;
+  height: 17px;
+  border: 1px solid #75634c;
+  border-radius: 50%;
+  background-color: transparent;
+}
+
+.workspace-notepad-face {
+  position: absolute;
+  z-index: 1;
+  inset: 1px;
+  background-color: #fcf8ee;
+}
+
+.workspace-notepad-content {
+  --notepad-rule-color: rgba(135, 117, 86, 0.26);
+  border-top: 1px solid var(--notepad-rule-color);
+  padding-bottom: 7px;
+}
+
+.workspace-notepad-row {
+  display: flex;
+  align-items: center;
+  min-height: 1.25rem;
+  padding-block: 1px;
+  border-bottom: 1px solid var(--notepad-rule-color);
+}
+
+html[data-high-contrast="true"] .workspace-notepad-pages,
+html[data-high-contrast="true"] .workspace-notepad-pages::before,
+html[data-high-contrast="true"] .workspace-notepad-pages::after {
+  border-color: #000000;
+  background-color: #ffffff;
+}
+
+html[data-high-contrast="true"] .workspace-notepad-rings span {
+  border-color: #000000;
+}
+
+html[data-high-contrast="true"] .workspace-notepad-face {
+  background-color: #ffffff;
+}
+
+html[data-high-contrast="true"] .workspace-notepad-content {
+  --notepad-rule-color: #555555;
+}
+
 html[data-high-contrast="true"] .notepad-ruled {
   background-image: none;
   border: 2px solid #000000;
