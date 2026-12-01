@@ -394,23 +394,25 @@ export function CordedPhone({
     );
   }
 
-  // Screen 1: Large Desk Telephone beside the Notepad
+  // Screen 1: Compact Desk Telephone beside the Notepad (progressive disclosure for captions)
+  const showLiveCaptions = isConnected || isConnecting || transcript.length > 0;
+
   return (
     <aside
       aria-label={t.phoneTitleStart}
-      className={`w-[360px] shrink-0 rounded-xl p-5 flex flex-col justify-between border relative ${
+      className={`w-[264px] shrink-0 rounded-xl p-4 flex flex-col gap-3 border relative ${
         highContrast
           ? "bg-white text-black border-2 border-black"
           : "bg-desk-paper border-desk-border shadow-paper"
       }`}
     >
       <div>
-        <div className="border-b border-desk-border pb-3 flex items-start justify-between gap-2">
+        <div className="border-b border-desk-border pb-2.5 flex items-start justify-between gap-2">
           <div>
-            <h2 className="font-serif font-bold text-lg text-desk-ink">
+            <h2 className="font-serif font-bold text-base text-desk-ink leading-snug">
               {t.phoneTitleStart}
             </h2>
-            <p className="text-xs text-desk-inkMuted mt-0.5">
+            <p className="text-[11px] text-desk-inkMuted mt-0.5 leading-snug">
               {t.phoneSubtitleStart}
             </p>
           </div>
@@ -420,19 +422,18 @@ export function CordedPhone({
               onClick={onOpenDevTools}
               title="Otwórz Voice DevTools"
               aria-label="Otwórz Voice DevTools"
-              className="px-2 py-1 rounded border border-desk-border text-[11px] font-semibold text-desk-inkMuted hover:text-desk-ink hover:bg-desk-paperAged inline-flex items-center gap-1 shrink-0"
+              className="p-1.5 rounded border border-desk-border text-desk-inkMuted hover:text-desk-ink hover:bg-desk-paperAged shrink-0"
             >
               <Wrench className="h-3 w-3" aria-hidden="true" />
-              <span>DevTools</span>
             </button>
           )}
         </div>
 
         {/* Classic Desk Telephone & Coiled Spring Cable SVG */}
-        <div className="my-4 flex flex-col items-center">
+        <div className="my-2 flex flex-col items-center">
           <svg
             viewBox="0 0 260 150"
-            className="w-56 h-32"
+            className="w-40 h-24"
             aria-hidden="true"
           >
             {/* Shadow on paper pad */}
@@ -556,49 +557,51 @@ export function CordedPhone({
         </div>
       </div>
 
-      {/* Live Captions & Action Log (Accessible for Deaf/HoH & Screen Readers) */}
-      <div className="space-y-3">
-        <div
-          role="log"
-          aria-live="polite"
-          aria-atomic="false"
-          aria-label={t.liveCaptionsLabel}
-          className={`rounded-lg border p-3 text-xs h-36 overflow-y-auto desk-scroll ${
-            highContrast
-              ? "bg-slate-50 border-2 border-black text-black"
-              : "bg-desk-paperAged border-desk-border text-desk-ink"
-          }`}
-        >
-          <div className="flex items-center gap-1.5 font-semibold text-[11px] uppercase tracking-wider text-desk-inkMuted mb-1.5">
-            <Captions className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{t.liveCaptionsLabel}</span>
-          </div>
-          {transcript.length === 0 ? (
-            <p className="text-desk-inkMuted italic">{t.liveCaptionsEmpty}</p>
-          ) : (
-            <div className="space-y-1.5">
-              {transcript.map((entry, idx) =>
-                entry.role === "action" ? (
-                  <p
-                    key={`${entry.timestamp}-${idx}`}
-                    className="leading-snug px-2 py-1 rounded bg-amber-100/80 border border-amber-300 text-amber-950 text-[11px] flex items-center gap-1.5"
-                  >
-                    <Cog className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>{entry.message}</span>
-                  </p>
-                ) : (
-                  <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
-                    <span className="font-bold">
-                      {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
-                    </span>
-                    <span>{entry.message}</span>
-                  </p>
-                )
-              )}
-              <div ref={captionsEndRef} />
+      {/* Live Captions & Action Log (Progressive disclosure: shown when connected or messages exist) */}
+      <div className="space-y-2.5">
+        {showLiveCaptions && (
+          <div
+            role="log"
+            aria-live="polite"
+            aria-atomic="false"
+            aria-label={t.liveCaptionsLabel}
+            className={`rounded-lg border p-2.5 text-xs h-28 overflow-y-auto desk-scroll ${
+              highContrast
+                ? "bg-slate-50 border-2 border-black text-black"
+                : "bg-desk-paperAged border-desk-border text-desk-ink"
+            }`}
+          >
+            <div className="flex items-center gap-1.5 font-semibold text-[11px] uppercase tracking-wider text-desk-inkMuted mb-1.5">
+              <Captions className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t.liveCaptionsLabel}</span>
             </div>
-          )}
-        </div>
+            {transcript.length === 0 ? (
+              <p className="text-desk-inkMuted italic">{t.liveCaptionsEmpty}</p>
+            ) : (
+              <div className="space-y-1.5">
+                {transcript.map((entry, idx) =>
+                  entry.role === "action" ? (
+                    <p
+                      key={`${entry.timestamp}-${idx}`}
+                      className="leading-snug px-2 py-1 rounded bg-amber-100/80 border border-amber-300 text-amber-950 text-[11px] flex items-center gap-1.5"
+                    >
+                      <Cog className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{entry.message}</span>
+                    </p>
+                  ) : (
+                    <p key={`${entry.timestamp}-${idx}`} className="leading-snug">
+                      <span className="font-bold">
+                        {entry.role === "user" ? t.speakerUser : t.speakerAgent}:{" "}
+                      </span>
+                      <span>{entry.message}</span>
+                    </p>
+                  )
+                )}
+                <div ref={captionsEndRef} />
+              </div>
+            )}
+          </div>
+        )}
 
         {error && (
           <div

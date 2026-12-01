@@ -443,11 +443,27 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
 
     render(<App />);
 
-    // Screen 1 does not clutter with age/location/barrier inputs directly
+    // Screen 1 does not clutter with age/location/barrier inputs or empty captions log
     expect(screen.queryByLabelText(/2\. Wiek/i)).not.toBeInTheDocument();
     expect(
       screen.queryByLabelText(/1\. Skąd ruszasz\?/i)
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("log", { name: /Napisy na żywo/i })
+    ).not.toBeInTheDocument();
+
+    // Time-of-day preset ("Wieczór") updates "Od" and "Do" underneath "Pora" in 24h format
+    fireEvent.click(screen.getByRole("button", { name: "Wieczór" }));
+    expect(screen.getByLabelText("Od")).toHaveValue("17:00");
+    expect(screen.getByLabelText("Do")).toHaveValue("22:00");
+
+    // Date input displays DD.MM.YYYY and accepts Polish DD.MM.YYYY format
+    const dateInput = screen.getByLabelText("Dzień planu", {
+      selector: "input",
+    }) as HTMLInputElement;
+    expect(dateInput.value).toMatch(/^\d{2}\.\d{2}\.\d{4}$/);
+    fireEvent.change(dateInput, { target: { value: "15.12.2026" } });
+    expect(dateInput).toHaveValue("15.12.2026");
 
     // Open Profile modal via navbar button
     fireEvent.click(screen.getByRole("button", { name: /^Profil$/i }));

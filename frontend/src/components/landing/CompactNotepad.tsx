@@ -1,8 +1,8 @@
-import { type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  Calendar,
   CalendarClock,
   CheckCircle2,
-  Clock,
   Coins,
   Sparkles,
   Stamp,
@@ -34,6 +34,38 @@ export const INTEREST_CATEGORIES = [
   { key: "spotkania", labelField: "interestMeetings" },
   { key: "rodzina", labelField: "interestFamily" },
 ] as const;
+
+export const TIME_OF_DAY_PRESETS = [
+  { key: "morning", labelField: "timePresetMorning", start: "09:00", end: "13:00" },
+  { key: "afternoon", labelField: "timePresetAfternoon", start: "12:00", end: "18:00" },
+  { key: "evening", labelField: "timePresetEvening", start: "17:00", end: "22:00" },
+  { key: "allDay", labelField: "timePresetAllDay", start: "10:00", end: "20:00" },
+] as const;
+
+export function formatIsoToPlDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) return isoDate;
+  return `${match[3]}.${match[2]}.${match[1]}`;
+}
+
+export function parsePlOrIsoDate(raw: string): string | null {
+  const trimmed = raw.trim();
+  const plMatch = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(trimmed);
+  if (plMatch) {
+    const [, dd, mm, yyyy] = plMatch;
+    const d = Number(dd);
+    const m = Number(mm);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    return null;
+  }
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (isoMatch) {
+    return trimmed;
+  }
+  return null;
+}
 
 export function parseTimeMinutes(hhmm: string): number | null {
   const match = /^(\d{2}):(\d{2})$/.exec(hhmm.trim());
@@ -111,6 +143,14 @@ export function CompactNotepad({
   submitLabelOverride,
 }: CompactNotepadProps) {
   const { t, highContrast, profile } = useUiPreferences();
+  const [dateInputText, setDateInputText] = useState<string>(() =>
+    formatIsoToPlDate(formState.date)
+  );
+  const nativeDatePickerRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setDateInputText(formatIsoToPlDate(formState.date));
+  }, [formState.date]);
 
   const validHours = isTimeWindowValid(formState.startTime, formState.endTime);
   const todayIso = getWarsawTodayIso();
@@ -171,50 +211,92 @@ export function CompactNotepad({
     isFieldHighlighted("age") ||
     isFieldHighlighted("more_options");
 
-  const fieldBoxClass = (highlighted: boolean) =>
-    `rounded-lg p-2.5 border transition-colors ${
-      highlighted
-        ? highContrast
-          ? "border-2 border-blue-700 bg-amber-50"
-          : "border-amber-500 bg-amber-50/80 ring-2 ring-amber-400/50"
-        : highContrast
-          ? "border-black bg-white"
-          : "border-desk-border bg-white/75"
-    }`;
+  const sectionHighlightClass = (highlighted: boolean) =>
+    highlighted
+      ? highContrast
+        ? "rounded-md bg-amber-50 border-2 border-blue-700 px-2.5 py-2 -mx-2.5"
+        : "rounded-md bg-amber-50/85 ring-2 ring-amber-400/55 px-2.5 py-2 -mx-2.5"
+      : "";
+
+  const profileStrip = (
+    <div
+      className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+        isProfileHighlighted
+          ? highContrast
+            ? "bg-amber-50 border-2 border-blue-700"
+            : "bg-amber-50/90 ring-2 ring-amber-400/60"
+          : highContrast
+            ? "bg-slate-100 border border-black"
+            : "bg-desk-paperAged/70 border border-desk-border/70"
+      }`}
+    >
+      <div className="flex items-center gap-1.5 min-w-0 text-desk-ink">
+        <UserRound
+          className="h-3.5 w-3.5 text-desk-stamp shrink-0"
+          aria-hidden="true"
+        />
+        <span className="truncate font-medium">
+          {profile.originDistrict} · {profile.age} {t.profileSummaryYears} ·{" "}
+          {transportLabel}
+        </span>
+      </div>
+
+      {onOpenProfile && (
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          className={`shrink-0 px-2 py-0.5 rounded text-xs font-semibold border transition-colors ${
+            highContrast
+              ? "bg-white text-black border-black hover:bg-slate-200"
+              : "bg-desk-paper text-desk-stamp border-desk-border hover:bg-white"
+          }`}
+        >
+          {t.profileEditButton}
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <form
       onSubmit={handleSubmit}
       className={`${
-        compactMode ? "w-full" : "w-[660px] max-h-full overflow-y-auto desk-scroll"
+        compactMode
+          ? "w-full p-3.5"
+          : "w-[500px] max-h-full overflow-y-auto desk-scroll p-5"
       } rounded-xl notepad-ruled border ${
         highContrast
-          ? "border-2 border-black bg-white text-black p-4"
-          : "border-desk-border shadow-paper p-5 relative"
+          ? "border-2 border-black bg-white text-black"
+          : "border-desk-border shadow-paper relative"
       }`}
     >
-      {/* Decorative Brass Notepad Clip Header (Screen 1 mode) */}
-      {!compactMode && (
-        <div className="border-b-2 border-desk-border pb-3 mb-3.5 flex items-start justify-between gap-3">
-          <div>
-            <h1 className="font-serif font-bold text-xl text-desk-ink tracking-tight">
-              {t.notepadHeading}
-            </h1>
-            <p className="text-xs text-desk-inkMuted mt-0.5">
-              {t.notepadSubheading}
-            </p>
+      {/* Header + Integrated Profile Strip */}
+      {!compactMode ? (
+        <div className="border-b-2 border-desk-border pb-3 mb-3 space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h1 className="font-serif font-bold text-lg text-desk-ink tracking-tight leading-snug">
+                {t.notepadHeading}
+              </h1>
+              <p className="text-xs text-desk-inkMuted mt-0.5">
+                {t.notepadSubheading}
+              </p>
+            </div>
+            <div
+              className={`px-2 py-0.5 rounded border text-[11px] font-mono font-semibold shrink-0 flex items-center gap-1 ${
+                highContrast
+                  ? "bg-slate-100 text-black border-black"
+                  : "bg-desk-paperAged text-desk-stamp border-desk-border"
+              }`}
+            >
+              <CalendarClock className="h-3 w-3" aria-hidden="true" />
+              <span>GDAŃSK</span>
+            </div>
           </div>
-          <div
-            className={`px-2.5 py-1 rounded border text-xs font-mono font-semibold shrink-0 flex items-center gap-1.5 ${
-              highContrast
-                ? "bg-slate-100 text-black border-black"
-                : "bg-desk-paperAged text-desk-stamp border-desk-border"
-            }`}
-          >
-            <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>GDAŃSK</span>
-          </div>
+          {profileStrip}
         </div>
+      ) : (
+        <div className="mb-3">{profileStrip}</div>
       )}
 
       {/* Live Voice-Filled Confirmation Notice */}
@@ -233,58 +315,151 @@ export function CompactNotepad({
         </div>
       )}
 
-      <div className="space-y-3">
-        {/* Compact 1-Line Profile Summary Pill */}
-        <div
-          className={`rounded-lg px-3 py-2 border flex items-center justify-between gap-2 transition-colors ${
-            isProfileHighlighted
-              ? highContrast
-                ? "border-2 border-blue-700 bg-amber-50"
-                : "border-amber-500 bg-amber-50/80 ring-2 ring-amber-400/50"
-              : highContrast
-                ? "border-black bg-slate-50"
-                : "border-desk-border bg-desk-paperAged/75"
-          }`}
+      <div className="divide-y divide-desk-border/70">
+        {/* Section 1: When? (Date + Time of Day Presets + Exact Hours From-To underneath) */}
+        <section
+          className={`pb-3.5 space-y-2 transition-colors ${sectionHighlightClass(
+            isFieldHighlighted("date") || isFieldHighlighted("hours")
+          )}`}
         >
-          <div className="flex items-center gap-2 min-w-0 text-xs text-desk-ink">
-            <UserRound
-              className="h-3.5 w-3.5 text-desk-stamp shrink-0"
+          <h2 className="text-xs font-bold text-desk-ink flex items-center gap-1.5">
+            <CalendarClock
+              className="h-3.5 w-3.5 text-desk-accent shrink-0"
               aria-hidden="true"
             />
-            <span className="truncate font-medium">
-              {profile.originDistrict} · {profile.age} {t.profileSummaryYears} ·{" "}
-              {transportLabel}
-            </span>
+            <span>{t.fieldWhenLabel}</span>
+          </h2>
+
+          {/* Row 1: Day Presets + Date Picker */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {datePresets.map((preset) => {
+              const active = formState.date === preset.value;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    onChange((prev) => ({ ...prev, date: preset.value }))
+                  }
+                  className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                    active
+                      ? highContrast
+                        ? "bg-amber-300 text-black border-2 border-black font-bold"
+                        : "bg-desk-stamp text-white border-desk-stamp"
+                      : highContrast
+                        ? "bg-white text-black border-black hover:bg-slate-100"
+                        : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+
+            <div className="relative inline-flex items-center">
+              <input
+                id="notepad-date-input"
+                aria-label={t.fieldDateLabel}
+                type="text"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="DD.MM.RRRR"
+                value={dateInputText}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setDateInputText(raw);
+                  const parsed = parsePlOrIsoDate(raw);
+                  if (parsed) {
+                    onChange((prev) => ({ ...prev, date: parsed }));
+                  }
+                }}
+                onBlur={() => setDateInputText(formatIsoToPlDate(formState.date))}
+                className={`w-[116px] rounded pl-2 pr-7 py-1 text-xs font-mono border ${
+                  highContrast
+                    ? "bg-white text-black border-2 border-black"
+                    : "bg-white/85 text-desk-ink border-desk-border"
+                }`}
+              />
+              <button
+                type="button"
+                aria-label={t.fieldDateLabel}
+                onClick={() => {
+                  const picker = nativeDatePickerRef.current;
+                  if (picker && typeof picker.showPicker === "function") {
+                    picker.showPicker();
+                  } else {
+                    picker?.click();
+                  }
+                }}
+                className="absolute right-1.5 text-desk-inkMuted hover:text-desk-ink p-0.5"
+              >
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <input
+                ref={nativeDatePickerRef}
+                type="date"
+                tabIndex={-1}
+                aria-hidden="true"
+                min={todayIso}
+                value={formState.date}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    onChange((prev) => ({ ...prev, date: e.target.value }));
+                  }
+                }}
+                className="sr-only"
+              />
+            </div>
           </div>
 
-          {onOpenProfile && (
-            <button
-              type="button"
-              onClick={onOpenProfile}
-              className={`shrink-0 px-2.5 py-1 rounded text-xs font-semibold border transition-colors ${
-                highContrast
-                  ? "bg-white text-black border-black hover:bg-slate-200"
-                  : "bg-desk-paper text-desk-stamp border-desk-border hover:bg-white"
-              }`}
-            >
-              {t.profileEditButton}
-            </button>
-          )}
-        </div>
+          {/* Row 2: Time of Day Presets ("Pora") */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span className="text-xs font-medium text-desk-inkMuted shrink-0 mr-0.5">
+              {t.fieldTimeOfDayLabel}:
+            </span>
+            {TIME_OF_DAY_PRESETS.map((preset) => {
+              const active =
+                formState.startTime === preset.start &&
+                formState.endTime === preset.end;
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    onChange((prev) => ({
+                      ...prev,
+                      startTime: preset.start,
+                      endTime: preset.end,
+                    }))
+                  }
+                  className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                    active
+                      ? highContrast
+                        ? "bg-amber-300 text-black border-2 border-black font-bold"
+                        : "bg-desk-stamp text-white border-desk-stamp"
+                      : highContrast
+                        ? "bg-white text-black border-black hover:bg-slate-100"
+                        : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
+                  }`}
+                >
+                  {t[preset.labelField]}
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Field 1: Time Window (From - To) */}
-        <div className={fieldBoxClass(isFieldHighlighted("hours"))}>
-          <span className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-1.5">
-            <Clock className="h-3.5 w-3.5 text-desk-accent shrink-0" aria-hidden="true" />
-            <span>{t.fieldHoursLabel}</span>
-          </span>
-
-          <div className="flex items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-desk-inkMuted flex-1">
+          {/* Row 3: Exact Hours ("Od – Do", strictly 24h HH:MM) directly under "Pora" */}
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-desk-inkMuted">
               <span>{t.hoursFrom}</span>
               <input
                 aria-label={t.hoursFrom}
-                type="time"
+                type="text"
+                inputMode="numeric"
+                maxLength={5}
+                placeholder="12:00"
                 value={formState.startTime}
                 onChange={(e) =>
                   onChange((prev) => ({
@@ -292,21 +467,24 @@ export function CompactNotepad({
                     startTime: e.target.value,
                   }))
                 }
-                className={`w-full rounded px-2 py-1 text-sm font-mono border ${
+                className={`w-[74px] text-center rounded px-2 py-1 text-sm font-mono border ${
                   highContrast
                     ? "bg-white text-black border-2 border-black"
-                    : "bg-desk-paper text-desk-ink border-desk-border"
+                    : "bg-white/85 text-desk-ink border-desk-border"
                 }`}
               />
             </label>
 
             <span className="text-desk-inkMuted font-bold">–</span>
 
-            <label className="flex items-center gap-1.5 text-xs text-desk-inkMuted flex-1">
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-desk-inkMuted">
               <span>{t.hoursTo}</span>
               <input
                 aria-label={t.hoursTo}
-                type="time"
+                type="text"
+                inputMode="numeric"
+                maxLength={5}
+                placeholder="20:00"
                 value={formState.endTime}
                 onChange={(e) =>
                   onChange((prev) => ({
@@ -314,10 +492,10 @@ export function CompactNotepad({
                     endTime: e.target.value,
                   }))
                 }
-                className={`w-full rounded px-2 py-1 text-sm font-mono border ${
+                className={`w-[74px] text-center rounded px-2 py-1 text-sm font-mono border ${
                   highContrast
                     ? "bg-white text-black border-2 border-black"
-                    : "bg-desk-paper text-desk-ink border-desk-border"
+                    : "bg-white/85 text-desk-ink border-desk-border"
                 }`}
               />
             </label>
@@ -326,129 +504,27 @@ export function CompactNotepad({
           {!validHours && (
             <p
               role="alert"
-              className="mt-1.5 text-[11px] font-semibold text-red-700"
+              className="text-[11px] font-semibold text-red-700"
             >
               {t.hoursValidationError}
             </p>
           )}
-        </div>
+        </section>
 
-        {/* Field 2: Date Selector (Today / Tomorrow / Weekend / Calendar) */}
-        <div className={fieldBoxClass(isFieldHighlighted("date"))}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="notepad-date-input"
-              className="text-xs font-bold text-desk-ink flex items-center gap-1.5"
-            >
-              <CalendarClock
-                className="h-3.5 w-3.5 text-desk-accent shrink-0"
-                aria-hidden="true"
-              />
-              <span>{t.fieldDateLabel}</span>
-            </label>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {datePresets.map((preset) => {
-                const active = formState.date === preset.value;
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      onChange((prev) => ({ ...prev, date: preset.value }))
-                    }
-                    className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
-                      active
-                        ? highContrast
-                          ? "bg-amber-300 text-black border-2 border-black font-bold"
-                          : "bg-desk-stamp text-white border-desk-stamp"
-                        : highContrast
-                          ? "bg-white text-black border-black hover:bg-slate-100"
-                          : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-
-              <input
-                id="notepad-date-input"
-                aria-label={t.fieldDateLabel}
-                type="date"
-                min={todayIso}
-                value={formState.date}
-                onChange={(e) => {
-                  const nextDate = e.target.value;
-                  if (nextDate) {
-                    onChange((prev) => ({ ...prev, date: nextDate }));
-                  }
-                }}
-                className={`rounded px-2 py-1 text-xs font-mono border ${
-                  highContrast
-                    ? "bg-white text-black border-2 border-black"
-                    : "bg-desk-paper text-desk-ink border-desk-border"
-                }`}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Field 3: Budget Slider */}
-        <div className={fieldBoxClass(isFieldHighlighted("max_budget"))}>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <label
-              htmlFor="notepad-budget-slider"
-              className="text-xs font-bold text-desk-ink flex items-center gap-1.5"
-            >
-              <Coins className="h-3.5 w-3.5 text-desk-accent shrink-0" aria-hidden="true" />
-              <span>{t.fieldBudgetLabel}</span>
-            </label>
-            <span
-              className={`px-2 py-0.5 rounded text-xs font-bold border ${
-                highContrast
-                  ? "bg-amber-200 text-black border-black"
-                  : "bg-desk-paperAged text-desk-ink border-desk-border"
-              }`}
-            >
-              {formatBudgetLabel(formState.budgetSlider)}
-            </span>
-          </div>
-
-          <input
-            id="notepad-budget-slider"
-            type="range"
-            min={0}
-            max={BUDGET_UNLIMITED_STEP}
-            step={10}
-            value={formState.budgetSlider}
-            aria-valuetext={formatBudgetLabel(formState.budgetSlider)}
-            onChange={(e) =>
-              onChange((prev) => ({
-                ...prev,
-                budgetSlider: Number(e.target.value),
-              }))
-            }
-            className="w-full accent-[#9e2a1c] cursor-pointer"
-          />
-
-          <div className="flex justify-between text-[11px] text-desk-inkMuted mt-0.5">
-            <span>0 {t.currencyPln}</span>
-            <span>50 {t.currencyPln}</span>
-            <span>100 {t.currencyPln}</span>
-            <span>150 {t.currencyPln}</span>
-            <span>200+ {t.currencyPln}</span>
-          </div>
-        </div>
-
-        {/* Field 4: Interests (Category Chips + Custom Keyword Input) */}
-        <div className={fieldBoxClass(isFieldHighlighted("interests"))}>
+        {/* Section 2: Interests (Category Chips + Custom Keyword Input) */}
+        <section
+          className={`py-3.5 transition-colors ${sectionHighlightClass(
+            isFieldHighlighted("interests")
+          )}`}
+        >
           <label
             htmlFor="notepad-custom-interest"
             className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-2"
           >
-            <Sparkles className="h-3.5 w-3.5 text-desk-accent shrink-0" aria-hidden="true" />
+            <Sparkles
+              className="h-3.5 w-3.5 text-desk-accent shrink-0"
+              aria-hidden="true"
+            />
             <span>{t.fieldInterestsLabel}</span>
           </label>
 
@@ -491,26 +567,80 @@ export function CompactNotepad({
             className={`w-full rounded-md px-3 py-1.5 text-xs border ${
               highContrast
                 ? "bg-white text-black border-2 border-black"
-                : "bg-desk-paper text-desk-ink border-desk-border"
+                : "bg-white/85 text-desk-ink border-desk-border"
             }`}
           />
-        </div>
+        </section>
 
-        {/* Stamp Action Button: "Zaplanuj swój dzień" */}
-        <div className="pt-1">
-          <button
-            type="submit"
-            disabled={!validHours || isSubmitting}
-            className="w-full py-3 px-5 rounded-lg bg-desk-accent hover:bg-desk-accentHover text-white font-serif font-bold text-base tracking-wide flex items-center justify-center gap-2.5 shadow-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Stamp className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>
-              {isSubmitting
-                ? t.submitPlanBusy
-                : submitLabelOverride ?? t.submitPlanButton}
+        {/* Section 3: Budget Slider */}
+        <section
+          className={`py-3.5 transition-colors ${sectionHighlightClass(
+            isFieldHighlighted("max_budget")
+          )}`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label
+              htmlFor="notepad-budget-slider"
+              className="text-xs font-bold text-desk-ink flex items-center gap-1.5"
+            >
+              <Coins
+                className="h-3.5 w-3.5 text-desk-accent shrink-0"
+                aria-hidden="true"
+              />
+              <span>{t.fieldBudgetLabel}</span>
+            </label>
+            <span
+              className={`px-2 py-0.5 rounded text-xs font-bold border ${
+                highContrast
+                  ? "bg-amber-200 text-black border-black"
+                  : "bg-desk-paperAged text-desk-ink border-desk-border"
+              }`}
+            >
+              {formatBudgetLabel(formState.budgetSlider)}
             </span>
-          </button>
-        </div>
+          </div>
+
+          <input
+            id="notepad-budget-slider"
+            type="range"
+            min={0}
+            max={BUDGET_UNLIMITED_STEP}
+            step={10}
+            value={formState.budgetSlider}
+            aria-valuetext={formatBudgetLabel(formState.budgetSlider)}
+            onChange={(e) =>
+              onChange((prev) => ({
+                ...prev,
+                budgetSlider: Number(e.target.value),
+              }))
+            }
+            className="w-full accent-[#9e2a1c] cursor-pointer"
+          />
+
+          <div className="flex justify-between text-[11px] text-desk-inkMuted mt-0.5">
+            <span>0 {t.currencyPln}</span>
+            <span>50 {t.currencyPln}</span>
+            <span>100 {t.currencyPln}</span>
+            <span>150 {t.currencyPln}</span>
+            <span>200+ {t.currencyPln}</span>
+          </div>
+        </section>
+      </div>
+
+      {/* Stamp Action Button: "Zaplanuj swój dzień" */}
+      <div className="pt-2 border-t border-desk-border/70">
+        <button
+          type="submit"
+          disabled={!validHours || isSubmitting}
+          className="w-full py-3 px-5 rounded-lg bg-desk-accent hover:bg-desk-accentHover text-white font-serif font-bold text-base tracking-wide flex items-center justify-center gap-2.5 shadow-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Stamp className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>
+            {isSubmitting
+              ? t.submitPlanBusy
+              : submitLabelOverride ?? t.submitPlanButton}
+          </span>
+        </button>
       </div>
     </form>
   );

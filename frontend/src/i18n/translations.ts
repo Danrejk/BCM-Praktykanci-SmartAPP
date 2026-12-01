@@ -52,6 +52,12 @@ export interface TranslationDictionary {
   ageDecreaseAria: string;
   ageIncreaseAria: string;
 
+  fieldWhenLabel: string;
+  fieldTimeOfDayLabel: string;
+  timePresetMorning: string;
+  timePresetAfternoon: string;
+  timePresetEvening: string;
+  timePresetAllDay: string;
   fieldHoursLabel: string;
   hoursFrom: string;
   hoursTo: string;
@@ -291,6 +297,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     ageDecreaseAria: "Zmniejsz wiek",
     ageIncreaseAria: "Zwiększ wiek",
 
+    fieldWhenLabel: "1. Kiedy masz czas?",
+    fieldTimeOfDayLabel: "Pora",
+    timePresetMorning: "Rano",
+    timePresetAfternoon: "Popołudnie",
+    timePresetEvening: "Wieczór",
+    timePresetAllDay: "Cały dzień",
     fieldHoursLabel: "3. Dostępne godziny",
     hoursFrom: "Od",
     hoursTo: "Do",
@@ -302,12 +314,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     dateSaturday: "Sobota",
     dateSunday: "Niedziela",
 
-    fieldBudgetLabel: "4. Maksymalny budżet",
+    fieldBudgetLabel: "3. Maksymalny budżet",
     budgetFreeOnly: "0 zł (Tylko bezpłatne)",
     budgetNoLimit: "200+ zł (Bez limitu)",
     budgetUpTo: "do",
 
-    fieldInterestsLabel: "5. Co lubisz i na co masz ochotę?",
+    fieldInterestsLabel: "2. Co lubisz i na co masz ochotę?",
     interestsCustomPlaceholder: "Dopisz własne hasło, np. jazz, joga, ceramika...",
     interestMusic: "Muzyka",
     interestSport: "Sport i ruch",
@@ -530,6 +542,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     ageDecreaseAria: "Decrease age",
     ageIncreaseAria: "Increase age",
 
+    fieldWhenLabel: "1. When are you free?",
+    fieldTimeOfDayLabel: "Time",
+    timePresetMorning: "Morning",
+    timePresetAfternoon: "Afternoon",
+    timePresetEvening: "Evening",
+    timePresetAllDay: "All day",
     fieldHoursLabel: "3. Available hours",
     hoursFrom: "From",
     hoursTo: "Until",
@@ -540,12 +558,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     dateSaturday: "Saturday",
     dateSunday: "Sunday",
 
-    fieldBudgetLabel: "4. Maximum budget",
+    fieldBudgetLabel: "3. Maximum budget",
     budgetFreeOnly: "0 PLN (Free events only)",
     budgetNoLimit: "200+ PLN (No limit)",
     budgetUpTo: "up to",
 
-    fieldInterestsLabel: "5. Interests & mood",
+    fieldInterestsLabel: "2. Interests & mood",
     interestsCustomPlaceholder: "Add keywords, e.g. jazz, yoga, pottery...",
     interestMusic: "Music",
     interestSport: "Sports & active",
@@ -768,6 +786,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     ageDecreaseAria: "Зменшити вік",
     ageIncreaseAria: "Збільшити вік",
 
+    fieldWhenLabel: "1. Коли ви вільні?",
+    fieldTimeOfDayLabel: "Пора",
+    timePresetMorning: "Ранок",
+    timePresetAfternoon: "День",
+    timePresetEvening: "Вечір",
+    timePresetAllDay: "Увесь день",
     fieldHoursLabel: "3. Вільні години",
     hoursFrom: "Від",
     hoursTo: "До",
@@ -778,12 +802,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     dateSaturday: "Субота",
     dateSunday: "Неділя",
 
-    fieldBudgetLabel: "4. Максимальний бюджет",
+    fieldBudgetLabel: "3. Максимальний бюджет",
     budgetFreeOnly: "0 зл (Лише безкоштовні)",
     budgetNoLimit: "200+ зл (Без ліміту)",
     budgetUpTo: "до",
 
-    fieldInterestsLabel: "5. Що вам подобається?",
+    fieldInterestsLabel: "2. Що вам подобається?",
     interestsCustomPlaceholder: "Додайте власні слова, напр. джаз, йога, кераміка...",
     interestMusic: "Музика",
     interestSport: "Спорт і рух",
@@ -1006,6 +1030,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     ageDecreaseAria: "Zmiészë wiek",
     ageIncreaseAria: "Zwiãkszë wiek",
 
+    fieldWhenLabel: "1. Czedë môsz czas?",
+    fieldTimeOfDayLabel: "Pòra",
+    timePresetMorning: "Rano",
+    timePresetAfternoon: "Pòpôłnié",
+    timePresetEvening: "Wieczór",
+    timePresetAllDay: "Całi dzéń",
     fieldHoursLabel: "3. Czas do dyspozycji",
     hoursFrom: "Òd",
     hoursTo: "Do",
@@ -1017,12 +1047,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     dateSaturday: "Sobòta",
     dateSunday: "Niedzela",
 
-    fieldBudgetLabel: "4. Maksymalny bùdżet",
+    fieldBudgetLabel: "3. Maksymalny bùdżet",
     budgetFreeOnly: "0 zł (Blós za darmo)",
     budgetNoLimit: "200+ zł (Bez limitu)",
     budgetUpTo: "do",
 
-    fieldInterestsLabel: "5. Co lubisz i na co môsz chãc?",
+    fieldInterestsLabel: "2. Co lubisz i na co môsz chãc?",
     interestsCustomPlaceholder: "Dopiszë swòje słowò, np. jazz, joga, ceramika...",
     interestMusic: "Mùzyka",
     interestSport: "Spòrt i rëch",

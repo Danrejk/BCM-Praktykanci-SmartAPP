@@ -48,7 +48,7 @@ export function StartDeskView({
   onStopVoice,
 }: StartDeskViewProps) {
   return (
-    <main className="flex-1 min-h-0 flex items-center justify-center gap-8 px-8 py-5 overflow-hidden z-10">
+    <main className="flex-1 min-h-0 flex items-center justify-center gap-6 px-6 py-4 overflow-hidden z-10">
       <CompactNotepad
         formState={formState}
         onChange={onChangeForm}
