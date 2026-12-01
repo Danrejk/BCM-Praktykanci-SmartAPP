@@ -131,12 +131,24 @@ def event_refresh_times(source: str) -> tuple[float | None, float | None, float 
     return row
 
 
-_VISIBLE_EVENTS = """
-    SELECT events.payload FROM events
+_VISIBLE_EVENT_ROWS = """
+    FROM events
     LEFT JOIN snapshot_events ON snapshot_events.id = events.id
     LEFT JOIN event_snapshots ON event_snapshots.source = snapshot_events.source
     WHERE (snapshot_events.id IS NULL OR event_snapshots.expires_at > ?)
 """
+_VISIBLE_EVENTS = "SELECT events.payload " + _VISIBLE_EVENT_ROWS
+
+
+def list_event_sources() -> list[str]:
+    with closing(_connect()) as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT json_extract(events.payload, '$.source_name') AS source_name "
+            + _VISIBLE_EVENT_ROWS
+            + " AND source_name IS NOT NULL AND source_name <> '' ORDER BY source_name COLLATE NOCASE",
+            (time(),),
+        ).fetchall()
+    return [source for (source,) in rows]
 
 
 def list_events(event_date: str) -> list[Event]:
