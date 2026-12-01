@@ -1,0 +1,159 @@
+"""Shared frozen Pydantic data contracts for SmartApp: Gdańsk na dziś.
+
+IMPORTANT ANTI-HALLUCINATION RULE (task-desc.md):
+Never populate missing prices, end times, or accessibility fields with guessed values.
+Keep unknown fields as `None` (`null` in JSON -> rendered as "brak danych" in UI and voice).
+Every `Event` MUST originate from a real scraped source and carry a valid `source_url`.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+UserMode = Literal["standard", "senior", "family", "en_ua"]
+
+
+class AccessibilityInfo(BaseModel):
+    step_free: bool | None = None          # Brak schodów / podjazd
+    elevator: bool | None = None           # Winda
+    accessible_toilet: bool | None = None  # Toaleta dla OzN
+    induction_loop: bool | None = None     # Pętla indukcyjna
+    notes: str | None = None
+
+
+class Event(BaseModel):
+    id: str
+    title: str
+    description: str | None = None
+    category: str                          # np. "muzyka", "sport", "kultura", "rodzina", "warsztaty"
+    start_time: str                        # ISO-8601, np. "2026-12-01T14:00:00"
+    end_time: str | None = None            # None jeśli źródło nie podaje -> "brak danych"
+    estimated_duration_min: int = 90       # Tylko wewnętrznie dla schedulera C1 (nie pokazywać jako oficjalny koniec!)
+    price_pln: float | None = None         # 0.0 = bezpłatne, None = "brak danych"
+    is_free: bool | None = None
+    venue_name: str
+    address: str | None = None
+    district: str | None = None            # np. "Wrzeszcz", "Zaspa", "Orunia"
+    lat: float
+    lng: float
+    is_indoor: bool | None = None          # Kluczowe dla C4 (Plan B na deszcz)
+    accessibility: AccessibilityInfo = Field(default_factory=AccessibilityInfo)
+    source_name: str                       # np. "Gdański Archipelag Kultury"
+    source_url: str                        # WYMAGANE przez regulamin
+    distance_km: float | None = None       # Opcjonalnie wyliczane względem punktu startu (B3)
+
+
+class EventSearchRequest(BaseModel):
+    query: str | None = None
+    district: str | None = None
+    date: str | None = None                # YYYY-MM-DD (domyślnie dzisiaj)
+    start_time: str | None = None          # HH:MM
+    end_time: str | None = None            # HH:MM
+    max_budget: float | None = None
+    free_only: bool = False
+    indoor_only: bool = False
+    accessibility_needed: bool = False
+    category: str | None = None
+    user_mode: UserMode = "standard"
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class EventSearchResponse(BaseModel):
+    events: list[Event]
+    origin_district: str | None = None
+    voice_summary: str
+
+
+class PlanGenerateRequest(BaseModel):
+    origin_district: str                   # Dzielnica, przystanek lub miejsce startu w Gdańsku
+    date: str | None = None                # YYYY-MM-DD (domyślnie dzisiaj)
+    start_time: str = "12:00"              # HH:MM
+    end_time: str = "20:00"                # HH:MM
+    max_budget: float | None = None
+    interests: str | None = None
+    user_mode: UserMode = "standard"
+    avoid_transfers: bool = False
+    accessibility_needed: bool = False
+    indoor_only: bool = False
+
+
+class PlanModifiers(BaseModel):
+    """Structured filter adjustments extracted from text instructions or voice tools."""
+
+    closer: bool = False
+    cheaper: bool = False
+    max_budget: float | None = None
+    max_distance_km: float | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    indoor_only: bool | None = None
+    avoid_transfers: bool | None = None
+    accessibility_needed: bool | None = None
+    exclude_categories: list[str] = Field(default_factory=list)
+    include_categories: list[str] = Field(default_factory=list)
+
+
+class PlanModifyRequest(BaseModel):
+    plan_id: str
+    closer: bool | None = None
+    cheaper: bool | None = None
+    max_budget: float | None = None
+    max_distance_km: float | None = None
+    start_time: str | None = None
+    end_time: str | None = None
+    indoor_only: bool | None = None
+    avoid_transfers: bool | None = None
+    accessibility_needed: bool | None = None
+    remove_item_order: int | None = None
+    exclude_event_ids: list[str] = Field(default_factory=list)
+    instruction: str | None = None         # Polecenie tekstowe z UI (np. "coś bliżej i bez wieczoru")
+
+
+class TransitLeg(BaseModel):
+    mode: Literal["walk", "transit"]
+    duration_min: int
+    distance_km: float
+    from_stop: str | None = None           # Prawdziwa nazwa z ZTM Gdańsk stopsingdansk.json
+    to_stop: str | None = None
+    stop_type: str | None = None           # np. "TRAM", "BUS", "BUS_TRAM"
+    route_url: str                         # Deep-link do Google Maps Transit / Walking
+
+
+class PlanItem(BaseModel):
+    order: int
+    scheduled_start: str                   # HH:MM
+    scheduled_end_est: str                 # HH:MM (szacowane okno w planie, jeśli event.end_time == None)
+    event: Event
+    transit_from_prev: TransitLeg | None = None
+    break_before_min: int = 0
+    backup_indoor_event: Event | None = None  # Zamiennik pod dachem / Plan B (C4)
+
+
+class WeatherSummary(BaseModel):
+    will_rain: bool
+    temp_c: float | None = None
+    max_precip_prob_pct: int | None = None
+    rain_hours: list[str] = Field(default_factory=list)
+    description: str
+
+
+class DayPlanResponse(BaseModel):
+    plan_id: str
+    origin_district: str
+    origin_lat: float
+    origin_lng: float
+    date: str
+    start_time: str
+    end_time: str
+    total_cost_pln: float | None           # None, jeśli którekolwiek wydarzenie ma price_pln == None
+    known_cost_sum_pln: float = 0.0        # Suma znanych cen
+    has_unknown_prices: bool = False
+    weather: WeatherSummary
+    items: list[PlanItem]
+    voice_summary: str                     # Krótkie podsumowanie bez halucynacji dla ElevenLabs
+
+
+class ConversationTokenResponse(BaseModel):
+    token: str
+    agent_id: str
+    voices: dict[str, str] = Field(default_factory=dict)
