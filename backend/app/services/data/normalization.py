@@ -1,0 +1,224 @@
+"""Deterministic normalization, anti-hallucination parsers, and venue lookup for Gdańsk."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import unicodedata
+
+import httpx
+
+from app.schemas import AccessibilityInfo
+from app.services.external.geocoding import (
+    GDANSK_CENTER,
+    GDANSK_DISTRICTS,
+    geocode_gdansk,
+    match_district_name,
+    nearest_district_name,
+    resolve_district_coords,
+)
+
+# Canonical Gdańsk venues: lowercased name -> (lat, lng, district, street_address)
+KNOWN_VENUES_GDANSK: dict[str, tuple[float, float, str, str]] = {
+    "biblioteka oliwska": (54.4108, 18.5621, "Oliwa", "ul. Opata J. Rybińskiego 9"),
+    "biblioteka manhattan": (54.3768, 18.6062, "Wrzeszcz", "al. Grunwaldzka 82"),
+    "biblioteka morenowa": (54.3562, 18.5815, "Morena", "ul. Wyrobka 5A"),
+    "biblioteka pilotów": (54.3941, 18.6042, "Zaspa", "ul. Pilotów 3"),
+    "biblioteka chełm": (54.3315, 18.6152, "Chełm", "ul. Dragana 26"),
+    "biblioteka kokoszki": (54.3561, 18.4872, "Kokoszki", "ul. Azaliowa 18"),
+    "biblioteka pod żółwiem": (54.3492, 18.6512, "Śródmieście", "ul. Św. Ducha 111/113"),
+    "biblioteka na stogach": (54.3694, 18.7145, "Stogi", "ul. Szpaki 1"),
+    "biblioteka przeróbka": (54.3649, 18.6881, "Przeróbka", "ul. Kryniczna 20"),
+    "biblioteka suchanino": (54.3578, 18.6042, "Suchanino", "ul. Paderewskiego 11"),
+    "biblioteka żabianka": (54.4198, 18.5754, "Żabianka", "ul. Gospody 3b"),
+    "biblioteka na fali": (54.4106, 18.6031, "Przymorze", "ul. Jagiellońska 8"),
+    "biblioteka na wyspie": (54.3342, 18.8285, "Wyspa Sobieszewska", "ul. Turystyczna 3"),
+    "biblioteka na strzyży": (54.3879, 18.5835, "Strzyża", "ul. Kisielewskiego 12"),
+    "biblioteka główna": (54.3547, 18.6470, "Śródmieście", "Targ Rakowy 5/6"),
+    "biblioteka bez barier": (54.3842, 18.6184, "Wrzeszcz Dolny", "ul. Czerwony Dwór 11"),
+    "biblioteka niedźwiednik": (54.3665, 18.5802, "Morena", "ul. Góralska 3"),
+    "biblioteka lawendowa": (54.3165, 18.5901, "Ujeścisko-Łostowice", "ul. Lawendowe Wzgórze 5"),
+    "biblioteka kolonia": (54.3736, 18.6410, "Młyniska", "ul. Manifestu Połanieckiego 32"),
+    "biblioteka przy rynku": (54.4079, 18.5955, "Przymorze", "ul. Rzeczypospolitej 1"),
+    "biblioteka na grobli": (54.3485, 18.6532, "Główne Miasto", "ul. Grobla IV 1/5"),
+    "biblioteka ratuszowa": (54.3547, 18.6484, "Śródmieście", "ul. Korzenna 33/35"),
+    "biblioteka dobry moment": (54.3568, 18.5794, "Morena", "ul. Piecewska 17"),
+    "biblioteka pod kotem i myszą": (54.3774, 18.6056, "Wrzeszcz", "ul. Lelewela 21/22"),
+    "filia gdańska": (54.3499, 18.6531, "Śródmieście", "ul. Mariacka 42"),
+    "filia naukowa": (54.3774, 18.6056, "Wrzeszcz", "ul. Obrońców Wybrzeża 2"),
+    "dział regionalny": (54.3547, 18.6470, "Śródmieście", "Targ Rakowy 5/6"),
+    "nck – ratusz staromiejski": (54.3547, 18.6484, "Śródmieście", "ul. Korzenna 33/35"),
+    "nck - ratusz staromiejski": (54.3547, 18.6484, "Śródmieście", "ul. Korzenna 33/35"),
+    "ratusz staromiejski": (54.3547, 18.6484, "Śródmieście", "ul. Korzenna 33/35"),
+    "nck - centrum św. jana": (54.3522, 18.6560, "Śródmieście", "ul. Świętojańska 50"),
+    "nck – centrum św. jana": (54.3522, 18.6560, "Śródmieście", "ul. Świętojańska 50"),
+    "centrum św. jana": (54.3522, 18.6560, "Śródmieście", "ul. Świętojańska 50"),
+    "europejskie centrum solidarności": (54.3611, 18.6493, "Śródmieście", "pl. Solidarności 1"),
+    "ecs": (54.3611, 18.6493, "Śródmieście", "pl. Solidarności 1"),
+    "gdański teatr szekspirowski": (54.3474, 18.6467, "Śródmieście", "ul. Bogusławskiego 1"),
+    "instytut kultury miejskiej": (54.3512, 18.6458, "Śródmieście", "Targ Rakowy 11"),
+    "kunszt wodny": (54.3512, 18.6458, "Śródmieście", "Targ Rakowy 11"),
+    "gak plama": (54.3941, 18.6042, "Zaspa", "ul. Pilotów 11"),
+    "gak stacja orunia": (54.3245, 18.6388, "Orunia", "ul. Dworcowa 9"),
+    "gak wyspa skarbów": (54.3342, 18.8285, "Wyspa Sobieszewska", "ul. Turystyczna 3"),
+    "gak projektornia": (54.4076, 18.6305, "Brzeźno", "ul. Dworska 29a"),
+    "gak winda": (54.3820, 18.6130, "Wrzeszcz", "ul. Racławicka 17"),
+    "gak scena muzyczna": (54.3270, 18.6350, "Orunia", "ul. Nowiny 2b"),
+    "polska filharmonia bałtycka": (54.3523, 18.6598, "Śródmieście", "ul. Ołowianka 1"),
+    "teatr wybrane": (54.3496, 18.6479, "Śródmieście", "ul. Św. Ducha 2"),
+    "teatr wybrzeże": (54.3496, 18.6479, "Śródmieście", "ul. Św. Ducha 2"),
+    "teatr mini": (54.3774, 18.6056, "Wrzeszcz", "al. Grunwaldzka 16"),
+    "teatr miniatura": (54.3774, 18.6056, "Wrzeszcz", "al. Grunwaldzka 16"),
+    "stary maneż": (54.3802, 18.5960, "Wrzeszcz", "ul. Juliusza Słowackiego 23"),
+    "klub żak": (54.3865, 18.6045, "Wrzeszcz", "al. Grunwaldzka 195/197"),
+    "muzeum ii wojny światowej": (54.3563, 18.6602, "Śródmieście", "pl. Władysława Bartoszewskiego 1"),
+    "hevelianum": (54.3578, 18.6401, "Śródmieście", "ul. Gradowa 6"),
+    "olivia star": (54.4032, 18.5714, "Oliwa", "al. Grunwaldzka 472C"),
+    "polsat plus arena gdańsk": (54.3898, 18.6416, "Letnica", "ul. Pokoleń Lechii Gdańsk 1"),
+}
+
+# Verified public-institution accessibility declarations (C3)
+VENUE_ACCESSIBILITY_FACTS: dict[str, dict[str, bool]] = {
+    "nck – ratusz staromiejski": {"step_free": True, "elevator": True, "accessible_toilet": True},
+    "nck - ratusz staromiejski": {"step_free": True, "elevator": True, "accessible_toilet": True},
+    "ratusz staromiejski": {"step_free": True, "elevator": True, "accessible_toilet": True},
+    "nck - centrum św. jana": {"step_free": True, "accessible_toilet": True},
+    "nck – centrum św. jana": {"step_free": True, "accessible_toilet": True},
+    "centrum św. jana": {"step_free": True, "accessible_toilet": True},
+    "europejskie centrum solidarności": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True},
+    "ecs": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True},
+    "gdański teatr szekspirowski": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True},
+    "instytut kultury miejskiej": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True},
+    "kunszt wodny": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True},
+    "biblioteka manhattan": {"step_free": True, "elevator": True, "accessible_toilet": True},
+    "biblioteka oliwska": {"step_free": True, "accessible_toilet": True},
+    "biblioteka chełm": {"step_free": True, "accessible_toilet": True},
+    "biblioteka morenowa": {"step_free": True, "accessible_toilet": True},
+    "biblioteka kokoszki": {"step_free": True, "accessible_toilet": True},
+    "biblioteka bez barier": {"step_free": True, "accessible_toilet": True},
+    "polska filharmonia bałtycka": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True},
+    "hevelianum": {"step_free": True, "elevator": True, "accessible_toilet": True},
+    "muzeum ii wojny światowej": {"step_free": True, "elevator": True, "accessible_toilet": True, "induction_loop": True},
+}
+
+_FREE_RE = re.compile(
+    r"\b(wstęp wolny|wstep wolny|bezpłatn\w*|bezplatn\w*|za darmo|0\s*zł|0\s*pln|wydarzenia bezpłatne)\b",
+    re.IGNORECASE,
+)
+_PRICE_RE = re.compile(r"(\d+(?:[.,]\d{1,2})?)\s*(?:zł|pln)\b", re.IGNORECASE)
+
+_OUTDOOR_RE = re.compile(
+    r"\b(spacer\w*|plener\w*|park\b|plaż\w*|las\b|podwórk\w*|jarmark\b|marsz\b|bieg\b|na świeżym powietrzu)\b",
+    re.IGNORECASE,
+)
+_INDOOR_RE = re.compile(
+    r"\b(bibliotek\w*|filia\b|teatr\w*|filharmoni\w*|muzeum\b|centrum\b|ratusz\b|sala\b|klub\b|kino\b|galeria\b|nck\b|ecs\b|ikm\b|gak\b|opera\b|kościół\b|hala\b|kunszt\b|maneż\b)\b",
+    re.IGNORECASE,
+)
+
+
+def strip_accents(text: str) -> str:
+    lowered = text.casefold().replace("ł", "l")
+    return "".join(ch for ch in unicodedata.normalize("NFKD", lowered) if not unicodedata.combining(ch))
+
+
+def make_event_id(source_slug: str, source_url: str, start_iso: str) -> str:
+    digest = hashlib.sha1(f"{source_url}|{start_iso}".encode("utf-8")).hexdigest()[:12]
+    return f"{source_slug}-{digest}"
+
+
+def map_category(raw_text: str) -> str:
+    norm = strip_accents(raw_text)
+    if any(k in norm for k in ("koncert", "muzyk", "jazz", "chor", "recital", "filharmoni", "opera", "jam", "piosenk")):
+        return "muzyka"
+    if any(k in norm for k in ("warsztat", "rekodziel", "kurs", "pracowni", "szkoleni", "ceramik", "amigurumi", "zrob")):
+        return "warsztaty"
+    if any(k in norm for k in ("dziec", "rodzin", "bajk", "bajeczk", "mikolajk", "teatrzyk", "najmlodsz", "mlodziez")):
+        return "rodzina"
+    if any(k in norm for k in ("sport", "bieg", "spacer", "rower", "joga", "ruch", "trening", "szach", "planszow", "taniec", "plywan")):
+        return "sport"
+    if any(k in norm for k in ("spotkani", "wyklad", "prelekcj", "dyskusj", "klub ksiazki", "rozmow", "debat", "panel", "filozof")):
+        return "spotkania"
+    return "kultura"
+
+
+def parse_price_strict(text: str | None) -> tuple[float | None, bool | None]:
+    """Return (price_pln, is_free) strictly from explicit source text; never guess."""
+    if not text or not text.strip():
+        return None, None
+    if _FREE_RE.search(text):
+        return 0.0, True
+    matches = _PRICE_RE.findall(text)
+    if matches:
+        values = [float(m.replace(",", ".")) for m in matches]
+        min_val = min(values)
+        return min_val, (min_val == 0.0)
+    return None, None
+
+
+def classify_indoor(title: str, description: str | None, venue_name: str) -> bool | None:
+    """Classify indoor/outdoor only when clear clues exist, else None."""
+    combined_title = f"{title} {venue_name}"
+    if _OUTDOOR_RE.search(combined_title) and "w sali" not in strip_accents(combined_title):
+        return False
+    if _INDOOR_RE.search(venue_name) or _INDOOR_RE.search(title):
+        return True
+    if description and _INDOOR_RE.search(description):
+        return True
+    return None
+
+
+def parse_accessibility_strict(text: str | None, venue_name: str) -> AccessibilityInfo:
+    """Build AccessibilityInfo from verified public venue declarations and explicit text."""
+    kwargs: dict[str, bool | str | None] = {}
+    v_low = venue_name.strip().lower()
+    for key, facts in VENUE_ACCESSIBILITY_FACTS.items():
+        if key in v_low:
+            kwargs.update(facts)
+            break
+
+    if text:
+        low = text.lower()
+        if "pętla indukcyjna" in low or "petla indukcyjna" in low:
+            kwargs["induction_loop"] = True
+        if "winda" in low and "brak windy" not in low:
+            kwargs["elevator"] = True
+        if any(k in low for k in ("brak barier", "bez barier", "podjazd", "parter bez schodów", "dostępne dla wózków")):
+            kwargs["step_free"] = True
+        if "tylko schody" in low or "brak windy" in low:
+            kwargs["step_free"] = False
+            if "brak windy" in low:
+                kwargs["elevator"] = False
+        if "toaleta dla osób z niepełnosprawnościami" in low or "toaleta dostępna" in low:
+            kwargs["accessible_toilet"] = True
+
+    return AccessibilityInfo(**kwargs)
+
+
+async def resolve_venue_location(
+    venue_name: str,
+    address: str | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> tuple[float, float, str | None, str | None]:
+    """Resolve (lat, lng, district, address) using local known venues, Nominatim, or district fallback."""
+    v_low = venue_name.strip().lower()
+    for key, (lat, lng, dist, known_addr) in KNOWN_VENUES_GDANSK.items():
+        if key in v_low:
+            return lat, lng, dist, address or known_addr
+
+    query = f"{venue_name}, {address}" if address else venue_name
+    geo = await geocode_gdansk(query, client=client)
+    if geo is not None:
+        return geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), address
+
+    if address:
+        geo_addr = await geocode_gdansk(address, client=client)
+        if geo_addr is not None:
+            return geo_addr.lat, geo_addr.lng, geo_addr.district or nearest_district_name(geo_addr.lat, geo_addr.lng), address
+
+    matched_dist = match_district_name(f"{venue_name} {address or ''}")
+    if matched_dist:
+        lat, lng = resolve_district_coords(matched_dist)
+        return lat, lng, matched_dist, address
+
+    return GDANSK_CENTER[0], GDANSK_CENTER[1], "Śródmieście", address
