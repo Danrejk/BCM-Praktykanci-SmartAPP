@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 from app.schemas import Event
 from app.services.data.normalization import (
     classify_indoor,
+    extract_image_url,
     make_event_id,
     map_category,
     parse_accessibility_strict,
@@ -99,6 +100,11 @@ def parse_detail_html(
     description = " ".join(paragraphs[:2])[:320] if paragraphs else None
     full_text = f"{title} {cat_hint} {description or ''} {soup.get_text(' ', strip=True)[:2500]}"
     price_pln, is_free = parse_price_strict(full_text)
+    image_url = extract_image_url(
+        soup,
+        source_url,
+        selectors=("article img", "main img"),
+    )
 
     return {
         "title": title,
@@ -111,6 +117,7 @@ def parse_detail_html(
         "venue_name": venue_name,
         "address": None,
         "source_url": source_url,
+        "image_url": image_url,
         "full_text": full_text,
     }
 
@@ -161,6 +168,7 @@ async def fetch_events(start_date: date, days: int, client: httpx.AsyncClient) -
                 accessibility=parse_accessibility_strict(item["full_text"], item["venue_name"]),
                 source_name=SOURCE_NAME,
                 source_url=item["source_url"],
+                image_url=item.get("image_url"),
             )
         )
     return events

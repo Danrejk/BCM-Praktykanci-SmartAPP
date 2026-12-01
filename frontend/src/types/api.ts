@@ -35,6 +35,7 @@ export interface Event {
   accessibility: AccessibilityInfo;
   source_name: string;
   source_url: string;
+  image_url?: string | null;
   distance_km: number | null;
 }
 

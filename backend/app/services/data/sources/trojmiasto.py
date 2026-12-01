@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from datetime import date, timedelta
@@ -12,6 +13,7 @@ from bs4 import BeautifulSoup
 from app.schemas import Event
 from app.services.data.normalization import (
     classify_indoor,
+    extract_image_url,
     make_event_id,
     map_category,
     parse_accessibility_strict,
@@ -99,6 +101,12 @@ def parse_listing_html(html: str, expected_date: str | None = None) -> list[dict
         price_el = card.select_one("div.event__item__offers__price")
         price_text = price_el.get_text(" ", strip=True) if price_el else None
         price_pln, is_free = parse_price_strict(price_text)
+        image_url = extract_image_url(
+            card,
+            source_url,
+            jsonld=ld,
+            selectors=("img.event__item__image", "picture img", "img"),
+        )
 
         results.append({
             "title": title,
@@ -111,6 +119,7 @@ def parse_listing_html(html: str, expected_date: str | None = None) -> list[dict
             "venue_name": venue_name,
             "address": address,
             "source_url": source_url,
+            "image_url": image_url,
         })
     return results
 
@@ -139,6 +148,28 @@ async def fetch_events(start_date: date, days: int, client: httpx.AsyncClient) -
             if len(parsed) < 20:
                 break
 
+    # Fallback: fetch detail page og:image only for items missing an image on the listing page
+    missing_indices = [idx for idx, item in enumerate(raw_items) if not item.get("image_url")]
+    if missing_indices:
+        sem = asyncio.Semaphore(5)
+
+        async def _fill_missing_image(idx: int) -> None:
+            item = raw_items[idx]
+            async with sem:
+                try:
+                    resp = await client.get(item["source_url"])
+                    resp.raise_for_status()
+                except httpx.HTTPError:
+                    return
+                detail_soup = BeautifulSoup(resp.text, "lxml")
+                item["image_url"] = extract_image_url(
+                    detail_soup,
+                    item["source_url"],
+                    selectors=("article img", "main img"),
+                )
+
+        await asyncio.gather(*(_fill_missing_image(idx) for idx in missing_indices))
+
     events: list[Event] = []
     for item in raw_items:
         lat, lng, district, address = await resolve_venue_location(
@@ -163,6 +194,7 @@ async def fetch_events(start_date: date, days: int, client: httpx.AsyncClient) -
                 accessibility=parse_accessibility_strict(item["description"], item["venue_name"]),
                 source_name=SOURCE_NAME,
                 source_url=item["source_url"],
+                image_url=item.get("image_url"),
             )
         )
     return events

@@ -13,6 +13,7 @@ import httpx
 from app import db
 from app.config import get_settings
 from app.schemas import Event
+from app.services.data.normalization import normalize_image_url
 from app.services.external.geocoding import geocode_gdansk, match_district_name
 
 SOURCE = "AllEvents"
@@ -69,6 +70,8 @@ async def normalize_event(raw: dict) -> Event | None:
             price_pln = minimum
     categories = raw.get("categories") or []
     category = next((CATEGORIES[c] for c in categories if c in CATEGORIES), None)
+    raw_img = raw.get("banner_url") or raw.get("thumb_url_large") or raw.get("thumb_url")
+    image_url = normalize_image_url(raw_img if isinstance(raw_img, str) else None, url)
 
     return Event(
         id=f"allevents:{event_id}",
@@ -86,6 +89,7 @@ async def normalize_event(raw: dict) -> Event | None:
         lng=lng,
         source_name=SOURCE,
         source_url=url,
+        image_url=image_url,
     )
 
 

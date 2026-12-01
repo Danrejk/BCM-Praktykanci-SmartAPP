@@ -26,7 +26,7 @@ export interface PostcardColumnProps {
   activeTab: PlanTabVariant;
   onSelectTab: (tab: PlanTabVariant) => void;
   selectedOrder: number | null;
-  onSelectStop: (order: number) => void;
+  onSelectStop: (order: number, originRect?: DOMRect | null) => void;
   onReplaceStop: (order: number, currentEventId: string) => void;
   onToggleStopBackup: (order: number) => void;
   onRequestAnotherPlan: () => void;
@@ -241,8 +241,9 @@ export function PostcardColumn({
                 displayedEvent={displayedEvent}
                 isUsingRainBackup={isUsingRainBackup}
                 isSelected={selectedOrder === item.order}
+                isHiddenForModal={selectedOrder === item.order}
                 isModifying={isModifying}
-                onSelect={() => onSelectStop(item.order)}
+                onSelect={(originRect) => onSelectStop(item.order, originRect)}
                 onReplaceItem={() =>
                   onReplaceStop(item.order, displayedEvent.id)
                 }
