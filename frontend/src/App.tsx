@@ -398,6 +398,8 @@ function DeskApplicationContent() {
           onRequestAnotherPlan={handleRejectWholePlan}
           isModifying={isModifying}
           voiceStatus={voice.status}
+          voiceMicMuted={voice.micMuted}
+          onSetVoiceMicMuted={voice.setMicMuted}
           voiceIsSpeaking={voice.isSpeaking}
           voiceTranscript={voice.transcript}
           voiceError={voice.error}

@@ -218,6 +218,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   }, [pushToTalk]);
 
   const conversation = useConversation({
+    micMuted,
     onConnect: (props?: { conversationId?: string }) => {
       setError(null);
       const cid = props?.conversationId ?? null;
@@ -290,6 +291,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       source?: "user" | "ai";
     }) => {
       const isUser = payload.role === "user" || payload.source === "user";
+      if (isUser && !/[\p{L}\p{N}]/u.test(payload.message)) return;
       const speaker = isUser ? "user" : "agent";
       if (isUser && optionsRef.current.interactionStage === "notepad") {
         const age = readSpokenAge(payload.message);
@@ -733,7 +735,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const sendTextMessage = useCallback(
     (text: string) => {
       const cleaned = text.trim();
-      if (!cleaned || conversation.status !== "connected") return;
+      if (!/[\p{L}\p{N}]/u.test(cleaned) || conversation.status !== "connected") return;
       if (optionsRef.current.interactionStage === "notepad") {
         const age = readSpokenAge(cleaned);
         if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });

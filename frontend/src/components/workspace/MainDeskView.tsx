@@ -35,6 +35,8 @@ export interface MainDeskViewProps {
   voiceError: string | null;
   onStartVoice: () => void;
   onStopVoice: () => void;
+  voiceMicMuted: boolean;
+  onSetVoiceMicMuted: (muted: boolean) => void;
 }
 
 export function MainDeskView({
@@ -57,6 +59,8 @@ export function MainDeskView({
   voiceError,
   onStartVoice,
   onStopVoice,
+  voiceMicMuted,
+  onSetVoiceMicMuted,
 }: MainDeskViewProps) {
   const { highContrast } = useUiPreferences();
   const [activeTab, setActiveTab] = useState<PlanTabVariant>("A");
@@ -228,6 +232,8 @@ export function MainDeskView({
           isModifying={isModifying}
           onStart={onStartVoice}
           onStop={onStopVoice}
+          micMuted={voiceMicMuted}
+          onSetMicMuted={onSetVoiceMicMuted}
           onSubmitInstruction={(instruction) => onModifyPlan({ instruction })}
         />
         <div className="relative min-h-0 flex-1 overflow-hidden">

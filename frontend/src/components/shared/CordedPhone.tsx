@@ -92,9 +92,12 @@ export function CordedPhone({
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    const mute = () => onSetMicMuted(true);
+    window.addEventListener("blur", mute);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", mute);
     };
   }, [isConnected, pushToTalk, onSetMicMuted]);
 

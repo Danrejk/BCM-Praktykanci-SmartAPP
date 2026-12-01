@@ -12,6 +12,8 @@ interface PlanCommandBubbleProps {
   isModifying: boolean;
   onStart: () => void;
   onStop: () => void;
+  micMuted: boolean;
+  onSetMicMuted: (muted: boolean) => void;
   onSubmitInstruction: (instruction: string) => Promise<boolean>;
 }
 
@@ -23,6 +25,8 @@ export function PlanCommandBubble({
   isModifying,
   onStart,
   onStop,
+  micMuted,
+  onSetMicMuted,
   onSubmitInstruction,
 }: PlanCommandBubbleProps) {
   const { t, highContrast } = useUiPreferences();
@@ -32,7 +36,7 @@ export function PlanCommandBubble({
   const microphoneLabel = isConnected ? t.stopMicrophone : t.startMicrophone;
   const latestMessage = transcript[transcript.length - 1];
   const MicrophoneIcon = isTransitioning ? Loader2 : isConnected ? MicOff : Mic;
-  const statusText = isSpeaking ? t.phoneSpeaking : t.phoneListening;
+  const statusText = isSpeaking ? t.phoneSpeaking : micMuted ? "" : t.phoneListening;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -90,6 +94,30 @@ export function PlanCommandBubble({
           >
             <Send className="h-4 w-4" aria-hidden="true" />
           </button>
+          {isConnected && (
+            <button
+              type="button"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                onSetMicMuted(false);
+              }}
+              onLostPointerCapture={() => onSetMicMuted(true)}
+              onBlur={() => onSetMicMuted(true)}
+              onKeyDown={(event) => {
+                if (event.key === " " || event.key === "Enter") {
+                  event.preventDefault();
+                  if (!event.repeat) onSetMicMuted(false);
+                }
+              }}
+              onKeyUp={(event) => {
+                if (event.key === " " || event.key === "Enter") onSetMicMuted(true);
+              }}
+              className={`rounded-md px-2 py-1 text-xs text-white ${micMuted ? "bg-emerald-700" : "bg-red-700"}`}
+            >
+              {micMuted ? "Trzymaj i mów" : "Puść, aby wyciszyć"}
+            </button>
+          )}
           <button
             type="button"
             aria-label={microphoneLabel}

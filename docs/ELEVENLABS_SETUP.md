@@ -25,6 +25,7 @@ Go to **Agents Platform** (`https://elevenlabs.io/app/conversational-ai`) → **
 - **TTS Model:** `Eleven Flash v2.5` (critical for ultra-low Polish latency!)
 - **LLM:** `Gemini 2.5 Flash` or `GPT-4o-mini`
 - **Turn Eagerness (Conversation / Advanced):** `Normal` or `Eager` (enables fast responses and smooth *barge-in* interruption).
+- **Silence:** Set `turn_timeout` (Take turn after silence) to 30 seconds and `silence_end_call_timeout` to 25 seconds so an idle session can end before re-engagement. Keep `retranscribe_on_turn_timeout` disabled.
 
 ### Enable Security Overrides (Agent → Security tab)
 Turn **ON** overrides for:
