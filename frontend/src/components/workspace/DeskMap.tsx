@@ -10,7 +10,7 @@ import {
 } from "react-leaflet";
 import { AlertTriangle, Bike, Car, Compass, Footprints, MapPin, TramFront } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
-import type { DayPlanResponse, RouteSegment, TransportMode } from "../../types/api";
+import type { DayPlanResponse, ReturnLeg, RouteSegment, TransportMode } from "../../types/api";
 import { GDANSK_CENTER } from "../../utils/gdanskDistricts";
 import type { PlanTabVariant, ResolvedPlanStop } from "./PostcardColumn";
 
@@ -145,6 +145,7 @@ function MapViewportController({
 export interface DeskMapProps {
   plan: DayPlanResponse;
   resolvedStops: ResolvedPlanStop[];
+  returnLeg?: ReturnLeg | null;
   activeTab: PlanTabVariant;
   selectedOrder: number | null;
   onSelectStop: (order: number) => void;
@@ -186,6 +187,7 @@ function segmentStyle(mode: RouteSegment["mode"], highContrast: boolean) {
 export function DeskMap({
   plan,
   resolvedStops,
+  returnLeg,
   activeTab,
   selectedOrder,
   onSelectStop,
@@ -217,10 +219,14 @@ export function DeskMap({
     [resolvedStops]
   );
 
-  const routePositions: [number, number][] = useMemo(
-    () => [originPoint, ...validStopPoints.map((s) => s.coords)],
-    [originPoint, validStopPoints]
-  );
+  const returnGeometry = returnLeg?.segments?.filter((segment) => segment.coordinates.length >= 2) ?? [];
+  const lastStop = resolvedStops.at(-1)?.displayedEvent;
+  const returnPaths: [number, number][][] = returnGeometry.length > 0
+    ? returnGeometry.map((segment) => segment.coordinates)
+    : lastStop && isValidCoord(lastStop.lat, lastStop.lng) && isValidCoord(plan.origin_lat, plan.origin_lng)
+      ? [[[lastStop.lat, lastStop.lng], originPoint]]
+      : [];
+  const returnColor = highContrast ? "#000000" : "#6b21a8";
 
   const originIcon = useMemo(
     () => createOriginIcon(highContrast),
@@ -297,6 +303,12 @@ export function DeskMap({
                 {activeTab === "B" ? t.mapLegendPlanB : t.mapLegendPlanA}
               </span>
             </span>
+            {returnLeg && returnPaths.length > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="w-5 border-t-2 border-dashed" style={{ borderColor: returnColor }} />
+                {t.returnToOrigin}
+              </span>
+            )}
           </div>
         </div>
 
@@ -346,13 +358,26 @@ export function DeskMap({
             />
 
             {/* Multi-segment real route geometries (ZTM tram/bus + OSRM walk/bike/car) */}
-            {validStopPoints.some(
-              (s) => (s.item.transit_from_prev?.segments?.length ?? 0) > 0
-            ) ? (
-              validStopPoints.flatMap(({ item }) =>
-                (item.transit_from_prev?.segments ?? [])
-                  .filter((seg) => seg.coordinates.length >= 2)
-                  .map((seg, segIdx) => (
+            {validStopPoints.map(({ item, coords, isUsingRainBackup }, index) => {
+              const previous = validStopPoints[index - 1];
+              const segments = isUsingRainBackup || previous?.isUsingRainBackup
+                ? []
+                : item.transit_from_prev?.segments?.filter((seg) => seg.coordinates.length >= 2) ?? [];
+              if (!segments.length) {
+                return (
+                  <Polyline
+                    key={`estimated-${item.order}`}
+                    positions={[previous?.coords ?? originPoint, coords]}
+                    pathOptions={{
+                      color: highContrast ? "#000000" : activeTab === "B" ? "#0c4a6e" : "#9e2a1c",
+                      weight: highContrast ? 5 : 4,
+                      dashArray: activeTab === "B" ? "8 6" : "6 6",
+                      opacity: 0.88,
+                    }}
+                  />
+                );
+              }
+              return segments.map((seg, segIdx) => (
                     <Polyline
                       key={`seg-${item.order}-${segIdx}-${seg.mode}`}
                       positions={seg.coordinates}
@@ -382,25 +407,28 @@ export function DeskMap({
                         </div>
                       </Popup>
                     </Polyline>
-                  ))
-              )
-            ) : (
-              routePositions.length > 1 && (
-                <Polyline
-                  positions={routePositions}
-                  pathOptions={{
-                    color: highContrast
-                      ? "#000000"
-                      : activeTab === "B"
-                        ? "#0c4a6e"
-                        : "#9e2a1c",
-                    weight: highContrast ? 5 : 4,
-                    dashArray: activeTab === "B" ? "8 6" : "6 6",
-                    opacity: 0.88,
-                  }}
-                />
-              )
-            )}
+              ));
+            })}
+
+            {returnLeg && returnPaths.map((positions, index) => (
+              <Polyline
+                key={`return-${index}`}
+                positions={positions}
+                className="desk-map-return-route"
+                pathOptions={{
+                  color: returnColor,
+                  weight: highContrast ? 6 : 5,
+                  dashArray: "10 5 2 5",
+                }}
+              >
+                <Popup>
+                  <div className="text-xs font-sans">
+                    <strong>{t.returnToOrigin}</strong> · {plan.origin_district}
+                    <div>{t.returnEstimatedArrival} {returnLeg.arrival_time}</div>
+                  </div>
+                </Popup>
+              </Polyline>
+            ))}
 
             {/* Origin Marker */}
             <Marker position={originPoint} icon={originIcon}>

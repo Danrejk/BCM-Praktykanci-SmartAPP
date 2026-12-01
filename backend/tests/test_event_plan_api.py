@@ -3,7 +3,8 @@ from fastapi.testclient import TestClient
 from app import db
 from app.main import app
 from app.schemas import Event, TransitLeg, WeatherSummary
-from app.services import planner
+from app.services import place_itinerary, planner
+from app.services.data.places import Place
 from app.services.external.geocoding import GeocodedPoint
 
 DAY = "2026-12-10"
@@ -49,6 +50,8 @@ def test_search_and_plan_round_trip(tmp_path, monkeypatch):
         assert [item["event"]["id"] for item in plan["items"]] == ["known", "unknown-end"]
         assert plan["items"][-1]["event"]["end_time"] is None
         assert plan["total_cost_pln"] == 10
+        assert plan["return_leg"]["departure_time"] == "17:30"
+        assert plan["return_leg"]["arrival_time"] == "17:40"
         plan_id = plan["plan_id"]
         assert client.get(f"/api/plan/{plan_id}").json() == plan
 
@@ -84,8 +87,12 @@ def test_search_and_plan_round_trip(tmp_path, monkeypatch):
         assert [item["event"]["id"] for item in route["items"]] == [
             item["event"]["id"] for item in modified.json()["items"]
         ]
-        assert calls == [(54.381, 18.600, 54.38, 18.61)]
+        assert calls == [
+            (54.381, 18.600, 54.38, 18.61),
+            (54.38, 18.61, 54.381, 18.600),
+        ]
         assert route["items"][0]["transit_from_prev"]["departure_time"] == "13:40"
+        assert route["return_leg"]["arrival_time"] == "15:20"
         assert client.get(f"/api/plan/{plan_id}").json() == route
 
 
@@ -121,8 +128,9 @@ def test_rain_backup_from_nearby_venue(tmp_path, monkeypatch):
     async def rainy_weather(*args):
         return WeatherSummary(will_rain=True, max_precip_prob_pct=85, description="Możliwy deszcz.")
 
-    async def walk(*args, **kwargs):
-        return TransitLeg(mode="walk", duration_min=10, distance_km=0.5, route_url="https://example.test/route")
+    async def walk(lat1, lng1, lat2, lng2, **kwargs):
+        duration = 20 if lat1 == 54.3512 else 10
+        return TransitLeg(mode="walk", duration_min=duration, distance_km=0.5, route_url=f"https://example.test/{lat1}/{lat2}")
 
     monkeypatch.setattr(planner, "get_weather_for_window", rainy_weather)
     monkeypatch.setattr(planner, "build_transit_leg", walk)
@@ -154,6 +162,92 @@ def test_rain_backup_from_nearby_venue(tmp_path, monkeypatch):
         assert items[0]["event"]["id"] == "out1"
         assert items[0]["backup_indoor_event"] is not None
         assert items[0]["backup_indoor_event"]["id"] == "in1"
+        assert res.json()["return_leg"]["arrival_time"] == "13:40"
+        assert items[0]["backup_return_leg"]["departure_time"] == "13:45"
+        assert items[0]["backup_return_leg"]["arrival_time"] == "14:05"
+        assert "/54.3512/" in items[0]["backup_return_leg"]["route_url"]
+
+        tight = client.post("/api/plan/modify", json={
+            "plan_id": res.json()["plan_id"], "end_time": "14:00",
+        })
+        assert tight.status_code == 200
+        assert tight.json()["items"][0]["event"]["id"] == "out1"
+        assert tight.json()["items"][0]["backup_indoor_event"] is None
+        assert tight.json()["return_leg"]["arrival_time"] == "13:40"
+
+
+def test_plan_reserves_time_for_the_detailed_return_route(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+    origin = (54.38, 18.60)
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def route(lat1, lng1, lat2, lng2, *, transport_mode, **kwargs):
+        returning = (lat2, lng2) == origin
+        duration = {"transit": 25, "bike": 10}[transport_mode] if returning else 5
+        return TransitLeg(
+            mode=transport_mode, duration_min=duration, distance_km=1,
+            route_url=f"https://example.test/{lat1}/{lng1}/{lat2}/{lng2}",
+        )
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(planner, "estimate_transit_fast", lambda *args, **kwargs: (5, 1))
+    monkeypatch.setattr(planner, "build_transit_leg", route)
+    with TestClient(app) as client:
+        db.upsert_events([
+            example_event("early", "18:00", "19:00", 0),
+            example_event("late", "19:10", "19:45", 0),
+        ])
+        response = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz", "origin_lat": origin[0], "origin_lng": origin[1],
+            "start_time": "17:00", "end_time": "20:00", "interests": "tylko wydarzenia",
+        })
+        assert response.status_code == 200
+        plan = response.json()
+        assert [item["event"]["id"] for item in plan["items"]] == ["early"]
+        assert plan["return_leg"]["departure_time"] == "19:00"
+        assert plan["return_leg"]["arrival_time"] == "19:25"
+
+        updated = client.post("/api/plan/modify", json={"plan_id": plan["plan_id"], "transport_mode": "bike"})
+        assert updated.status_code == 200
+        assert updated.json()["items"][-1]["event"]["id"] == "late"
+        assert updated.json()["return_leg"]["mode"] == "bike"
+        assert updated.json()["return_leg"]["arrival_time"] == "19:55"
+
+        rejected = client.post("/api/plan/modify", json={"plan_id": plan["plan_id"], "end_time": "19:05"})
+        assert rejected.status_code == 200
+        assert rejected.json()["modification_applied"] is False
+        assert client.get(f"/api/plan/{plan['plan_id']}").json() == updated.json()
+
+
+def test_permanent_place_visit_leaves_time_for_the_return(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+    park = Place(
+        id="park-1", name="Park testowy", kind="park", lat=54.38, lng=18.61,
+        source_url="https://example.test/park",
+    )
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def walk(lat1, *args, **kwargs):
+        duration = 20 if lat1 == park.lat else 10
+        return TransitLeg(mode="walk", duration_min=duration, distance_km=1, route_url="https://example.test/walk")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(place_itinerary, "list_places", lambda: [park])
+    monkeypatch.setattr(place_itinerary, "build_transit_leg", walk)
+    with TestClient(app) as client:
+        response = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz", "origin_lat": 54.377, "origin_lng": 18.60,
+            "start_time": "12:00", "end_time": "12:55", "interests": "parki miejskie",
+        })
+        assert response.status_code == 200
+        plan = response.json()
+        assert plan["items"][0]["scheduled_start"] == "12:10"
+        assert plan["items"][0]["scheduled_end_est"] == "12:35"
+        assert plan["return_leg"]["arrival_time"] == "12:55"
 
 
 def test_avoid_transfers_allows_short_direct_transit(tmp_path, monkeypatch):

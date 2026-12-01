@@ -6,7 +6,7 @@ import {
   Umbrella,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
-import type { DayPlanResponse, Event, PlanItem } from "../../types/api";
+import type { DayPlanResponse, Event, PlanItem, ReturnLeg } from "../../types/api";
 import { formatNullableText, formatPrice } from "../../utils/formatters";
 import { PostcardCard } from "./PostcardCard";
 import { TransitConnector } from "./TransitConnector";
@@ -22,6 +22,7 @@ export interface ResolvedPlanStop {
 export interface PostcardColumnProps {
   plan: DayPlanResponse;
   resolvedStops: ResolvedPlanStop[];
+  returnLeg?: ReturnLeg | null;
   activeTab: PlanTabVariant;
   onSelectTab: (tab: PlanTabVariant) => void;
   selectedOrder: number | null;
@@ -36,6 +37,7 @@ export interface PostcardColumnProps {
 export function PostcardColumn({
   plan,
   resolvedStops,
+  returnLeg,
   activeTab,
   onSelectTab,
   selectedOrder,
@@ -253,11 +255,13 @@ export function PostcardColumn({
 
             <ol role="list" className="space-y-2.5">
               {resolvedStops.map(
-                ({ item, displayedEvent, isUsingRainBackup }, index) => (
+                ({ item, displayedEvent, isUsingRainBackup }, index) => {
+                  const followsPrimaryRoute = !isUsingRainBackup && !resolvedStops[index - 1]?.isUsingRainBackup;
+                  return (
                   <li key={`${item.order}-${displayedEvent.id}`} className="space-y-2">
                     <TransitConnector
-                      leg={item.transit_from_prev}
-                      breakBeforeMin={item.break_before_min}
+                      leg={followsPrimaryRoute ? item.transit_from_prev : null}
+                      breakBeforeMin={followsPrimaryRoute ? item.break_before_min : 0}
                       isFirstItem={index === 0}
                     />
                     <div className="plan-timeline-row">
@@ -279,7 +283,22 @@ export function PostcardColumn({
                       />
                     </div>
                   </li>
-                )
+                  );
+                }
+              )}
+              {returnLeg && (
+                <li className="space-y-2">
+                  <div className="plan-timeline-row">
+                    <span className="plan-timeline-number plan-timeline-origin" aria-hidden="true">
+                      S
+                    </span>
+                    <div className="min-w-0 py-1 text-xs leading-snug [overflow-wrap:anywhere]">
+                      <p><strong>{t.returnToOrigin}</strong> · {plan.origin_district}</p>
+                      <p>{t.returnDeparture} {returnLeg.departure_time} · {t.returnEstimatedArrival} {returnLeg.arrival_time}</p>
+                    </div>
+                  </div>
+                  <TransitConnector leg={returnLeg} breakBeforeMin={0} isFirstItem={false} />
+                </li>
               )}
             </ol>
           </div>

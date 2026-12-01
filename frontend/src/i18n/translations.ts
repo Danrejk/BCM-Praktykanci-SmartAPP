@@ -161,6 +161,9 @@ export interface TranslationDictionary {
   transitCar: string;
   transitTransfers: string;
   transitFromStart: string;
+  returnToOrigin: string;
+  returnDeparture: string;
+  returnEstimatedArrival: string;
   transitBreakBefore: string;
   transitOpenRoute: string;
   transitMinutesUnit: string;
@@ -380,6 +383,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     transitCar: "Samochód",
     transitTransfers: "Przesiadki",
     transitFromStart: "Wyruszenie z punktu startu",
+    returnToOrigin: "Powrót do punktu startu",
+    returnDeparture: "Wyjście o",
+    returnEstimatedArrival: "Powrót około",
     transitBreakBefore: "Przerwa przed wejściem",
     transitOpenRoute: "Trasa na mapie",
     transitMinutesUnit: "min",
@@ -596,6 +602,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     transitCar: "Car",
     transitTransfers: "Transfers",
     transitFromStart: "Departing from origin",
+    returnToOrigin: "Return to starting point",
+    returnDeparture: "Leave at",
+    returnEstimatedArrival: "Arrive around",
     transitBreakBefore: "Break before start",
     transitOpenRoute: "Route map",
     transitMinutesUnit: "min",
@@ -812,6 +821,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     transitCar: "Автомобіль",
     transitTransfers: "Пересадки",
     transitFromStart: "Виїзд із точки старту",
+    returnToOrigin: "Повернення до місця старту",
+    returnDeparture: "Вирушити о",
+    returnEstimatedArrival: "Повернення близько",
     transitBreakBefore: "Перерва перед початком",
     transitOpenRoute: "Маршрут на мапі",
     transitMinutesUnit: "хв",
@@ -1029,6 +1041,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     transitCar: "Aùto",
     transitTransfers: "Przesôdczi",
     transitFromStart: "Wërëszenié z pùnktu startu",
+    returnToOrigin: "Nôwrót do pùnktu startu",
+    returnDeparture: "Wëjscé ò",
+    returnEstimatedArrival: "Nôwrót kòl",
     transitBreakBefore: "Przestónk przed wejscym",
     transitOpenRoute: "Trasa na kôrce",
     transitMinutesUnit: "min",

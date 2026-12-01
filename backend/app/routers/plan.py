@@ -178,7 +178,7 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
                     "Zostawiam obecny plan."
                 ),
             })
-    if (asks_for_place or asks_for_events or "max_distance_km" in changes) and not response.items:
+    if not response.items and (state.response.items or asks_for_place or asks_for_events or "max_distance_km" in changes):
         return state.response.model_copy(update={
             "modification_applied": False,
             "voice_summary": f"{response.voice_summary} Zostawiam obecny plan.",

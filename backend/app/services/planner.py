@@ -14,6 +14,8 @@ from app.schemas import (
     PlanGenerateRequest,
     PlanItem,
     PlanModifiers,
+    ReturnLeg,
+    TransitLeg,
     TransportMode,
     WeatherSummary,
 )
@@ -25,7 +27,7 @@ from app.services.external.geocoding import (
     resolve_district_coords,
 )
 from app.services.external.intent_service import MEDIUM_RADIUS_KM
-from app.services.external.transit import build_transit_leg, estimate_transit_fast
+from app.services.external.transit import build_transit_leg, estimate_transit_fast, schedule_return_leg
 from app.services.external.weather import get_weather_for_window
 from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent, schedule_place
 from app.services.voice_formatter import build_voice_summary
@@ -36,6 +38,13 @@ _FLEXIBLE_KEYWORDS = ("wystaw", "ekspozycj", "galeri", "jarmark", "targi")
 def _is_flexible_entry(event: Event) -> bool:
     text = f"{event.title} {event.description or ''}".lower()
     return any(kw in text for kw in _FLEXIBLE_KEYWORDS)
+
+
+def _backup_end(event: Event, deadline: datetime) -> datetime:
+    if event.end_time:
+        return db.event_datetime(event.end_time)
+    start = db.event_datetime(event.start_time)
+    return min(deadline, start + timedelta(minutes=max(30, event.estimated_duration_min or 90)))
 
 
 def _compute_advisory(
@@ -99,26 +108,34 @@ async def resolve_plan_origin(request: PlanGenerateRequest) -> tuple[str, tuple[
 
 async def reroute_plan(request: PlanGenerateRequest, plan: DayPlanResponse) -> DayPlanResponse:
     origin_name, origin = await resolve_plan_origin(request)
-    lower, upper = catalog.local_window(plan.date, plan.start_time, plan.end_time)
+    lower, upper = catalog.local_window(plan.date, request.start_time, request.end_time)
     mode = plan.transport_mode
     senior = request.user_mode == "senior"
+    return_leg = None
     items = []
-    for item in plan.items:
+    for index, item in enumerate(plan.items):
         event = item.event
         leg = item.transit_from_prev
+        is_last = index == len(plan.items) - 1
+        end = db.event_datetime(f"{plan.date}T{item.scheduled_end_est}:00")
         updates = {}
-        if not items:
+        if index == 0:
             leg = await build_transit_leg(
                 *origin, event.lat, event.lng, senior_mode=senior,
                 transport_mode=mode, avoid_transfers=request.avoid_transfers, route_date=plan.date,
             )
+        if is_last:
+            route_home = await build_transit_leg(
+                event.lat, event.lng, *origin, senior_mode=senior,
+                transport_mode=mode, avoid_transfers=request.avoid_transfers, route_date=plan.date,
+            )
+        if index == 0:
             travel = timedelta(minutes=leg.duration_min)
             start = db.event_datetime(f"{plan.date}T{item.scheduled_start}:00")
-            end = db.event_datetime(f"{plan.date}T{item.scheduled_end_est}:00")
             departure = start - travel
-            if item.place_kind and len(plan.items) == 1:
+            if item.place_kind and is_last:
                 arrival = lower + travel
-                end = min(upper, arrival + (end - start))
+                end = min(upper - timedelta(minutes=route_home.duration_min), arrival + (end - start))
                 if end - arrival < timedelta(minutes=15):
                     raise HTTPException(422, "Z nowego startu brakuje czasu na wizytę w wybranym miejscu.")
                 departure = lower
@@ -127,18 +144,35 @@ async def reroute_plan(request: PlanGenerateRequest, plan: DayPlanResponse) -> D
             elif departure < lower - timedelta(minutes=25):
                 raise HTTPException(422, "Z nowego startu nie zdążysz na pierwszy punkt planu. Podaj wcześniejszą godzinę rozpoczęcia.")
             leg.departure_time = departure.strftime("%H:%M")
+        if is_last:
+            return_leg = schedule_return_leg(route_home, end, upper)
+            if return_leg is None:
+                raise HTTPException(422, "Powrót do nowego punktu startu nie mieści się w godzinach planu.")
+            if backup := item.backup_indoor_event:
+                backup_route_home = await build_transit_leg(
+                    backup.lat, backup.lng, *origin, senior_mode=senior,
+                    transport_mode=mode, avoid_transfers=request.avoid_transfers, route_date=plan.date,
+                )
+                backup_return_leg = schedule_return_leg(backup_route_home, _backup_end(backup, upper), upper)
+                updates["backup_return_leg"] = backup_return_leg
+                if backup_return_leg is None:
+                    updates["backup_indoor_event"] = None
         updates.update(
             event=event.model_copy(update={"distance_km": round(haversine_km(*origin, event.lat, event.lng), 2)}),
             transit_from_prev=leg,
         )
         items.append(item.model_copy(update=updates))
     distance = sum(item.transit_from_prev.distance_km for item in items if item.transit_from_prev)
+    if return_leg:
+        distance += return_leg.distance_km
     advisory, suggested = _compute_advisory(mode, plan.weather, senior, request.accessibility_needed, distance)
     summary = build_voice_summary(items, plan.weather, plan.total_cost_pln, plan.has_unknown_prices,
-                                  request.user_mode, plan.known_cost_sum_pln)
+                                  request.user_mode, plan.known_cost_sum_pln, return_leg)
     return plan.model_copy(update={
         "origin_district": origin_name, "origin_lat": origin[0], "origin_lng": origin[1],
-        "items": items, "transport_advisory": advisory, "suggested_mode": suggested,
+        "items": items, "return_leg": return_leg,
+        "start_time": request.start_time, "end_time": request.end_time,
+        "transport_advisory": advisory, "suggested_mode": suggested,
         "modification_applied": True, "voice_summary": f"Nowy start: {origin_name}. {summary}",
     })
 
@@ -205,6 +239,10 @@ async def build_plan(
             continue
         rel = catalog.relevance(event, request.interests)
         dist_origin = haversine_km(*origin, event.lat, event.lng)
+        return_minutes, _ = estimate_transit_fast(
+            event.lat, event.lng, *origin, senior_mode=senior,
+            avoid_transfers=request.avoid_transfers, transport_mode=transport_mode,
+        )
         nodes.append({
             "event": event,
             "start": start,
@@ -214,6 +252,7 @@ async def build_plan(
             "price": price,
             "rel": rel,
             "dist_origin": dist_origin,
+            "return_by": upper - timedelta(minutes=return_minutes),
         })
 
     nodes.sort(key=lambda n: (n["start"].timestamp(), n["end"].timestamp(), n["event"].id))
@@ -252,7 +291,11 @@ async def build_plan(
         else:
             return None
 
-        limit = hard_limit or upper
+        limit = hard_limit if hard_limit is not None else node["return_by"]
+        if node["flexible"] and node["event"].end_time is None:
+            actual_end = min(actual_end, limit)
+            if actual_end - actual_start < timedelta(minutes=min(45, node["duration_min"])):
+                return None
         if actual_end > limit:
             return None
         return actual_start, actual_end, travel_min, dist_km
@@ -289,6 +332,7 @@ async def build_plan(
 
     beam.sort(key=lambda b: (-b[0], b[1], b[2][0][0]))
     beam = beam[:40]
+    single_slots = [(*chain[0], False) for _, _, chain in beam]
     best_chain = beam[0] if beam else (0.0, 0.0, [])
 
     for _step in range(2, 6):
@@ -331,7 +375,7 @@ async def build_plan(
     used_idxs = {idx for idx, _, _, _ in chosen_slots}
 
     if anchor_mode and chosen_slots and len(chosen_slots) < 5:
-        windows: list[tuple[int, tuple[float, float], datetime, tuple[float, float] | None, datetime]] = []
+        windows: list[tuple[int, tuple[float, float], datetime, tuple[float, float], datetime]] = []
         # Gap before first anchor
         first_idx, first_start, _ = chosen_slots[0][0], chosen_slots[0][1], chosen_slots[0][2]
         if (first_start - lower) >= timedelta(minutes=120):
@@ -348,7 +392,7 @@ async def build_plan(
         last_idx, _, last_end, _ = chosen_slots[-1]
         if (upper - last_end) >= timedelta(minutes=120):
             last_ev = nodes[last_idx]["event"]
-            windows.append((len(chosen_slots), (last_ev.lat, last_ev.lng), last_end, None, upper))
+            windows.append((len(chosen_slots), (last_ev.lat, last_ev.lng), last_end, origin, upper))
 
         inserts: list[tuple[int, tuple[int, datetime, datetime, bool]]] = []
         for insert_at, w_pos, w_start, next_pos, w_end in windows:
@@ -365,15 +409,12 @@ async def build_plan(
                 if slot is None:
                     continue
                 f_start, f_end, t_in, d_in = slot
-                if next_pos is not None:
-                    t_out, d_out = estimate_transit_fast(
-                        node["event"].lat, node["event"].lng, *next_pos,
-                        senior_mode=senior, avoid_transfers=request.avoid_transfers, transport_mode=transport_mode,
-                    )
-                    if f_end + timedelta(minutes=t_out) > w_end:
-                        continue
-                else:
-                    d_out = 0.0
+                t_out, d_out = estimate_transit_fast(
+                    node["event"].lat, node["event"].lng, *next_pos,
+                    senior_mode=senior, avoid_transfers=request.avoid_transfers, transport_mode=transport_mode,
+                )
+                if f_end + timedelta(minutes=t_out) > w_end:
+                    continue
                 if transport_mode == "walk" and (d_in + d_out) > 4.0:
                     continue
                 detour_km = d_in + d_out
@@ -396,8 +437,22 @@ async def build_plan(
     known_cost = 0.0
     has_unknown_prices = False
     total_leg_km = 0.0
+    return_leg: ReturnLeg | None = None
+    return_routes: dict[tuple[float, float], TransitLeg] = {}
 
-    for idx, slot_start, slot_end, is_filler in chosen_slots:
+    async def route_home(destination: tuple[float, float]) -> TransitLeg:
+        if destination not in return_routes:
+            return_routes[destination] = await build_transit_leg(
+                *destination, *origin, senior_mode=senior, transport_mode=transport_mode,
+                avoid_transfers=request.avoid_transfers, route_date=day,
+            )
+        return return_routes[destination]
+
+    chosen_ids = {idx for idx, *_ in chosen_slots}
+    alternatives = [slot for slot in single_slots if slot[0] not in chosen_ids]
+    for index, (idx, slot_start, slot_end, is_filler) in enumerate(chosen_slots + alternatives):
+        if index >= len(chosen_slots) and items:
+            break
         event = nodes[idx]["event"]
         price = catalog.known_price(event)
         destination = event.lat, event.lng
@@ -429,6 +484,15 @@ async def build_plan(
             else:
                 continue
 
+        home = await route_home(destination)
+        if nodes[idx]["flexible"] and event.end_time is None:
+            actual_end = min(actual_end, upper - timedelta(minutes=home.duration_min))
+            if actual_end - actual_start < timedelta(minutes=min(45, nodes[idx]["duration_min"])):
+                continue
+        candidate_return = schedule_return_leg(home, actual_end, upper)
+        if candidate_return is None:
+            continue
+
         if is_first_item:
             ideal_depart = max(lower - timedelta(minutes=25), actual_start - timedelta(minutes=leg.duration_min))
             leg.departure_time = ideal_depart.strftime("%H:%M")
@@ -458,16 +522,18 @@ async def build_plan(
         known_cost = round(known_cost + (price or 0), 2)
         has_unknown_prices |= price is None
         total_leg_km += leg.distance_km
+        return_leg = candidate_return
         position, available = destination, actual_end
         if event in candidates:
             candidates.remove(event)
 
     if not items and not only_events:
-        place_item = await schedule_place(
+        place_visit = await schedule_place(
             place_query if requested_place else None, request, modifiers,
             excluded_event_ids, origin, lower, upper, transport_mode, max_leg_minutes,
         )
-        if place_item:
+        if place_visit:
+            place_item, return_leg = place_visit
             items.append(place_item)
             known_cost = catalog.known_price(place_item.event) or 0
             has_unknown_prices = catalog.known_price(place_item.event) is None
@@ -492,8 +558,8 @@ async def build_plan(
             if idx + 1 < len(items)
             else upper
         )
-        best_backup: Event | None = None
-        best_dist = float("inf")
+        is_last = idx == len(items) - 1
+        backup_options: list[tuple[float, Event, datetime]] = []
         for backup in candidates:
             if backup.is_indoor is not True:
                 continue
@@ -501,13 +567,8 @@ async def build_plan(
             if dist_from_item > 5.0:
                 continue
             b_start = db.event_datetime(backup.start_time)
-            b_dur = max(30, backup.estimated_duration_min or 90)
-            b_end = (
-                db.event_datetime(backup.end_time)
-                if backup.end_time
-                else min(upper, b_start + timedelta(minutes=b_dur))
-            )
-            if b_start < slot_lower or b_end > slot_upper:
+            b_end = _backup_end(backup, upper)
+            if b_start < slot_lower or b_end <= b_start or b_end > slot_upper:
                 continue
             backup_price = catalog.known_price(backup)
             if request.max_budget is not None and (
@@ -515,20 +576,26 @@ async def build_plan(
                 or round(known_cost - (current_price or 0) + backup_price, 2) > request.max_budget
             ):
                 continue
-            if dist_from_item < best_dist:
-                best_dist = dist_from_item
-                best_backup = backup
-        if best_backup is not None:
-            item.backup_indoor_event = best_backup.model_copy(
-                update={"distance_km": round(haversine_km(*origin, best_backup.lat, best_backup.lng), 2)}
+            backup_options.append((dist_from_item, backup, b_end))
+        for _, backup, b_end in sorted(backup_options, key=lambda option: option[0]):
+            if is_last:
+                home = await route_home((backup.lat, backup.lng))
+                item.backup_return_leg = schedule_return_leg(home, b_end, upper)
+                if item.backup_return_leg is None:
+                    continue
+            item.backup_indoor_event = backup.model_copy(
+                update={"distance_km": round(haversine_km(*origin, backup.lat, backup.lng), 2)}
             )
-            candidates.remove(best_backup)
+            candidates.remove(backup)
+            break
 
+    if return_leg:
+        total_leg_km += return_leg.distance_km
     advisory, suggested = _compute_advisory(
         transport_mode, weather, senior, request.accessibility_needed, total_leg_km,
     )
     total = None if has_unknown_prices else known_cost
-    summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost)
+    summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost, return_leg)
     if requested_place and not items:
         summary = "Nie znalazłem stałego miejsca pasującego do prośby i ustawionych ograniczeń."
     elif not items and modifiers.max_distance_km is not None:
@@ -553,5 +620,6 @@ async def build_plan(
         has_unknown_prices=has_unknown_prices,
         weather=weather,
         items=items,
+        return_leg=return_leg,
         voice_summary=summary,
     )

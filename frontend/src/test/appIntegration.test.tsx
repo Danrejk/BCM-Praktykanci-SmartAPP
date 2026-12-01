@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DayPlanResponse } from "../types/api";
+import L from "leaflet";
+import type { DayPlanResponse, ReturnLeg } from "../types/api";
 
 interface CapturedConversationConfig {
   onConnect?: () => void;
@@ -444,6 +445,61 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     expect(reply).toMatch(/Godzina zakończenia musi być późniejsza/i);
     expect(screen.getByRole("button", { name: /Zaplanuj swój dzień/i })).toBeDisabled();
     expect(fetchMock.mock.calls.some(([url]) => url === "/api/plan")).toBe(false);
+  });
+
+  it("shows the return from the last stop and switches its time and geometry in Plan B", async () => {
+    const plan = createSamplePlanResponse();
+    const last = plan.items[0];
+    const origin: [number, number] = [plan.origin_lat, plan.origin_lng];
+    const primaryPath: [number, number][] = [[last.event.lat, last.event.lng], origin];
+    const backup = last.backup_indoor_event!;
+    const backupPath: [number, number][] = [[backup.lat, backup.lng], origin];
+    const primaryReturn: ReturnLeg = {
+      mode: "walk",
+      duration_min: 25,
+      distance_km: 1.5,
+      from_stop: null,
+      to_stop: null,
+      stop_type: null,
+      departure_time: "14:30",
+      arrival_time: "14:55",
+      route_url: "https://example.test/primary",
+      segments: [{ mode: "walk", duration_min: 25, distance_km: 1.5, coordinates: primaryPath }],
+    };
+    plan.return_leg = primaryReturn;
+    last.backup_return_leg = {
+      ...primaryReturn,
+      departure_time: "14:43",
+      arrival_time: "15:08",
+      route_url: "https://example.test/backup",
+      segments: [{ mode: "walk", duration_min: 25, distance_km: 1.5, coordinates: backupPath }],
+    };
+    plan.items = [last];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") return Response.json(plan);
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    expect(await screen.findByText(/Powrót około 14:55/)).toBeInTheDocument();
+    expect(container.querySelector(".desk-map-return-route")).toBeInTheDocument();
+
+    const changeGeometry = vi.spyOn(L.Polyline.prototype, "setLatLngs");
+    try {
+      fireEvent.click(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i }));
+      expect(screen.getByText(/Powrót około 15:08/)).toBeInTheDocument();
+      expect(screen.queryByText(/Powrót około 14:55/)).not.toBeInTheDocument();
+      expect(changeGeometry).toHaveBeenCalledWith(backupPath);
+
+      fireEvent.click(screen.getByRole("tab", { name: "Plan A" }));
+      expect(screen.getByText(/Powrót około 14:55/)).toBeInTheDocument();
+      expect(changeGeometry).toHaveBeenCalledWith(primaryPath);
+    } finally {
+      changeGeometry.mockRestore();
+    }
   });
 
   it("renders Screen 2 postcards with strict 'brak danych', C3 detail sheet, Plan B rain swap, item swap, drawer quick commands, and voice focus_on_event", async () => {
