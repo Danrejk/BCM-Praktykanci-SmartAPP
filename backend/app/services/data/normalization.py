@@ -195,6 +195,9 @@ def parse_accessibility_strict(text: str | None, venue_name: str) -> Accessibili
     return AccessibilityInfo(**kwargs)
 
 
+_venue_mem_cache: dict[tuple[str, str], tuple[float, float, str | None, str | None]] = {}
+
+
 async def resolve_venue_location(
     venue_name: str,
     address: str | None = None,
@@ -202,23 +205,37 @@ async def resolve_venue_location(
 ) -> tuple[float, float, str | None, str | None]:
     """Resolve (lat, lng, district, address) using local known venues, Nominatim, or district fallback."""
     v_low = venue_name.strip().lower()
+    cache_key = (v_low, (address or "").strip().lower())
+    if cache_key in _venue_mem_cache:
+        return _venue_mem_cache[cache_key]
+
     for key, (lat, lng, dist, known_addr) in KNOWN_VENUES_GDANSK.items():
         if key in v_low:
-            return lat, lng, dist, address or known_addr
+            res = (lat, lng, dist, address or known_addr)
+            _venue_mem_cache[cache_key] = res
+            return res
 
     query = f"{venue_name}, {address}" if address else venue_name
     geo = await geocode_gdansk(query, client=client)
     if geo is not None:
-        return geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), address
+        res = (geo.lat, geo.lng, geo.district or nearest_district_name(geo.lat, geo.lng), address)
+        _venue_mem_cache[cache_key] = res
+        return res
 
     if address:
         geo_addr = await geocode_gdansk(address, client=client)
         if geo_addr is not None:
-            return geo_addr.lat, geo_addr.lng, geo_addr.district or nearest_district_name(geo_addr.lat, geo_addr.lng), address
+            res = (geo_addr.lat, geo_addr.lng, geo_addr.district or nearest_district_name(geo_addr.lat, geo_addr.lng), address)
+            _venue_mem_cache[cache_key] = res
+            return res
 
     matched_dist = match_district_name(f"{venue_name} {address or ''}")
     if matched_dist:
         lat, lng = resolve_district_coords(matched_dist)
-        return lat, lng, matched_dist, address
+        res = (lat, lng, matched_dist, address)
+        _venue_mem_cache[cache_key] = res
+        return res
 
-    return GDANSK_CENTER[0], GDANSK_CENTER[1], "Śródmieście", address
+    res = (GDANSK_CENTER[0], GDANSK_CENTER[1], "Śródmieście", address)
+    _venue_mem_cache[cache_key] = res
+    return res

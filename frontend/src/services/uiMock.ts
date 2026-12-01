@@ -9,8 +9,8 @@ import type {
   WeatherSummary,
 } from "../types/api";
 
-/** Flip to `false` (or open `/?mock=0`) to disable the UI test mock. */
-export const DEFAULT_UI_MOCK = true;
+/** Flip to `true` (or open `/?mock=1`) to enable the UI test mock. */
+export const DEFAULT_UI_MOCK = false;
 
 export function isUiMockEnabled(): boolean {
   if (import.meta.env.MODE === "test") {

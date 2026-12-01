@@ -35,11 +35,30 @@ Otwórz w przeglądarce: **`http://localhost:5173`**
 
 ---
 
+## Źródła danych (B1)
+
+Aplikacja pobiera i normalizuje wyłącznie prawdziwe wydarzenia z **4 publicznych źródeł z Gdańska** (każde wydarzenie posiada zweryfikowany `source_url`, a brakujące pola pozostają jako `brak danych`):
+- **Trójmiasto.pl** (`imprezy.trojmiasto.pl`) — wydarzenia kulturalne, koncerty, spektakle i imprezy w Gdańsku
+- **Gdańsk.pl** (`gdansk.pl/wydarzenia`) — oficjalny miejski kalendarz wydarzeń
+- **WiMBP w Gdańsku** (`wbpg.org.pl`) — bezpłatne spotkania, warsztaty i wydarzenia w filiach bibliotecznych na terenie dzielnic Gdańska
+- **Nadbałtyckie Centrum Kultury (NCK)** (`nck.org.pl`) — koncerty, wykłady i wydarzenia z informacją o udogodnieniach dostępnościowych
+
+Dane zewnętrzne (bez kluczy API): **Open-Meteo** (pogoda godzinowa pod Plan B / C4), **ZTM Gdańsk Open Data** (`stopsingdansk.json` — nazwy przystanków), **OSRM** (trasy piesze) oraz **OSM Nominatim** (geokodowanie).
+
+### Odświeżanie bazy wydarzeń (`backend/gdansk.db`)
+
+```bash
+cd backend
+.venv/bin/python -m app.services.data.ingest --days 7
+```
+
+---
+
 ## Tryb testowy UI (mock bez bazy wydarzeń)
 
-Dopóki baza `backend/gdansk.db` nie ma zaimportowanych wydarzeń, frontend ma włączony przełączany mock UI (`frontend/src/services/uiMock.ts`):
-- **Wyłączenie mocka (praca z prawdziwym API):** otwórz `http://localhost:5173/?mock=0`
-- **Ponowne włączenie mocka:** otwórz `http://localhost:5173/?mock=1`
+Domyślnie mock UI jest **wyłączony** (`DEFAULT_UI_MOCK = false` w `frontend/src/services/uiMock.ts`), dzięki czemu frontend łączy się bezpośrednio z FastAPI i `backend/gdansk.db`:
+- **Włączenie mocka (podgląd UI offline):** otwórz `http://localhost:5173/?mock=1`
+- **Powrót do prawdziwego API:** otwórz `http://localhost:5173/?mock=0`
 
 ---
 
