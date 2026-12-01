@@ -660,15 +660,15 @@ export function DeskMap({
             {/* Semi-transparent paper texture overlaid ON TOP of the map */}
             <div className="desk-map-paper-overlay" aria-hidden="true" />
 
-            {/* Floating compact transport mode badge in top-right corner */}
+            {/* Floating transport mode selector centered at top of map */}
             {onModifyPlan && (
               <div
                 role="group"
                 aria-label="Tryb transportu na mapie"
-                className={`absolute top-2.5 right-2.5 z-30 inline-flex items-center rounded-[3px] p-0.5 gap-0.5 ${
+                className={`absolute top-3 left-1/2 -translate-x-1/2 z-30 inline-flex items-center bg-white rounded-none p-1 gap-1 ${
                   highContrast
-                    ? "bg-white border-2 border-black"
-                    : "bg-desk-paper/90 backdrop-blur-[2px] border border-[#b8a280] shadow-sm"
+                    ? "border-2 border-black"
+                    : "border border-[#5c4938] shadow-md"
                 }`}
               >
                 {TRANSPORT_MODES.map(({ mode, label, Icon }) => {
@@ -680,15 +680,15 @@ export function DeskMap({
                       disabled={isModifying}
                       aria-pressed={active}
                       onClick={() => onModifyPlan({ transport_mode: mode })}
-                      className={`px-2 py-1 rounded-[2px] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                      className={`px-3 py-1.5 rounded-none text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
                         active
                           ? highContrast
                             ? "bg-black text-white"
-                            : "bg-desk-accent text-white shadow-sm"
-                          : "text-desk-ink hover:bg-white/75"
+                            : "bg-desk-accent text-white"
+                          : "bg-white text-slate-900 hover:bg-stone-100"
                       } disabled:opacity-50`}
                     >
-                      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{label}</span>
                     </button>
                   );
