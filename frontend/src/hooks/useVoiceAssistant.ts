@@ -17,6 +17,7 @@ import type {
 } from "../types/api";
 
 import type { UiLanguage } from "../i18n/translations";
+import { readSpokenAge } from "../utils/spokenAge";
 
 export interface TranscriptEntry {
   role: "user" | "agent";
@@ -25,6 +26,7 @@ export interface TranscriptEntry {
 }
 
 export interface NotepadVoiceDraft {
+  age?: number;
   origin_district?: string;
   start_time?: string;
   end_time?: string;
@@ -127,13 +129,15 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       role?: "user" | "agent";
       source?: "user" | "ai";
     }) => {
+      const isUser = payload.role === "user" || payload.source === "user";
+      if (isUser && optionsRef.current.interactionStage === "notepad") {
+        const age = readSpokenAge(payload.message);
+        if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+      }
       setTranscript((prev) => [
         ...prev,
         {
-          role:
-            payload.role === "user" || payload.source === "user"
-              ? "user"
-              : "agent",
+          role: isUser ? "user" : "agent",
           message: payload.message,
           timestamp: Date.now(),
         },
