@@ -13,6 +13,9 @@ export interface StartDeskViewProps {
   voiceIsSpeaking: boolean;
   voiceTranscript: TranscriptEntry[];
   voiceError: string | null;
+  voiceInputVolume?: number;
+  voiceActiveTool?: string | null;
+  onOpenVoiceDevTools?: () => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
 }
@@ -28,6 +31,9 @@ export function StartDeskView({
   voiceIsSpeaking,
   voiceTranscript,
   voiceError,
+  voiceInputVolume,
+  voiceActiveTool,
+  onOpenVoiceDevTools,
   onStartVoice,
   onStopVoice,
 }: StartDeskViewProps) {
@@ -47,6 +53,9 @@ export function StartDeskView({
         isSpeaking={voiceIsSpeaking}
         transcript={voiceTranscript}
         error={voiceError}
+        inputVolume={voiceInputVolume}
+        activeTool={voiceActiveTool}
+        onOpenDevTools={onOpenVoiceDevTools}
         onStart={onStartVoice}
         onStop={onStopVoice}
       />

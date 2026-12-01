@@ -33,6 +33,9 @@ export interface MainDeskViewProps {
   voiceIsSpeaking: boolean;
   voiceTranscript: TranscriptEntry[];
   voiceError: string | null;
+  voiceInputVolume?: number;
+  voiceActiveTool?: string | null;
+  onOpenVoiceDevTools?: () => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
 }
@@ -55,6 +58,9 @@ export function MainDeskView({
   voiceIsSpeaking,
   voiceTranscript,
   voiceError,
+  voiceInputVolume,
+  voiceActiveTool,
+  onOpenVoiceDevTools,
   onStartVoice,
   onStopVoice,
 }: MainDeskViewProps) {
@@ -301,6 +307,18 @@ export function MainDeskView({
         isDrawerOpen={isDrawerOpen}
         onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
         formState={formState}
+<<<<<<< HEAD
+=======
+        voiceStatus={voiceStatus}
+        voiceIsSpeaking={voiceIsSpeaking}
+        voiceTranscript={voiceTranscript}
+        voiceError={voiceError}
+        voiceInputVolume={voiceInputVolume}
+        voiceActiveTool={voiceActiveTool}
+        onOpenVoiceDevTools={onOpenVoiceDevTools}
+        onStartVoice={onStartVoice}
+        onStopVoice={onStopVoice}
+>>>>>>> 1e092b9 (feat(voice): fix mic leak, sync screen context, expose full action transcript & Voice DevTools)
       />
     </main>
   );

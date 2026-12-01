@@ -6,12 +6,36 @@ export interface RightToolStripProps {
   isDrawerOpen: boolean;
   onToggleDrawer: () => void;
   formState: NotepadFormState;
+<<<<<<< HEAD
+=======
+  voiceStatus: string;
+  voiceIsSpeaking: boolean;
+  voiceTranscript: TranscriptEntry[];
+  voiceError: string | null;
+  voiceInputVolume?: number;
+  voiceActiveTool?: string | null;
+  onOpenVoiceDevTools?: () => void;
+  onStartVoice: () => void;
+  onStopVoice: () => void;
+>>>>>>> 1e092b9 (feat(voice): fix mic leak, sync screen context, expose full action transcript & Voice DevTools)
 }
 
 export function RightToolStrip({
   isDrawerOpen,
   onToggleDrawer,
   formState,
+<<<<<<< HEAD
+=======
+  voiceStatus,
+  voiceIsSpeaking,
+  voiceTranscript,
+  voiceError,
+  voiceInputVolume,
+  voiceActiveTool,
+  onOpenVoiceDevTools,
+  onStartVoice,
+  onStopVoice,
+>>>>>>> 1e092b9 (feat(voice): fix mic leak, sync screen context, expose full action transcript & Voice DevTools)
 }: RightToolStripProps) {
   const { t, highContrast } = useUiPreferences();
 
@@ -88,6 +112,24 @@ export function RightToolStrip({
         </button>
       </section>
 
+<<<<<<< HEAD
+=======
+      {/* Bottom Half: Corded Handset with Live Captions */}
+      <div className="flex-1 min-h-0">
+        <CordedPhone
+          variant="strip-compact"
+          status={voiceStatus}
+          isSpeaking={voiceIsSpeaking}
+          transcript={voiceTranscript}
+          error={voiceError}
+          inputVolume={voiceInputVolume}
+          activeTool={voiceActiveTool}
+          onOpenDevTools={onOpenVoiceDevTools}
+          onStart={onStartVoice}
+          onStop={onStopVoice}
+        />
+      </div>
+>>>>>>> 1e092b9 (feat(voice): fix mic leak, sync screen context, expose full action transcript & Voice DevTools)
     </aside>
   );
 }
