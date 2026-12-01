@@ -6,7 +6,7 @@ from starlette.concurrency import run_in_threadpool
 from app import db
 from app.schemas import DayPlanResponse, PlanGenerateRequest, PlanModifiers, PlanModifyRequest
 from app.services.event_catalog import local_window
-from app.services.external.intent_service import parse_plan_rules
+from app.services.external.intent_service import parse_modify_instruction
 from app.services.planner import build_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
@@ -31,7 +31,7 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
 
-    parsed = parse_plan_rules(request.instruction) if request.instruction else PlanModifiers()
+    parsed = await parse_modify_instruction(request.instruction) if request.instruction else PlanModifiers()
     changes = parsed.model_dump(exclude_defaults=True)
     explicit = request.model_dump(
         exclude={"plan_id", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
@@ -39,6 +39,9 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     changes.update(explicit)
     if changes.get("closer") and "max_distance_km" not in changes:
         changes["max_distance_km"] = 2.5
+    if changes.get("cheaper") and "max_budget" not in changes and state.response.known_cost_sum_pln > 0:
+        cur_sum = state.response.known_cost_sum_pln
+        changes["max_budget"] = 0.0 if cur_sum <= 15 else round(cur_sum * 0.5, 2)
 
     excluded = set(state.excluded_event_ids)
     excluded.update(request.exclude_event_ids)

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from app import db
 from app.schemas import Event, EventSearchRequest
+from app.services.data.embeddings import score_query_relevance
 from app.services.external.geocoding import haversine_km, match_district_name, resolve_district_coords
 
 
@@ -40,11 +41,8 @@ def normalized(text: str) -> str:
     return "".join(char for char in chars if not unicodedata.combining(char))
 
 
-def relevance(event: Event, query: str | None) -> int:
-    words = set(re.findall(r"\w+", normalized(query or "")))
-    title = normalized(event.title)
-    text = normalized(" ".join((event.category, event.description or "", event.venue_name)))
-    return sum(2 if word in title else int(word in text) for word in words)
+def relevance(event: Event, query: str | None) -> float:
+    return score_query_relevance(event, query)
 
 
 def known_price(event: Event) -> float | None:

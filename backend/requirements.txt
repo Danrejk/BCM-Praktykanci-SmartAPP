@@ -9,4 +9,6 @@ pytest>=8.3.0
 pytest-asyncio>=0.24.0
 
 # --- Data Pipeline, Scrapers & Local Multilingual Embeddings (Person 2: Backend & Data) ---
-# Add scraper & embedding packages below (e.g. beautifulsoup4, lxml, sentence-transformers, numpy)
+beautifulsoup4>=4.12.0
+lxml>=5.3.0
+fastembed>=0.9.0
