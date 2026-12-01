@@ -1,6 +1,7 @@
 """Import one bounded AllEvents snapshot with python -m app.services.data.ingest."""
 
 import asyncio
+import logging
 import math
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
@@ -15,6 +16,8 @@ from app.services.external.geocoding import geocode_gdansk, match_district_name
 SOURCE = "AllEvents"
 LIST_URL = "https://developer.allevents.in/v1/events/list_es"
 PAGE_LIMIT = 2  # Bound credit usage and import at most 20 upcoming listings.
+REFRESH_INTERVAL_SECONDS = 3600
+logger = logging.getLogger(__name__)
 CATEGORIES = {
     "music": "muzyka", "concerts": "muzyka", "sports": "sport",
     "art": "kultura", "theatre": "kultura", "kids": "rodzina",
@@ -85,6 +88,14 @@ async def normalize_event(raw: dict) -> Event | None:
 
 
 async def refresh_allevents(client: httpx.AsyncClient) -> tuple[int, int]:
+    try:
+        return await _fetch_snapshot(client)
+    except Exception:
+        db.record_event_refresh_failure(SOURCE)
+        raise
+
+
+async def _fetch_snapshot(client: httpx.AsyncClient) -> tuple[int, int]:
     settings = get_settings()
     key = settings.ae_api_key.get_secret_value()
     if not key:
@@ -118,8 +129,21 @@ async def refresh_allevents(client: httpx.AsyncClient) -> tuple[int, int]:
     if listings and not events:
         raise RuntimeError("Żadne wydarzenie z odpowiedzi AllEvents nie przeszło normalizacji.")
     expires_at = fetched_at + timedelta(minutes=settings.ae_cache_minutes)
-    db.replace_event_snapshot(SOURCE, list(events.values()), expires_at)
+    db.replace_event_snapshot(SOURCE, list(events.values()), fetched_at, expires_at)
     return len(events), skipped
+
+
+async def run_allevents_refresh() -> None:
+    loop = asyncio.get_running_loop()
+    async with httpx.AsyncClient(timeout=15) as client:
+        while True:
+            started_at = loop.time()
+            try:
+                await refresh_allevents(client)
+            except Exception as exc:
+                # Provider payloads and request headers are not needed in logs.
+                logger.warning("AllEvents refresh failed (%s)", type(exc).__name__)
+            await asyncio.sleep(max(0, REFRESH_INTERVAL_SECONDS - (loop.time() - started_at)))
 
 
 async def main() -> None:
