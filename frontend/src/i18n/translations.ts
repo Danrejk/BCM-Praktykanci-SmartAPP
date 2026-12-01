@@ -132,6 +132,8 @@ export interface TranslationDictionary {
   cardReplaceItem: string;
   cardRainBackupClip: string;
   cardRainBackupActive: string;
+  cardRainBackupShort: string;
+  cardRainBackupActiveShort: string;
   cardOpenDetailsAria: string;
 
   // Transit Connector (C1)
@@ -148,6 +150,7 @@ export interface TranslationDictionary {
   mapLegendPlanA: string;
   mapLegendPlanB: string;
   detailCloseButton: string;
+  detailBackdropCloseAria: string;
   detailDescriptionHeading: string;
   detailLocationHeading: string;
   detailAddressLabel: string;
@@ -155,9 +158,12 @@ export interface TranslationDictionary {
   detailScheduleHeading: string;
   detailAccessibilityHeading: string;
   a11yStepFreeLabel: string;
+  a11yStepFreeShort: string;
   a11yElevatorLabel: string;
   a11yToiletLabel: string;
+  a11yToiletShort: string;
   a11yInductionLoopLabel: string;
+  a11yInductionLoopShort: string;
   a11yNotesLabel: string;
   detailBackupHeading: string;
   detailUseBackupButton: string;
@@ -326,6 +332,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     cardReplaceItem: "Wymień punkt",
     cardRainBackupClip: "Spinacz Planu B: zamiennik na deszcz",
     cardRainBackupActive: "Aktywny zamiennik deszczowy (Plan B)",
+    cardRainBackupShort: "Plan B: deszcz",
+    cardRainBackupActiveShort: "Aktywny Plan B",
     cardOpenDetailsAria: "Otwórz kartę szczegółów wydarzenia na mapie",
 
     transitWalk: "Spacer",
@@ -340,6 +348,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     mapLegendPlanA: "Trasa Planu A",
     mapLegendPlanB: "Trasa Planu B (Deszcz)",
     detailCloseButton: "Zamknij kartę",
+    detailBackdropCloseAria: "Zamknij podgląd pocztówki",
     detailDescriptionHeading: "Opis wydarzenia",
     detailLocationHeading: "Lokalizacja i dojazd",
     detailAddressLabel: "Adres",
@@ -347,9 +356,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     detailScheduleHeading: "Czas i koszt",
     detailAccessibilityHeading: "Dostępność architektoniczna (C3)",
     a11yStepFreeLabel: "Brak schodów / podjazd",
+    a11yStepFreeShort: "Bez schodów",
     a11yElevatorLabel: "Winda",
     a11yToiletLabel: "Toaleta dostępna dla OzN",
+    a11yToiletShort: "Toaleta OzN",
     a11yInductionLoopLabel: "Pętla indukcyjna",
+    a11yInductionLoopShort: "Pętla ind.",
     a11yNotesLabel: "Uwagi o barierach",
     detailBackupHeading: "Przygotowany zamiennik na deszcz (Plan B)",
     detailUseBackupButton: "Podmień na tę opcję pod dachem",
@@ -516,6 +528,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     cardReplaceItem: "Swap stop",
     cardRainBackupClip: "Plan B paperclip: indoor rain backup",
     cardRainBackupActive: "Active indoor rain backup (Plan B)",
+    cardRainBackupShort: "Plan B: rain",
+    cardRainBackupActiveShort: "Plan B active",
     cardOpenDetailsAria: "Open detailed event card on the map",
 
     transitWalk: "Walk",
@@ -530,6 +544,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     mapLegendPlanA: "Plan A route",
     mapLegendPlanB: "Plan B (Rain) route",
     detailCloseButton: "Close card",
+    detailBackdropCloseAria: "Close postcard view",
     detailDescriptionHeading: "Event description",
     detailLocationHeading: "Venue & transit",
     detailAddressLabel: "Address",
@@ -537,9 +552,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     detailScheduleHeading: "Schedule & price",
     detailAccessibilityHeading: "Architectural accessibility (C3)",
     a11yStepFreeLabel: "Step-free access / ramp",
+    a11yStepFreeShort: "Step-free",
     a11yElevatorLabel: "Elevator",
     a11yToiletLabel: "Accessible restroom",
+    a11yToiletShort: "Accessible WC",
     a11yInductionLoopLabel: "Induction loop",
+    a11yInductionLoopShort: "Hearing loop",
     a11yNotesLabel: "Barrier notes",
     detailBackupHeading: "Prepared rainy-day indoor backup (Plan B)",
     detailUseBackupButton: "Switch to this indoor backup",
@@ -706,6 +724,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     cardReplaceItem: "Замінити пункт",
     cardRainBackupClip: "Скріпка Плану Б: заміна на дощ",
     cardRainBackupActive: "Активна заміна на дощ (План Б)",
+    cardRainBackupShort: "План Б: дощ",
+    cardRainBackupActiveShort: "Активний План Б",
     cardOpenDetailsAria: "Відкрити детальну картку події на мапі",
 
     transitWalk: "Пішки",
@@ -720,6 +740,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     mapLegendPlanA: "Маршрут Плану А",
     mapLegendPlanB: "Маршрут Плану Б (Дощ)",
     detailCloseButton: "Закрити картку",
+    detailBackdropCloseAria: "Закрити перегляд листівки",
     detailDescriptionHeading: "Опис події",
     detailLocationHeading: "Локація та доїзд",
     detailAddressLabel: "Адреса",
@@ -727,9 +748,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     detailScheduleHeading: "Час і вартість",
     detailAccessibilityHeading: "Архітектурна доступність (C3)",
     a11yStepFreeLabel: "Без сходів / пандус",
+    a11yStepFreeShort: "Без сходів",
     a11yElevatorLabel: "Ліфт",
     a11yToiletLabel: "Доступний туалет",
+    a11yToiletShort: "Туалет OzN",
     a11yInductionLoopLabel: "Індукційна петля",
+    a11yInductionLoopShort: "Петля інд.",
     a11yNotesLabel: "Примітки про бар'єри",
     detailBackupHeading: "Підготовлена заміна на випадок дощу (План Б)",
     detailUseBackupButton: "Замінити на цей варіант під дахом",
@@ -897,6 +921,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     cardReplaceItem: "Wëmieni pùnkt",
     cardRainBackupClip: "Spinôcz Planu B: zamiennik na deszcz",
     cardRainBackupActive: "Aktiwny zamiennik na deszcz (Plan B)",
+    cardRainBackupShort: "Plan B: deszcz",
+    cardRainBackupActiveShort: "Aktiwny Plan B",
     cardOpenDetailsAria: "Òtemkni kôrtã detalów wëdarzenia na kôrce",
 
     transitWalk: "Pieszò",
@@ -911,6 +937,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     mapLegendPlanA: "Trasa Planu A",
     mapLegendPlanB: "Trasa Planu B (Deszcz)",
     detailCloseButton: "Zamkni kôrtã",
+    detailBackdropCloseAria: "Zamkni pòdzérk pòcztówczi",
     detailDescriptionHeading: "Òpisënk wëdarzenia",
     detailLocationHeading: "Lokalizacjô i dojôzd",
     detailAddressLabel: "Adresa",
@@ -918,9 +945,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     detailScheduleHeading: "Czas i kòszt",
     detailAccessibilityHeading: "Architektonicznô przëstãpnosc (C3)",
     a11yStepFreeLabel: "Bez schòdów / pòdjôzd",
+    a11yStepFreeShort: "Bez schòdów",
     a11yElevatorLabel: "Winda",
     a11yToiletLabel: "Przëstãpnô toaleta",
+    a11yToiletShort: "Toaleta OzN",
     a11yInductionLoopLabel: "Indukcëjnô pãtla",
+    a11yInductionLoopShort: "Pãtla ind.",
     a11yNotesLabel: "Ùwôdżi ò barierach",
     detailBackupHeading: "Rëchtowóny zamiennik na deszcz (Plan B)",
     detailUseBackupButton: "Pòdmieni na tã òpcjã pòd dachã",

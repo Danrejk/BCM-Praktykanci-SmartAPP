@@ -227,7 +227,7 @@ export function PostcardColumn({
       </div>
 
       {/* Scrollable Postcards + Transit Connectors Timeline */}
-      <div className="flex-1 min-h-0 overflow-y-auto desk-scroll p-3 space-y-2">
+      <div className="flex-1 min-h-0 overflow-y-auto desk-scroll pt-5 px-3 pb-4 space-y-4">
         {resolvedStops.map(
           ({ item, displayedEvent, isUsingRainBackup }, index) => (
             <Fragment key={`${item.order}-${displayedEvent.id}`}>
