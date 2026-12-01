@@ -2,7 +2,6 @@ import {
   Cloud,
   CloudOff,
   CloudRain,
-  Compass,
   Contrast,
   Globe,
   HeartHandshake,
@@ -117,16 +116,12 @@ export function TopNavbar({
               : "hover:bg-[#3d2618]"
           }`}
         >
-          <span
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
-              highContrast
-                ? "border-white bg-slate-900 text-amber-300"
-                : "border-[#c99b49] bg-[#9e2a1c] text-[#fcf8ee]"
-            }`}
+          <img
+            src="/logo.svg"
+            alt=""
+            className="h-10 w-10 shrink-0 object-contain"
             aria-hidden="true"
-          >
-            <Compass className="h-4 w-4" />
-          </span>
+          />
           <span className="flex flex-col leading-tight whitespace-nowrap">
             <span className="font-serif font-bold tracking-wide text-sm">
               {t.appTitle}

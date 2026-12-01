@@ -33,6 +33,11 @@ export interface MainDeskViewProps {
   voiceIsSpeaking: boolean;
   voiceTranscript: TranscriptEntry[];
   voiceError: string | null;
+  voiceInputVolume?: number;
+  voiceMicMuted?: boolean;
+  voicePushToTalk?: boolean;
+  onSetVoiceMicMuted?: (muted: boolean) => void;
+  onToggleVoicePushToTalk?: (enabled: boolean) => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
 }
@@ -55,6 +60,11 @@ export function MainDeskView({
   voiceIsSpeaking,
   voiceTranscript,
   voiceError,
+  voiceInputVolume,
+  voiceMicMuted,
+  voicePushToTalk,
+  onSetVoiceMicMuted,
+  onToggleVoicePushToTalk,
   onStartVoice,
   onStopVoice,
 }: MainDeskViewProps) {
@@ -228,6 +238,11 @@ export function MainDeskView({
           isSpeaking={voiceIsSpeaking}
           transcript={voiceTranscript}
           error={voiceError}
+          inputVolume={voiceInputVolume}
+          micMuted={voiceMicMuted}
+          pushToTalk={voicePushToTalk}
+          onSetMicMuted={onSetVoiceMicMuted}
+          onTogglePushToTalk={onToggleVoicePushToTalk}
           isModifying={isModifying}
           onStart={onStartVoice}
           onStop={onStopVoice}
