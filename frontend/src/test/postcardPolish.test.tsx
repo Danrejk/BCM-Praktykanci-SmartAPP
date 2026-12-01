@@ -71,7 +71,7 @@ describe("Postcard polish & event images", () => {
     );
   });
 
-  it("renders larger top-positioned title and photo-only (no stamp) when image_url exists, falling back to stamp when missing", () => {
+  it("shows the source photo next to the postmark without a visible category caption", () => {
     const eventWithPhoto = makeEvent({
       image_url: "https://cdn.example.com/jazz.jpg",
     });
@@ -92,21 +92,22 @@ describe("Postcard polish & event images", () => {
       </UiPreferencesProvider>
     );
 
-    const heading = screen.getByRole("heading", {
-      level: 3,
-      name: eventWithPhoto.title,
-    });
-    expect(heading.className).toContain("text-base");
-    expect(screen.getByRole("img", { name: eventWithPhoto.title })).toHaveAttribute(
-      "src",
-      "https://cdn.example.com/jazz.jpg"
-    );
+    const heading = screen.getByRole("heading", { level: 3 });
+    expect(heading).toHaveTextContent(eventWithPhoto.title);
+    const stamp = screen.getByRole("img", { name: eventWithPhoto.category });
+    const stampPhoto = stamp.querySelector("img");
+    expect(stampPhoto).toHaveAttribute("src", eventWithPhoto.image_url);
+    expect(stamp.previousElementSibling?.localName).toBe("svg");
+    expect(stamp.previousElementSibling).toHaveAttribute("aria-hidden", "true");
+    expect(stamp).not.toHaveTextContent(eventWithPhoto.category);
+
+    fireEvent.error(stampPhoto!);
+    expect(stamp.querySelector("img")).not.toBeInTheDocument();
 
     fireEvent.click(heading);
     expect(onSelect).toHaveBeenCalledTimes(1);
 
-    // Without image_url -> falls back to PostcardStamp (no <img>)
-    const eventNoPhoto = makeEvent({ image_url: null });
+    const eventNoPhoto = makeEvent({ category: "kultura", image_url: null });
     rerender(
       <UiPreferencesProvider>
         <PostcardCard
@@ -121,7 +122,9 @@ describe("Postcard polish & event images", () => {
         />
       </UiPreferencesProvider>
     );
-    expect(screen.queryByRole("img", { name: eventNoPhoto.title })).not.toBeInTheDocument();
+    const fallbackStamp = screen.getByRole("img", { name: eventNoPhoto.category });
+    expect(fallbackStamp.querySelector("img")).not.toBeInTheDocument();
+    expect(fallbackStamp).not.toHaveTextContent(eventNoPhoto.category);
   });
 
   it("renders event photo with fallback and places source label above visit button in EventDetailSheet", () => {

@@ -1,7 +1,9 @@
-import { formatNullableText } from "../../utils/formatters";
+import { useState } from "react";
+import { formatNullableText, isSafeHttpUrl } from "../../utils/formatters";
 
 export interface PostcardStampProps {
   category: string | null | undefined;
+  imageUrl?: string | null;
   highContrast: boolean;
   noDataLabel: string;
   size?: "sm" | "md";
@@ -178,60 +180,59 @@ function CategoryEngraving({ kind }: { kind: CanonicalCategory }) {
 
 export function PostcardStamp({
   category,
+  imageUrl,
   highContrast,
   noDataLabel,
   size = "sm",
 }: PostcardStampProps) {
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const photoUrl = imageUrl && isSafeHttpUrl(imageUrl) ? imageUrl.trim() : null;
   const categoryKind = resolveCategoryKey(category);
   const categoryLabel = formatNullableText(category, noDataLabel);
 
-  const containerSize = size === "md" ? "w-28 h-20" : "w-24 h-16";
-
-  if (highContrast) {
-    return (
-      <div
-        className={`relative ${containerSize} border-2 border-black bg-white text-black flex flex-col items-center justify-between p-1 shrink-0`}
-      >
-        <div className="w-full h-9 flex items-center justify-center text-black">
-          <CategoryEngraving kind={categoryKind} />
-        </div>
-        <span className="w-full text-center text-[10px] font-bold uppercase tracking-wide border-t border-black bg-white text-black truncate px-1">
-          {categoryLabel}
-        </span>
-      </div>
-    );
-  }
+  const containerSize = size === "md" ? "w-28" : "w-16";
 
   return (
-    <div
-      className={`relative ${containerSize} postcard-stamp-frame p-1.5 flex items-center justify-center text-desk-stamp shrink-0 select-none overflow-visible`}
-    >
-      <div className="w-full h-full opacity-85">
-        <CategoryEngraving kind={categoryKind} />
-      </div>
-
-      {/* Postal cancellation waves + circular Gdańsk postmark */}
+    <div className="flex items-center justify-end gap-1">
       <svg
-        viewBox="0 0 48 16"
-        className="absolute -left-5 top-2 w-7 h-3 text-desk-inkMuted/60 pointer-events-none"
+        viewBox="0 0 28 34"
+        className={`pointer-events-none h-auto w-5 shrink-0 origin-right scale-125 opacity-[0.55] ${
+          highContrast ? "text-black" : "text-desk-accent"
+        }`}
         fill="none"
         stroke="currentColor"
         strokeWidth="1.2"
+        strokeLinecap="round"
         aria-hidden="true"
       >
-        <path d="M2 3 Q8 0 14 3 T26 3 T38 3" />
-        <path d="M2 8 Q8 5 14 8 T26 8 T38 8" />
-        <path d="M2 13 Q8 10 14 13 T26 13 T38 13" />
+        <circle cx="14" cy="12" r="10.5" />
+        <circle cx="14" cy="12" r="8" />
+        <path d="M9 10 H19 M10 14 H18" />
+        <path d="M3 26 q3 -3 6 0 t6 0 t6 0 t4 0" />
+        <path d="M3 31 q3 -3 6 0 t6 0 t6 0 t4 0" />
       </svg>
 
       <div
-        className="absolute -bottom-1.5 -left-2 -rotate-6 rounded-full border border-desk-stamp/80 bg-desk-paper/90 px-1.5 py-0.5 text-center shadow-sm max-w-[96px]"
+        role="img"
+        aria-label={categoryLabel}
+        className={`postcard-stamp-frame ${containerSize} min-w-0 overflow-hidden p-0.5 ${
+          highContrast ? "text-black" : "text-desk-woodDark"
+        }`}
       >
-        <div className="text-[7px] font-mono font-bold uppercase tracking-widest text-desk-stamp leading-none">
-          GDAŃSK
-        </div>
-        <div className="text-[9px] font-serif font-bold uppercase tracking-wider text-desk-accent leading-tight truncate">
-          {categoryLabel}
+        <div className={`w-full ${size === "md" ? "h-16" : "h-10"}`}>
+          {photoUrl && photoUrl !== failedPhotoUrl ? (
+            <img
+              key={photoUrl}
+              src={photoUrl}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onError={() => setFailedPhotoUrl(photoUrl)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <CategoryEngraving kind={categoryKind} />
+          )}
         </div>
       </div>
     </div>
