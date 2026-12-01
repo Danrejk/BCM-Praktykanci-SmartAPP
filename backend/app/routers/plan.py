@@ -11,6 +11,7 @@ from app.services.planner import build_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
 REQUEST_FILTERS = {
+    "date",
     "start_time",
     "end_time",
     "max_budget",
@@ -47,6 +48,7 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if "different_plan" not in request.model_fields_set:
         explicit.pop("different_plan", None)
     changes.update(explicit)
+    date_changed = "date" in changes and changes["date"] != state.request.date
     different_plan = changes.pop("different_plan", False)
     if changes.get("closer") and "max_distance_km" not in changes:
         changes["max_distance_km"] = 2.5
@@ -64,8 +66,11 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
         and "different_plan" not in request.model_fields_set
     )
     different_plan = different_plan or legacy_different_plan
-    excluded = set(state.excluded_event_ids) | requested_exclusions
-    if different_plan:
+    if date_changed:
+        excluded = set() if legacy_different_plan else requested_exclusions.copy()
+    else:
+        excluded = set(state.excluded_event_ids) | requested_exclusions
+    if different_plan and not date_changed:
         excluded.update(current_ids)
     if request.remove_item_order is not None:
         item = next((item for item in state.response.items if item.order == request.remove_item_order), None)
@@ -82,7 +87,19 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     active_request = state.request.model_copy(update=filters)
     modifiers = state.modifiers.model_copy(update=changes)
     response = await build_plan(request.plan_id, active_request, modifiers, sorted(excluded))
-    if different_plan and not response.items:
+    if date_changed:
+        if not response.items:
+            return state.response.model_copy(update={
+                "modification_applied": False,
+                "voice_summary": (
+                    f"Na {response.date} nie ma propozycji w tych godzinach i z tymi filtrami. "
+                    "Zostawiam obecny plan."
+                ),
+            })
+        response = response.model_copy(update={
+            "voice_summary": f"Plan na {response.date}. {response.voice_summary}",
+        })
+    elif different_plan and not response.items:
         # Cycle back to previous suggestions, keeping the visible plan excluded.
         retry_excluded = current_ids | (set() if legacy_different_plan else requested_exclusions)
         if retry_excluded != excluded:

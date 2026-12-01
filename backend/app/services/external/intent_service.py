@@ -2,8 +2,10 @@
 
 import re
 import unicodedata
+from datetime import date, datetime, timedelta
 
 from app.config import get_settings
+from app.db import WARSAW
 from app.schemas import PlanModifiers
 
 
@@ -22,11 +24,60 @@ _CATEGORY_SYNONYMS: dict[str, list[str]] = {
     "rodzina": ["dziec", "rodzin", "kids", "family", "bajk"],
 }
 
+_WEEKDAYS = (
+    ("poniedzialek", "monday"),
+    ("wtorek", "tuesday"),
+    ("srode", "sroda", "wednesday"),
+    ("czwartek", "thursday"),
+    ("piatek", "friday"),
+    ("sobote", "sobota", "saturday"),
+    ("niedziele", "niedziela", "sunday"),
+)
+
+
+def _parse_plan_date(norm: str, today: date) -> date | None:
+    explicit = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", norm)
+    if explicit:
+        try:
+            return date.fromisoformat(explicit[1])
+        except ValueError:
+            return None
+
+    short_date = re.search(
+        r"(?:^\s*|\b(?:na|dnia)\s+)(\d{1,2})\.(\d{2})(?![.\d]|\s*(?:zl|pln|km)\b)",
+        norm,
+    )
+    if short_date:
+        for year in (today.year, today.year + 1):
+            try:
+                target = date(year, int(short_date[2]), int(short_date[1]))
+            except ValueError:
+                continue
+            if target >= today:
+                return target
+
+    if re.search(r"\b(?:pojutrze|day after tomorrow)\b", norm):
+        return today + timedelta(days=2)
+    if re.search(r"\b(?:jutro|tomorrow|завтра)\b", norm):
+        return today + timedelta(days=1)
+    if re.search(r"\b(?:dzis|dzisiaj|today)\b", norm):
+        return today
+
+    for weekday, names in enumerate(_WEEKDAYS):
+        if re.search(rf"\b(?:{'|'.join(names)})\b", norm):
+            days_ahead = (weekday - today.weekday()) % 7 or 7
+            return today + timedelta(days=days_ahead)
+    return None
+
 
 def parse_plan_rules(instruction: str) -> PlanModifiers:
     """Parse without the optional external intent service."""
     norm = _norm(instruction)
     mods = PlanModifiers()
+
+    target_date = _parse_plan_date(norm, datetime.now(WARSAW).date())
+    if target_date is not None:
+        mods.date = target_date.isoformat()
 
     if re.search(r"\b(?:inny plan|cos innego|inne propozycje|wymien plan|another plan)\b", norm):
         mods.different_plan = True
