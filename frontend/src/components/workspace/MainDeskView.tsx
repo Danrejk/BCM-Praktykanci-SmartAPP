@@ -212,8 +212,7 @@ export function MainDeskView({
   };
 
   return (
-    <main className="flex-1 min-h-0 w-full grid grid-cols-[7fr_14fr_3fr] overflow-hidden z-10">
-      {/* Zone 1 (Left ~29.17% = 1/3 of main 7/8): Postcard Column */}
+    <main className="z-10 mx-auto grid min-h-0 w-[87.5%] max-w-7xl flex-1 grid-cols-[7fr_14fr_3fr] overflow-hidden">
       <PostcardColumn
         plan={plan}
         resolvedStops={resolvedStops}
