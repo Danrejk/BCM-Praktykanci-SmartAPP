@@ -164,6 +164,15 @@ def resolve_district_coords(district_or_query: str | None) -> tuple[float, float
     return GDANSK_CENTER
 
 
+def match_exact_district_name(text: str) -> str | None:
+    """Use a district centre only when the entire query names that district."""
+    normalized = _strip_accents(text.strip())
+    return next(
+        (name for name in GDANSK_DISTRICTS if _strip_accents(name) == normalized),
+        None,
+    )
+
+
 def _load_geocode_cache() -> dict[str, dict]:
     cache_file = get_settings().cache_dir / "geocode_cache.json"
     if not cache_file.exists():
@@ -191,9 +200,9 @@ async def geocode_gdansk(
     if not cleaned:
         return None
 
-    # 1. Exact/stem district shortcut (0ms)
-    exact_district = match_district_name(cleaned)
-    if exact_district and len(cleaned.split()) <= 3:
+    # 1. District name without any street, stop, or venue information
+    exact_district = match_exact_district_name(cleaned)
+    if exact_district:
         lat, lng = GDANSK_DISTRICTS[exact_district]
         return GeocodedPoint(lat=lat, lng=lng, district=exact_district, display_name=exact_district)
 

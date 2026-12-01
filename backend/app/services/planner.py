@@ -18,10 +18,16 @@ from app.schemas import (
     WeatherSummary,
 )
 from app.services import event_catalog as catalog
-from app.services.external.geocoding import geocode_gdansk, haversine_km, match_district_name, resolve_district_coords
+from app.services.external.geocoding import (
+    geocode_gdansk,
+    haversine_km,
+    match_exact_district_name,
+    resolve_district_coords,
+)
+from app.services.external.intent_service import MEDIUM_RADIUS_KM
 from app.services.external.transit import build_transit_leg, estimate_transit_fast
 from app.services.external.weather import get_weather_for_window
-from app.services.place_itinerary import place_intent, places_only_intent, schedule_place
+from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent, schedule_place
 from app.services.voice_formatter import build_voice_summary
 
 _FLEXIBLE_KEYWORDS = ("wystaw", "ekspozycj", "galeri", "jarmark", "targi")
@@ -80,21 +86,33 @@ async def build_plan(
     catalog.validate_nonnegative(modifiers.max_distance_km, "Maksymalna odległość")
     lower, upper = catalog.local_window(request.date, request.start_time, request.end_time)
     origin_name = request.origin_district.strip()
-    district = match_district_name(origin_name)
-    if district:
-        origin = resolve_district_coords(district)
+    lat, lng = request.origin_lat, request.origin_lng
+    if lat is not None or lng is not None:
+        if lat is None or lng is None or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise HTTPException(422, "Podaj poprawną parę współrzędnych GPS.")
+        origin = lat, lng
     else:
-        point = await geocode_gdansk(origin_name)
-        if point is None:
-            raise HTTPException(422, "Podaj rozpoznawalną dzielnicę, przystanek lub adres w Gdańsku.")
-        origin = point.lat, point.lng
+        district = match_exact_district_name(origin_name)
+        if district:
+            origin = resolve_district_coords(district)
+            origin_name = district
+        else:
+            point = await geocode_gdansk(origin_name)
+            if point is None:
+                raise HTTPException(422, "Podaj rozpoznawalną dzielnicę, przystanek lub adres w Gdańsku.")
+            origin = point.lat, point.lng
 
     day = lower.date().isoformat()
     weather = await get_weather_for_window(day, request.start_time, request.end_time)
     transport_mode: TransportMode = request.transport_mode or "transit"
+    max_leg_minutes = 25 if modifiers.closer else None
+    if not modifiers.closer and modifiers.max_distance_km is not None:
+        if modifiers.max_distance_km <= MEDIUM_RADIUS_KM:
+            max_leg_minutes = 40
+
     place_query = modifiers.place_query if modifiers.place_query is not None else request.interests
     requested_place = bool(place_intent(place_query)) or places_only_intent(place_query)
-
+    only_events = modifiers.place_query == "" or events_only_intent(place_query)
     candidates = [] if requested_place else catalog.matching_events(EventSearchRequest(
         end_time=request.end_time,
         max_budget=request.max_budget,
@@ -159,6 +177,8 @@ async def build_plan(
         travel_min, dist_km = estimate_transit_fast(
             *pos, *dest, senior_mode=senior, avoid_transfers=request.avoid_transfers, transport_mode=transport_mode,
         )
+        if max_leg_minutes is not None and travel_min > max_leg_minutes:
+            return None
         if transport_mode == "transit" and request.avoid_transfers and dist_km > 5.5:
             return None
 
@@ -336,6 +356,8 @@ async def build_plan(
             avoid_transfers=request.avoid_transfers,
             route_date=day,
         )
+        if max_leg_minutes is not None and leg.duration_min > max_leg_minutes:
+            continue
         if transport_mode == "transit" and request.avoid_transfers and leg.mode != "walk" and leg.distance_km > 5.5:
             continue
 
@@ -388,16 +410,17 @@ async def build_plan(
         if event in candidates:
             candidates.remove(event)
 
-    if not items and (requested_place or (not has_interests and modifiers.place_query != "" and not place_query)):
+    if not items and not only_events:
         place_item = await schedule_place(
             place_query if requested_place else None, request, modifiers,
-            excluded_event_ids, origin, lower, upper, transport_mode,
+            excluded_event_ids, origin, lower, upper, transport_mode, max_leg_minutes,
         )
         if place_item:
             items.append(place_item)
             known_cost = catalog.known_price(place_item.event) or 0
             has_unknown_prices = catalog.known_price(place_item.event) is None
-            total_leg_km = place_item.transit_from_prev.distance_km if place_item.transit_from_prev else 0
+            if place_item.transit_from_prev:
+                total_leg_km = place_item.transit_from_prev.distance_km
 
     # C4 Rain Plan B attachment
     for idx, item in enumerate(items):
@@ -455,13 +478,16 @@ async def build_plan(
     total = None if has_unknown_prices else known_cost
     summary = build_voice_summary(items, weather, total, has_unknown_prices, request.user_mode, known_cost)
     if requested_place and not items:
+        summary = "Nie znalazłem stałego miejsca pasującego do prośby i ustawionych ograniczeń."
+    elif not items and modifiers.max_distance_km is not None:
+        travel_limit = f" i z dojazdem do {max_leg_minutes} minut" if max_leg_minutes else ""
         summary = (
-            "Nie znalazłem w katalogu miejsca pasującego do prośby i ustawionych ograniczeń. "
-            "Możesz podać inną nazwę, wydłużyć czas albo zmienić filtry."
+            f"Nie znalazłem propozycji w promieniu {modifiers.max_distance_km:g} km"
+            f"{travel_limit} dla tych godzin i filtrów."
         )
     return DayPlanResponse(
         plan_id=plan_id,
-        origin_district=district or origin_name,
+        origin_district=origin_name,
         origin_lat=origin[0],
         origin_lng=origin[1],
         date=day,

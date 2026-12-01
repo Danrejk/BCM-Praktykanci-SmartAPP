@@ -15,12 +15,8 @@ import {
 } from "../i18n/translations";
 import { DEFAULT_ORIGIN_DISTRICT } from "../utils/gdanskDistricts";
 
-export type DomesticProfile = "standard" | "senior" | "family";
-
 const STORAGE_KEYS = {
   language: "gdansk_desk_ui_language",
-  profile: "gdansk_desk_domestic_profile",
-  userMode: "gdansk_desk_user_mode",
   largeText: "gdansk_desk_large_text",
   highContrast: "gdansk_desk_high_contrast",
   originDistrict: "gdansk_desk_origin_district",
@@ -46,9 +42,7 @@ export interface UiPreferencesContextValue {
   language: UiLanguage;
   t: TranslationDictionary;
   setLanguage: (lang: UiLanguage) => void;
-  domesticProfile: DomesticProfile;
   userMode: UserMode;
-  setDomesticProfile: (profile: DomesticProfile) => void;
   largeText: boolean;
   setLargeText: (enabled: boolean) => void;
   toggleLargeText: () => void;
@@ -72,36 +66,8 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
     return "pl";
   });
 
-  const [domesticProfile, setDomesticProfileState] = useState<DomesticProfile>(
-    () => {
-      const raw = readStorage(STORAGE_KEYS.profile);
-      if (raw === "standard" || raw === "senior" || raw === "family") {
-        return raw;
-      }
-      return "standard";
-    }
-  );
-
-  const [userMode, setUserModeState] = useState<UserMode>(() => {
-    const raw = readStorage(STORAGE_KEYS.userMode);
-    if (
-      raw === "standard" ||
-      raw === "senior" ||
-      raw === "family" ||
-      raw === "en_ua"
-    ) {
-      return raw;
-    }
-    const rawLang = readStorage(STORAGE_KEYS.language);
-    if (rawLang === "en" || rawLang === "ua") {
-      return "en_ua";
-    }
-    const rawProfile = readStorage(STORAGE_KEYS.profile);
-    if (rawProfile === "senior" || rawProfile === "family") {
-      return rawProfile;
-    }
-    return "standard";
-  });
+  const userMode: UserMode =
+    language === "en" || language === "ua" ? "en_ua" : "standard";
 
   const [largeText, setLargeTextState] = useState<boolean>(
     () => readStorage(STORAGE_KEYS.largeText) === "true"
@@ -120,40 +86,10 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
     }
   );
 
-  const setLanguage = useCallback(
-    (nextLang: UiLanguage) => {
-      setLanguageState(nextLang);
-      writeStorage(STORAGE_KEYS.language, nextLang);
-
-      if (nextLang === "en" || nextLang === "ua") {
-        setUserModeState("en_ua");
-        writeStorage(STORAGE_KEYS.userMode, "en_ua");
-      } else {
-        // PL and CSB preserve the user's selected domestic persona (standard / senior / family)
-        setUserModeState(domesticProfile);
-        writeStorage(STORAGE_KEYS.userMode, domesticProfile);
-      }
-    },
-    [domesticProfile]
-  );
-
-  const setDomesticProfile = useCallback(
-    (profile: DomesticProfile) => {
-      setDomesticProfileState(profile);
-      writeStorage(STORAGE_KEYS.profile, profile);
-      // If language is EN/UA and user explicitly chooses senior/family, respect senior/family or en_ua cleanly
-      if (language === "en" || language === "ua") {
-        const effective: UserMode =
-          profile === "standard" ? "en_ua" : profile;
-        setUserModeState(effective);
-        writeStorage(STORAGE_KEYS.userMode, effective);
-      } else {
-        setUserModeState(profile);
-        writeStorage(STORAGE_KEYS.userMode, profile);
-      }
-    },
-    [language]
-  );
+  const setLanguage = useCallback((nextLang: UiLanguage) => {
+    setLanguageState(nextLang);
+    writeStorage(STORAGE_KEYS.language, nextLang);
+  }, []);
 
   const setLargeText = useCallback((enabled: boolean) => {
     setLargeTextState(enabled);
@@ -214,9 +150,7 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
       language,
       t,
       setLanguage,
-      domesticProfile,
       userMode,
-      setDomesticProfile,
       largeText,
       setLargeText,
       toggleLargeText,
@@ -230,9 +164,7 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
       language,
       t,
       setLanguage,
-      domesticProfile,
       userMode,
-      setDomesticProfile,
       largeText,
       setLargeText,
       toggleLargeText,

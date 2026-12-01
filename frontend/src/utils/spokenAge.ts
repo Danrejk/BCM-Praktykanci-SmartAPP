@@ -14,7 +14,7 @@ const tens = [
 
 export function readSpokenAge(message: string): number | undefined {
   const text = stripAccents(message.toLowerCase());
-  const stated = /\bmam\s+(\d{1,3}|[a-z]+(?:\s+[a-z]+)?)\s*(?:lat|lata|rok)\b/g;
+  const stated = /\b(?:mam|skonczyl(?:em|am)|ukonczyl(?:em|am)|moj wiek to)\s*[:,]?\s+(?:(?:dopiero|juz)\s+)?(\d{1,3}|[a-z]+(?:\s+[a-z]+)??)\s*(?:lat|lata|rok)\b/g;
   for (const match of [...text.matchAll(stated)].reverse()) {
     if (/\bnie\s+$/.test(text.slice(0, match.index))) continue;
     if (/^\s+(?:doswiadczenia|stazu|praktyki|roznicy)\b/.test(text.slice(match.index + match[0].length))) continue;

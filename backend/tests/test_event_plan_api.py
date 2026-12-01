@@ -120,7 +120,7 @@ def test_rain_backup_from_nearby_venue(tmp_path, monkeypatch):
 
         res = client.post("/api/plan", json={
             "date": DAY, "origin_district": "Śródmieście",
-            "start_time": "11:00", "end_time": "18:00", "interests": "spacer",
+            "start_time": "11:00", "end_time": "18:00", "interests": "zorganizowany spacer",
         })
         assert res.status_code == 200
         items = res.json()["items"]

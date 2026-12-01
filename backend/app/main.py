@@ -11,6 +11,7 @@ from app import db
 from app.config import get_settings
 from app.routers import events, places, plan, voice, weather
 from app.services.data.ingest import run_allevents_refresh, run_web_events_refresh
+from app.services.data.places import refresh_places_periodically
 
 settings = get_settings()
 
@@ -30,11 +31,14 @@ async def lifespan(_: FastAPI):
         )
     if settings.ae_auto_refresh and settings.ae_api_key.get_secret_value():
         tasks.append(asyncio.create_task(run_allevents_refresh()))
+    if settings.places_auto_refresh and "PYTEST_CURRENT_TEST" not in os.environ:
+        tasks.append(asyncio.create_task(refresh_places_periodically()))
     try:
         yield
     finally:
         for task in tasks:
             task.cancel()
+        for task in tasks:
             with suppress(asyncio.CancelledError):
                 await task
 

@@ -143,9 +143,9 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
     fireEvent.click(
       screen.getByRole("button", { name: /Użyj mojej lokalizacji \(GPS\)/i })
     );
-    expect(screen.getByLabelText(/1\. Skąd ruszasz\?/i)).toHaveValue("Oliwa");
+    expect(screen.getByLabelText(/1\. Skąd ruszasz\?/i)).toHaveValue("Oliwa (GPS)");
 
-    // 2. GPS outside Gdańsk (Warsaw) -> sets nearest district and shows out-of-bounds status
+    // 2. GPS outside Gdańsk (Warsaw) -> shows out-of-bounds status
     Object.defineProperty(navigator, "geolocation", {
       configurable: true,
       value: {
@@ -161,7 +161,7 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
       screen.getByRole("button", { name: /Użyj mojej lokalizacji \(GPS\)/i })
     );
     expect(
-      screen.getByText(/Wykryto lokalizację poza Gdańskiem/i)
+      screen.getByText(/Lokalizacja poza obszarem Gdańska/i)
     ).toBeInTheDocument();
 
     // 3. GPS permission denied
@@ -303,7 +303,7 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
     ).toBeInTheDocument();
   });
 
-  it("starts ElevenLabs session with Kashubian (CSB) greeting while keeping domestic UserMode", async () => {
+  it("starts ElevenLabs session with Kashubian (CSB) greeting while keeping standard UserMode", async () => {
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
       value: {
@@ -330,7 +330,7 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
           JSON.stringify({
             token: "webrtc-token-xyz",
             agent_id: "agent-gdansk",
-            voices: { senior: "voice-senior-id" },
+            voices: { standard: "voice-standard-id" },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         );
@@ -340,8 +340,7 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
 
     render(<App />);
 
-    // Select Senior 60+ and switch language to CSB (Kashubian)
-    fireEvent.click(screen.getByRole("button", { name: /Senior 60\+/i }));
+    // Switch language to CSB (Kashubian)
     fireEvent.click(screen.getByRole("button", { name: "CSB" }));
 
     await act(async () => {
@@ -358,13 +357,13 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
       expect.objectContaining({
         conversationToken: "webrtc-token-xyz",
         connectionType: "webrtc",
-        dynamicVariables: { user_mode: "senior" },
+        dynamicVariables: { user_mode: "standard" },
         overrides: expect.objectContaining({
           agent: {
             firstMessage: expect.stringContaining("Gduńskù"),
           },
           tts: {
-            voiceId: "voice-senior-id",
+            voiceId: "voice-standard-id",
           },
         }),
       })

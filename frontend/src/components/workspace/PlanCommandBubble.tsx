@@ -65,11 +65,14 @@ export function PlanCommandBubble({
       event.preventDefault();
       onSetMicMuted(true);
     };
+    const muteOnBlur = () => onSetMicMuted(true);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", muteOnBlur);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", muteOnBlur);
     };
   }, [isConnected, pushToTalk, onSetMicMuted]);
 

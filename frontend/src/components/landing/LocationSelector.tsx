@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkCheck,
   ChevronDown,
@@ -15,9 +15,11 @@ import {
   stripAccents,
 } from "../../utils/gdanskDistricts";
 
+export type OriginCoords = { lat: number; lng: number };
+
 export interface LocationSelectorProps {
   value: string;
-  onChange: (nextOrigin: string) => void;
+  onChange: (nextOrigin: string, coords?: OriginCoords) => void;
   highlighted?: boolean;
   compact?: boolean;
 }
@@ -33,6 +35,13 @@ export function LocationSelector({
   const [searchFilter, setSearchFilter] = useState("");
   const [isLocating, setIsLocating] = useState(false);
   const [gpsFeedback, setGpsFeedback] = useState<string | null>(null);
+  const gpsRequest = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      gpsRequest.current += 1;
+    };
+  }, []);
 
   const filteredDistricts = useMemo(() => {
     const q = stripAccents(searchFilter.trim());
@@ -43,6 +52,9 @@ export function LocationSelector({
   }, [searchFilter]);
 
   const handleOriginUpdate = (nextVal: string) => {
+    gpsRequest.current += 1;
+    setIsLocating(false);
+    setGpsFeedback(null);
     onChange(nextVal);
     setSavedOriginDistrict(nextVal);
   };
@@ -59,26 +71,26 @@ export function LocationSelector({
     }
 
     setIsLocating(true);
+    const requestId = ++gpsRequest.current;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (requestId !== gpsRequest.current) return;
         setIsLocating(false);
-        const match = nearestGdanskDistrict(
-          pos.coords.latitude,
-          pos.coords.longitude
-        );
-        handleOriginUpdate(match.district);
+        const { latitude: lat, longitude: lng } = pos.coords;
+        const match = nearestGdanskDistrict(lat, lng);
         if (!match.isWithinGdanskBounds) {
-          setGpsFeedback(`${t.gpsOutsideGdanskNotice} ${match.district}`);
-        } else {
-          setGpsFeedback(null);
+          setGpsFeedback(t.gpsOutsideGdanskNotice);
+          return;
         }
+        onChange(`${match.district} (GPS)`, { lat, lng });
         setIsDropdownOpen(false);
       },
       () => {
+        if (requestId !== gpsRequest.current) return;
         setIsLocating(false);
         setGpsFeedback(t.gpsPermissionDenied);
       },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
   };
 

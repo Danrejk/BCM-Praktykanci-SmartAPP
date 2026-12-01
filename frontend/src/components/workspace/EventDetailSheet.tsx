@@ -377,9 +377,15 @@ export function EventDetailSheet({
                     {item.scheduled_start} – {item.scheduled_end_est}
                   </span>
                 </div>
-                {!item.place_kind && <div className="text-[11px] text-desk-inkMuted">
-                  ({t.cardOfficialEnd}: {officialEndDisplay})
-                </div>}
+                {item.place_kind ? (
+                  item.place_opening_hours && (
+                    <div className="text-[11px] text-desk-inkMuted">OSM: {item.place_opening_hours}</div>
+                  )
+                ) : (
+                  <div className="text-[11px] text-desk-inkMuted">
+                    ({t.cardOfficialEnd}: {officialEndDisplay})
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">

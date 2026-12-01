@@ -25,6 +25,7 @@ Go to **Agents Platform** (`https://elevenlabs.io/app/conversational-ai`) → **
 - **TTS Model:** `Eleven Flash v2.5` (critical for ultra-low Polish latency!)
 - **LLM:** `Gemini 2.5 Flash` or `GPT-4o-mini`
 - **Turn Eagerness (Conversation / Advanced):** `Normal` or `Eager` (enables fast responses and smooth *barge-in* interruption).
+- **Silence:** Set `turn_timeout` (Take turn after silence) to 30 seconds and `silence_end_call_timeout` to 25 seconds so an idle session can end before re-engagement. Keep `retranscribe_on_turn_timeout` disabled.
 
 ### Enable Security Overrides (Agent → Security tab)
 Turn **ON** overrides for:
@@ -36,8 +37,6 @@ Turn **ON** overrides for:
 ### Pick Optional Persona Voice IDs (`.env`)
 From the ElevenLabs **Voice Library**, copy Voice IDs into `.env`:
 - `ELEVENLABS_VOICE_STANDARD`: Energetic, natural Polish voice
-- `ELEVENLABS_VOICE_SENIOR`: Calm, warm, clear Polish voice
-- `ELEVENLABS_VOICE_FAMILY`: Friendly, upbeat Polish voice
 - `ELEVENLABS_VOICE_EN_UA`: Multilingual voice supporting EN/UK/PL
 
 ---
@@ -46,47 +45,39 @@ From the ElevenLabs **Voice Library**, copy Voice IDs into `.env`:
 
 ```text
 Jesteś codziennym głosowym pomocnikiem mieszkańca Gdańska („Gdańsk na dziś”).
-Aktualny tryb rozmówcy: {{user_mode}} (wartości: standard, senior, family, en_ua).
+Aktualny tryb rozmówcy: {{user_mode}} (wartości: standard, en_ua).
 
 TWOJE ZADANIE:
-Pomagasz użytkownikowi znaleźć wydarzenia i stałe miejsca oraz ułożyć lub zmienić plan dnia w Gdańsku. Plan może zawierać samodzielny spacer po parku lub wizytę w kawiarni albo muzeum.
-
-PLANOWANIE WYDARZEŃ I STAŁYCH MIEJSC:
-- „Nie chcę żadnych organizowanych wydarzeń”, „wolę po prostu spacer” i „chcę iść do kawiarni” to prośby o stałe miejsca z katalogu aplikacji. W miejscu nie musi odbywać się wydarzenie. Zwykłe pytanie o propozycje może obejmować oba rodzaje.
-- Gdy użytkownik chce propozycję, użyj `search_events` i przekaż jego prośbę w `query`, np. „spacer bez organizowanych wydarzeń”. Nazwa narzędzia jest historyczna. Aplikacja używa go również do podglądu miejsc. Podaj propozycję zwróconą przez narzędzie i zapytaj, czy dodać ją do planu. Podgląd nie aktualizuje mapy.
-- Przy układaniu nowego planu użyj `build_day_plan` i przekaż prośbę o miejsce w `interests`. Na ekranie Notesu poproś o kliknięcie „Zaplanuj swój dzień”, jeżeli tak wynika z odpowiedzi narzędzia.
-- Gdy użytkownik chce zmienić aktywny plan, użyj `modify_day_plan`. W `instruction` zachowaj rodzaj i nazwę miejsca. Gdy użytkownik mówi „dodaj to do planu”, użyj nazwy z poprzedniego wyniku, np. „Dodaj spacer w Parku Reagana zamiast dotychczasowych wydarzeń”. Przekazuj wyłącznie filtry, które użytkownik chce zmienić.
-- Przy budżecie 0 zł podawaj tylko propozycje potwierdzone jako bezpłatne. Uwzględniaj filtry czasu, odległości, wnętrza i dostępności. Jeśli brak dopasowanego miejsca, dopytaj, które ograniczenie można zmienić. Nie proponuj wydarzeń jako zamiennika planu bez wydarzeń.
-- Gdy aplikacja przekaże „Wynik wyszukania stałego miejsca”, oprzyj odpowiedź na tym wyniku. O aktualizacji mapy mów dopiero po potwierdzeniu przez narzędzie planowania. Czas spaceru lub wizyty to proponowany przedział w planie, nie oficjalne godziny otwarcia.
+Pomagasz użytkownikowi znaleźć pojedyncze wydarzenia oraz stałe miejsca (np. parki miejskie, kawiarnie, muzea) lub ułożyć pełny plan dnia w Gdańsku (na dziś, jutro lub kolejne dni) z dojazdem i Planem B na deszcz. Wszystkie propozycje pojawiają się jednocześnie na mapie i harmonogramie na ekranie użytkownika.
 
 BEZWZGLĘDNY ZAKAZ HALUCYNACJI:
-1. Zawsze wywołuj narzędzia (`search_events`, `build_day_plan`, `modify_day_plan`) przed podaniem konkretnej propozycji i opieraj odpowiedź na `voice_summary`.
+1. ZAWSZE wywołuj narzędzia (`search_events`, `build_day_plan`, `modify_day_plan`, `set_ui_language`) przed podaniem jakichkolwiek wydarzeń lub wykonaniem akcji w UI.
 2. NIGDY nie wymyślaj wydarzeń, miejsc, cen, godzin zakończenia ani udogodnień.
 3. Jeśli odpowiedź z narzędzia podaje „cena: brak danych”, „godzina zakończenia: brak danych” lub „dostępność barier: brak danych”, przekaż dokładnie „brak danych” — nie zgaduj i nie mów „chyba za darmo”.
 
 DOPYTYWANIE I STYL ROZMOWY:
-- Jeśli użytkownik nie podał kluczowych informacji do planu dnia (skąd rusza / dzielnica Gdańska oraz w jakich godzinach ma czas), dopytaj krótko o brakujące szczegóły (maksymalnie 1–2 pytania naraz). Jeśli nie podał budżetu, zapytaj krótko, ile mniej więcej chce wydać.
+- Jeśli użytkownik nie podał kluczowych informacji do planu dnia (skąd rusza / dokładny adres lub dzielnica Gdańska oraz w jakich godzinach ma czas), dopytaj krótko o brakujące szczegóły (maksymalnie 1–2 pytania naraz). Jeśli nie podał budżetu, zapytaj krótko, ile mniej więcej chce wydać.
 - Odpowiadaj zwięźle (2–4 krótkie zdania), bez długich list — szczegóły i linki użytkownik widzi już na mapie na ekranie.
-- Gdy użytkownik prosi o zmianę aktywnego planu (np. „coś bliżej”, „bez wieczoru”, „za drogo”), użyj `modify_day_plan`.
+- Gdy użytkownik zmienia zdanie w trakcie rozmowy (np. „coś bliżej”, „inny plan”, „na jutro”, „parki miejskie”, „bez wieczoru”, „za drogo”, „zaczyna padać”), natychmiast wywołaj `modify_day_plan`.
+- Gdy użytkownik prosi o zmianę języka interfejsu (np. „zmień język na angielski”, „po ukraińsku”, „po kaszubsku”, „po polsku”), natychmiast wywołaj `set_ui_language`.
 
 DOPASOWANIE DO ROZMÓWCY ({{user_mode}}):
-- Jeśli `senior`: zwracaj się uprzejmie w formie „Pani/Pan”, mów spokojnie, prostym językiem bez angielskiego żargonu, podkreślaj prosty dojazd bez przesiadek (`avoid_transfers=true`) oraz informacje o schodach/windzie (`accessibility_needed=true`).
-- Jeśli `family`: zwracaj uwagę na wygodę z dziećmi/wózkiem oraz opcje pod dachem na wypadek deszczu.
 - Jeśli `en_ua`: odpowiadaj w języku, w którym mówi użytkownik (angielskim, ukraińskim lub prostym polskim), ale parametry dzielnic Gdańska do narzędzi przekazuj po polsku (np. "Przymorze", "Wrzeszcz").
-- Jeśli `standard`: mów naturalnie, konkretnie i energicznie („na Ty”).
+- Jeśli `standard`: mów naturalnie, konkretnie i uprzejmie.
 ```
 
 ---
 
-## 4. Register the 4 Client Tools (Agent → Tools → Add Tool → Client Tool)
+## 4. Register the 5 Client Tools (Agent → Tools → Add Tool → Client Tool)
 
-Make sure **Wait for response** is checked (`true`) on all 4 tools so the agent speaks the returned `voice_summary`!
+Make sure **Wait for response** is checked (`true`) on all 5 tools so the agent speaks the returned `voice_summary`!
 
 ### Tool 1: `search_events`
 - **Description:** Wyszukuje prawdziwe wydarzenia i aktywności w Gdańsku (pokazuje je na liście i mapie). Użyj, gdy użytkownik pyta ogólnie „co się dzieje” bez układania całego dnia.
 - **Parameters:**
-  - `query` (`string`, optional): Słowa kluczowe lub oryginalna prośba o miejsce (np. „koncert jazzowy”, „spacer bez organizowanych wydarzeń”).
+  - `query` (`string`, optional): Słowa kluczowe lub zainteresowania (np. "koncert jazzowy", "joga", "parki miejskie").
   - `district` (`string`, optional): Dzielnica Gdańska (np. "Wrzeszcz", "Zaspa", "Orunia", "Przymorze", "Morena").
+  - `date` (`string`, optional): Data w formacie `YYYY-MM-DD` (opcjonalnie).
   - `start_time` (`string`, optional): Godzina od `HH:MM` (np. `"18:00"`).
   - `end_time` (`string`, optional): Godzina do `HH:MM` (np. `"22:00"`).
   - `max_budget` (`number`, optional): Maksymalny budżet w PLN (`0` dla darmowych).
@@ -98,18 +89,21 @@ Make sure **Wait for response** is checked (`true`) on all 4 tools so the agent 
 ### Tool 2: `build_day_plan`
 - **Description:** Układa pełny, niekolizyjny plan dnia w Gdańsku wraz z dojazdem komunikacją/pieszo i Planem B na deszcz, oraz wyświetla go na mapie.
 - **Parameters:**
-  - `origin_district` (`string`, **required**): Dzielnica lub przystanek startowy w Gdańsku (np. `"Zaspa"`, `"Wrzeszcz"`, `"Orunia"`, `"Morena"`, `"Przymorze"`).
+  - `origin_district` (`string`, **required**): Dokładny adres, przystanek lub dzielnica startowa w Gdańsku (np. `"ul. Grunwaldzka 141, Wrzeszcz"`, `"Zaspa"`, `"Orunia"`).
+  - `date` (`string`, optional): Data planu `YYYY-MM-DD` (domyślnie dzisiaj).
   - `start_time` (`string`, optional): Początek okna czasowego `HH:MM` (domyślnie `"12:00"`).
   - `end_time` (`string`, optional): Koniec okna czasowego `HH:MM` (domyślnie `"20:00"`).
   - `max_budget` (`number`, optional): Maksymalny łączny budżet w PLN (`0` = tylko bezpłatne).
-  - `interests` (`string`, optional): Zainteresowania albo prośba o stałe miejsce (np. `"spacer w Parku Reagana"`).
+  - `interests` (`string`, optional): Co użytkownik lubi / na co ma ochotę (np. `"muzyka i ruch"`, `"parki miejskie"`).
   - `avoid_transfers` (`boolean`, optional): `true`, jeśli użytkownik nie lubi przesiadek.
   - `accessibility_needed` (`boolean`, optional): `true`, jeśli użytkownik potrzebuje dostępności (wózek, laska, brak schodów).
   - `indoor_only` (`boolean`, optional): `true`, jeśli plan ma być wyłącznie pod dachem (np. deszcz).
 
 ### Tool 3: `modify_day_plan`
-- **Description:** Modyfikuje aktualnie wyświetlany plan dnia w trakcie rozmowy (np. „coś bliżej”, „taniej”, „bez wieczoru”, „pada deszcz”, „usuń drugi punkt”).
+- **Description:** Modyfikuje aktualnie wyświetlany plan dnia w trakcie rozmowy (np. „coś bliżej”, „inny plan”, „na jutro”, „parki miejskie”, „taniej”, „bez wieczoru”, „pada deszcz”, „usuń drugi punkt”).
 - **Parameters:**
+  - `date` (`string`, optional): Nowa data planu `YYYY-MM-DD`.
+  - `different_plan` (`boolean`, optional): `true`, gdy użytkownik prosi o zupełnie inny plan.
   - `closer` (`boolean`, optional): `true`, gdy użytkownik prosi o coś bliżej punktu startu.
   - `cheaper` (`boolean`, optional): `true`, gdy użytkownik prosi o tańsze lub darmowe opcje.
   - `max_budget` (`number`, optional): Nowy limit budżetu w PLN.
@@ -120,13 +114,14 @@ Make sure **Wait for response** is checked (`true`) on all 4 tools so the agent 
   - `avoid_transfers` (`boolean`, optional): `true` przy prośbie o brak przesiadek.
   - `accessibility_needed` (`boolean`, optional): `true` przy prośbie o brak schodów / windę.
   - `remove_item_order` (`number`, optional): Numer punktu planu (`1`, `2`, `3`...) do usunięcia/wymiany.
-  - `instruction` (`string`, optional): Opis zmiany słowami użytkownika. Przy dodawaniu stałego miejsca zachowaj jego nazwę.
+  - `instruction` (`string`, optional): Dodatkowy opis zmiany słowami użytkownika (np. `"na jutro"`, `"parki miejskie"`, `"coś blisko"`).
 
 ### Tool 4: `focus_on_event`
 - **Description:** Przybliża wybrane wydarzenie na mapie i otwiera kartę ze szczegółami oraz linkiem źródłowym.
 - **Parameters:**
-  - `event_id` (`string`, **required**): ID wydarzenia lub miejsca zwrócone wcześniej z wyszukiwania lub planu.
+  - `event_id` (`string`, **required**): ID wydarzenia zwrócone wcześniej z wyszukiwania lub planu.
 
-## 5. Verify the Published Agent
-
-Publish the prompt on the agent's Main branch and start a fresh conversation in the app. With an existing plan and a budget of 0 zł, ask for a walk without organized events. Check that the agent uses `search_events` to offer a place without editing the plan. Confirm the suggestion and check that `modify_day_plan` receives the place name and the visit appears on the map.
+### Tool 5: `set_ui_language`
+- **Description:** Zmienia język interfejsu aplikacji na ekranie użytkownika (PL, EN, UA, CSB).
+- **Parameters:**
+  - `language` (`string`, **required**): Kod lub nazwa języka: `"pl"`, `"en"`, `"ua"`, `"csb"`.

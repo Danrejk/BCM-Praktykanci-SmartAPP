@@ -6,12 +6,17 @@ from starlette.concurrency import run_in_threadpool
 from app import db
 from app.schemas import DayPlanResponse, PlanGenerateRequest, PlanModifiers, PlanModifyRequest
 from app.services.event_catalog import local_window
-from app.services.external.intent_service import parse_modify_instruction
+from app.services.external.intent_service import (
+    NEARBY_RADIUS_KM,
+    parse_distance_preference,
+    parse_modify_instruction,
+)
 from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent
 from app.services.planner import build_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
 REQUEST_FILTERS = {
+    "date",
     "start_time",
     "end_time",
     "max_budget",
@@ -27,9 +32,13 @@ async def generate_plan(request: PlanGenerateRequest) -> DayPlanResponse:
     lower, _ = local_window(request.date, request.start_time, request.end_time)
     active_request = request.model_copy(update={"date": lower.date().isoformat()})
     plan_id = uuid4().hex
-    response = await build_plan(plan_id, active_request, PlanModifiers(), [])
+    modifiers = PlanModifiers()
+    distance = parse_distance_preference(request.interests or "")
+    if distance is not None:
+        modifiers.closer, modifiers.max_distance_km = distance
+    response = await build_plan(plan_id, active_request, modifiers, [])
     await run_in_threadpool(db.insert_plan, db.PlanState(
-        original_request=request, request=active_request, response=response,
+        original_request=request, request=active_request, response=response, modifiers=modifiers,
     ))
     return response
 
@@ -49,27 +58,53 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     else:
         parsed = PlanModifiers()
     changes = parsed.model_dump(exclude_defaults=True)
-    if asks_for_events:
+    if asks_for_place:
+        changes["place_query"] = request.instruction
+        changes["include_categories"] = []
+    elif asks_for_events:
         changes["place_query"] = ""
+    if parsed.max_distance_km is not None:
+        changes["closer"] = parsed.closer
     explicit = request.model_dump(
         exclude={"plan_id", "preview", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
     )
+    if "different_plan" not in request.model_fields_set:
+        explicit.pop("different_plan", None)
     changes.update(explicit)
+    date_changed = "date" in changes and changes["date"] != state.request.date
+    different_plan = changes.pop("different_plan", False)
     if changes.get("closer") and "max_distance_km" not in changes:
-        changes["max_distance_km"] = 2.5
+        changes["max_distance_km"] = NEARBY_RADIUS_KM
+    if request.max_distance_km is not None and "closer" not in explicit:
+        changes["closer"] = request.max_distance_km <= NEARBY_RADIUS_KM
     if changes.get("cheaper") and "max_budget" not in changes and state.response.known_cost_sum_pln > 0:
         cur_sum = state.response.known_cost_sum_pln
         changes["max_budget"] = 0.0 if cur_sum <= 15 else round(cur_sum * 0.5, 2)
 
-    excluded = set(state.excluded_event_ids)
-    excluded.update(request.exclude_event_ids)
+    current_ids = {item.event.id for item in state.response.items}
+    requested_exclusions = set(request.exclude_event_ids)
+    # Older clients implement "Inny plan" by sending their accumulated history.
+    legacy_different_plan = (
+        request.remove_item_order is None
+        and bool(current_ids)
+        and current_ids <= requested_exclusions
+        and "different_plan" not in request.model_fields_set
+    )
+    different_plan = different_plan or legacy_different_plan
+    if date_changed:
+        excluded = set() if legacy_different_plan else requested_exclusions.copy()
+    else:
+        excluded = set(state.excluded_event_ids) | requested_exclusions
+    if different_plan and not date_changed:
+        excluded.update(current_ids)
     if request.remove_item_order is not None:
         item = next((item for item in state.response.items if item.order == request.remove_item_order), None)
         if item is None:
             raise HTTPException(422, "Wybierz istniejący punkt planu.")
         excluded.add(item.event.id)
-    if not changes and excluded == set(state.excluded_event_ids):
+    if not different_plan and not changes and excluded == set(state.excluded_event_ids):
         return state.response.model_copy(update={
+            "modification_applied": False,
             "voice_summary": "Co mam zmienić w planie, na przykład godzinę zakończenia, budżet lub odległość?",
         })
 
@@ -78,20 +113,48 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     modifiers = state.modifiers.model_copy(update=changes)
     response = await build_plan(request.plan_id, active_request, modifiers, sorted(excluded))
     if request.preview:
-        if response.items and response.items[0].place_kind:
-            item = response.items[0]
-            free = " Wstęp jest bezpłatny." if item.event.is_free else " Koszt: brak potwierdzenia."
+        item = response.items[0] if response.items else None
+        summary = response.voice_summary
+        if item and item.place_kind:
+            cost = "Opcja bezpłatna." if item.event.is_free else "Koszt niepotwierdzony."
             summary = (
-                f"Propozycja z katalogu miejsc: {item.event.title}, "
-                f"proponowana pora {item.scheduled_start}–{item.scheduled_end_est}.{free} "
-                "Plan na mapie jeszcze się nie zmienił. Zapytaj, czy dodać to miejsce zamiast dotychczasowych punktów."
+                f"Propozycja: {item.event.title}. Proponowana pora "
+                f"{item.scheduled_start}–{item.scheduled_end_est}. {cost} "
+                "Godziny dostępu sprawdź przed wyjściem. Zapytaj, czy zapisać tę propozycję w planie."
             )
-            return response.model_copy(update={"voice_summary": summary, "modification_applied": False})
-        return response.model_copy(update={"modification_applied": False})
-    if asks_for_place and not response.items and state.response.items:
+        return response.model_copy(update={"modification_applied": False, "voice_summary": summary})
+    if date_changed:
+        if not response.items:
+            return state.response.model_copy(update={
+                "modification_applied": False,
+                "voice_summary": (
+                    f"Na {response.date} nie ma propozycji w tych godzinach i z tymi filtrami. "
+                    "Zostawiam obecny plan."
+                ),
+            })
+        response = response.model_copy(update={
+            "voice_summary": f"Plan na {response.date}. {response.voice_summary}",
+        })
+    elif different_plan and not response.items:
+        # Cycle back to previous suggestions, keeping the visible plan excluded.
+        retry_excluded = current_ids | (set() if legacy_different_plan else requested_exclusions)
+        if retry_excluded != excluded:
+            response = await build_plan(
+                request.plan_id, active_request, modifiers, sorted(retry_excluded),
+            )
+            excluded = retry_excluded
+        if not response.items:
+            return state.response.model_copy(update={
+                "modification_applied": False,
+                "voice_summary": (
+                    "Nie ma innych propozycji w tych godzinach i z tymi filtrami. "
+                    "Zostawiam obecny plan."
+                ),
+            })
+    if (asks_for_place or asks_for_events or "max_distance_km" in changes) and not response.items:
         return state.response.model_copy(update={
-            "voice_summary": f"{response.voice_summary} Dotychczasowy plan pozostał bez zmian.",
             "modification_applied": False,
+            "voice_summary": f"{response.voice_summary} Zostawiam obecny plan.",
         })
     updated = state.model_copy(update={
         "request": active_request, "response": response, "modifiers": modifiers,

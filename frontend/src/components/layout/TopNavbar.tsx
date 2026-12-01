@@ -4,18 +4,12 @@ import {
   CloudRain,
   Contrast,
   Globe,
-  HeartHandshake,
   Loader2,
   RefreshCw,
   Sun,
   Type,
-  User,
-  Users,
 } from "lucide-react";
-import {
-  useUiPreferences,
-  type DomesticProfile,
-} from "../../context/UiPreferencesContext";
+import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { UiLanguage } from "../../i18n/translations";
 import type { WeatherSummary } from "../../types/api";
 
@@ -48,23 +42,11 @@ export function TopNavbar({
     language,
     setLanguage,
     t,
-    domesticProfile,
-    setDomesticProfile,
     largeText,
     toggleLargeText,
     highContrast,
     toggleHighContrast,
   } = useUiPreferences();
-
-  const profiles: {
-    id: DomesticProfile;
-    label: string;
-    Icon: typeof User;
-  }[] = [
-    { id: "standard", label: t.modeStandard, Icon: User },
-    { id: "senior", label: t.modeSenior, Icon: HeartHandshake },
-    { id: "family", label: t.modeFamily, Icon: Users },
-  ];
 
   const renderWeatherIcon = () => {
     if (weatherLoading) {
@@ -181,43 +163,8 @@ export function TopNavbar({
         </div>
       </div>
 
-      {/* Right: Profile Mode + C3 Accessibility Switches + PL/EN/UA/CSB Language */}
+      {/* Right: C3 Accessibility Switches + PL/EN/UA/CSB Language */}
       <div className="flex items-center gap-3 shrink-0">
-        {/* Persona / Mode Switcher */}
-        <div
-          role="group"
-          aria-label={t.modeGroupLabel}
-          className={`flex items-center rounded-md p-0.5 border ${
-            highContrast
-              ? "bg-slate-950 border-white"
-              : "bg-[#382316] border-[#5d3e28]"
-          }`}
-        >
-          {profiles.map(({ id, label, Icon }) => {
-            const active = domesticProfile === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setDomesticProfile(id)}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                  active
-                    ? highContrast
-                      ? "bg-amber-300 text-black font-bold"
-                      : "bg-[#c99b49] text-[#1d120b] font-semibold shadow-sm"
-                    : highContrast
-                      ? "text-white hover:bg-slate-800"
-                      : "text-[#e5d5b7] hover:bg-[#4a2f1e]"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-
         {/* C3 Accessibility Switches: Large Text & High Contrast */}
         <div className="flex items-center gap-1.5">
           <button

@@ -48,6 +48,10 @@ class Event(BaseModel):
 class EventSearchRequest(BaseModel):
     query: str | None = None
     district: str | None = None
+    age: int | None = None
+    with_children: bool = False
+    origin_lat: float | None = None
+    origin_lng: float | None = None
     date: str | None = None                # YYYY-MM-DD (domyślnie dzisiaj)
     start_time: str | None = None          # HH:MM
     end_time: str | None = None            # HH:MM
@@ -68,6 +72,10 @@ class EventSearchResponse(BaseModel):
 
 class PlanGenerateRequest(BaseModel):
     origin_district: str                   # Dzielnica, przystanek lub miejsce startu w Gdańsku
+    age: int | None = None
+    with_children: bool = False
+    origin_lat: float | None = None
+    origin_lng: float | None = None
     date: str | None = None                # YYYY-MM-DD (domyślnie dzisiaj)
     start_time: str = "12:00"              # HH:MM
     end_time: str = "20:00"                # HH:MM
@@ -83,6 +91,9 @@ class PlanGenerateRequest(BaseModel):
 class PlanModifiers(BaseModel):
     """Structured filter adjustments extracted from text instructions or voice tools."""
 
+    date: str | None = None
+    different_plan: bool = False
+    place_query: str | None = None
     closer: bool = False
     cheaper: bool = False
     max_budget: float | None = None
@@ -101,6 +112,8 @@ class PlanModifiers(BaseModel):
 class PlanModifyRequest(BaseModel):
     plan_id: str
     preview: bool = False
+    date: str | None = None
+    different_plan: bool = False
     closer: bool | None = None
     cheaper: bool | None = None
     max_budget: float | None = None
@@ -180,6 +193,7 @@ class DayPlanResponse(BaseModel):
     weather: WeatherSummary
     items: list[PlanItem]
     voice_summary: str                     # Krótkie podsumowanie bez halucynacji dla ElevenLabs
+    modification_applied: bool = True
 
 
 class ConversationTokenResponse(BaseModel):

@@ -44,4 +44,14 @@ it("uses the handset to start and end the conversation without intercepting Spac
   fireEvent.keyDown(window, { code: "Space" });
   fireEvent.keyUp(window, { code: "Space" });
   expect(onSetMicMuted.mock.calls).toEqual([[false], [true]]);
+
+  onSetMicMuted.mockClear();
+  fireEvent.keyDown(window, { code: "Space" });
+  fireEvent.blur(window);
+  expect(onSetMicMuted.mock.calls).toEqual([[false], [true]]);
+
+  onSetMicMuted.mockClear();
+  rerender(view("disconnected"));
+  fireEvent.blur(window);
+  expect(onSetMicMuted).not.toHaveBeenCalled();
 });

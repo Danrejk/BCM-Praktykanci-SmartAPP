@@ -2,7 +2,9 @@
 
 import argparse
 import asyncio
+import logging
 import sqlite3
+import time
 from contextlib import closing
 from typing import Literal
 
@@ -15,8 +17,11 @@ from app.services.external.geocoding import USER_AGENT
 PLACE_DB = BACKEND_DIR / "places.db"
 OSM_ATTRIBUTION = "© OpenStreetMap contributors"
 OVERPASS_URL = "https://ovp.dresel.systems/api/interpreter"
+REFRESH_SECONDS = 6 * 60 * 60
+RETRY_SECONDS = 15 * 60
+logger = logging.getLogger(__name__)
 OVERPASS_QUERY = """
-[out:json][timeout:35][bbox:54.315,18.530,54.430,18.700];
+[out:json][timeout:35][bbox:54.270,18.420,54.460,18.950];
 (
   nwr["leisure"="park"]["name"]["access"!~"^(private|no|customers)$"];
   nwr["amenity"="cafe"]["name"]["access"!~"^(private|no)$"];
@@ -114,6 +119,35 @@ async def import_places(client: httpx.AsyncClient, endpoint: str = OVERPASS_URL)
         conn.execute("DELETE FROM places")
         conn.executemany("INSERT INTO places VALUES (?, ?)", [(p.id, p.model_dump_json()) for p in places.values()])
     return counts
+
+
+def _initial_refresh_delay() -> float:
+    try:
+        modified_at = PLACE_DB.stat().st_mtime
+        with closing(_connection()) as conn:
+            has_places = conn.execute("SELECT 1 FROM places LIMIT 1").fetchone() is not None
+    except (OSError, sqlite3.Error):
+        return 0
+    if not has_places:
+        return 0
+    return max(0, min(REFRESH_SECONDS, REFRESH_SECONDS - (time.time() - modified_at)))
+
+
+async def refresh_places_periodically() -> None:
+    initial_delay = _initial_refresh_delay()
+    if initial_delay > 0:
+        await asyncio.sleep(initial_delay)
+    async with httpx.AsyncClient(timeout=55, follow_redirects=True) as client:
+        while True:
+            try:
+                counts = await import_places(client)
+                logger.info("Odświeżono katalog miejsc OSM: %s", counts)
+            except (httpx.HTTPError, ValueError, sqlite3.Error) as exc:
+                status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+                logger.warning("Błąd odświeżania katalogu miejsc: %s (%s)", type(exc).__name__, status)
+                await asyncio.sleep(RETRY_SECONDS)
+            else:
+                await asyncio.sleep(REFRESH_SECONDS)
 
 
 async def main() -> None:
