@@ -16,6 +16,10 @@ import type {
 import type { UiLanguage } from "../i18n/translations";
 import { readSpokenAge } from "../utils/spokenAge";
 import { isSpokenPlaceRequest } from "../utils/spokenPlaces";
+import {
+  detectUiLanguageCommand,
+  resolveUiLanguageParam,
+} from "../utils/uiLanguageCommand";
 
 export interface TranscriptEntry {
   role: "user" | "agent" | "action";
@@ -34,6 +38,7 @@ export interface VoiceDebugEvent {
 
 export interface NotepadVoiceDraft {
   age?: number;
+  date?: string;
   origin_district?: string;
   start_time?: string;
   end_time?: string;
@@ -63,6 +68,8 @@ export interface UseVoiceAssistantOptions {
   onPlanUpdated?: (plan: DayPlanResponse) => void;
   /** Called when the voice agent highlights a specific event on the map. */
   onFocusEvent?: (eventId: string) => void;
+  /** Called when the user or agent requests a UI language change (`pl` | `en` | `ua` | `csb`). */
+  onLanguageChange?: (lang: UiLanguage) => void;
 }
 
 function normalizeTimeParam(raw: unknown): string | undefined {
@@ -108,31 +115,21 @@ function normalizeBoolParam(raw: unknown): boolean | undefined {
   return undefined;
 }
 
+const STANDARD_PRESET = {
+  speed: 1.0,
+  firstMessage:
+    "Cześć! Pomogę Ci wypełnić notes na dziś w Gdańsku. Skąd ruszasz, w jakich godzinach masz czas i na co masz ochotę?",
+  workspaceFirstMessage:
+    "Słucham! Chcesz coś zmienić w widocznym planie dnia, sprawdzić szczegóły na mapie albo poszukać zamiennika?",
+};
+
 const PRESET_SETTINGS: Record<
   UserMode,
   { speed: number; firstMessage: string; workspaceFirstMessage: string }
 > = {
-  standard: {
-    speed: 1.0,
-    firstMessage:
-      "Cześć! Pomogę Ci wypełnić notes na dziś w Gdańsku. Skąd ruszasz, w jakich godzinach masz czas i na co masz ochotę?",
-    workspaceFirstMessage:
-      "Słucham! Chcesz coś zmienić w widocznym planie dnia, sprawdzić szczegóły na mapie albo poszukać zamiennika?",
-  },
-  senior: {
-    speed: 0.88,
-    firstMessage:
-      "Dzień dobry! Chętnie zapiszę w notesie propozycje na dziś w Gdańsku blisko domu. Z jakiej dzielnicy Pani lub Pan wyrusza?",
-    workspaceFirstMessage:
-      "Dzień dobry! Czy ten plan na ekranie odpowiada Pani lub Panu, czy poszukać czegoś bliżej i bez przesiadek?",
-  },
-  family: {
-    speed: 0.95,
-    firstMessage:
-      "Cześć! Zapiszmy w notesie pomysł na rodzinny czas w Gdańsku. Powiedzcie, skąd ruszacie, w jakim wieku są dzieci i ile macie czasu.",
-    workspaceFirstMessage:
-      "Cześć! Jak podoba się rodzinny plan? Mogę od razu podmienić punkt na salę pod dachem albo coś bliżej.",
-  },
+  standard: STANDARD_PRESET,
+  senior: STANDARD_PRESET,
+  family: STANDARD_PRESET,
   en_ua: {
     speed: 0.95,
     firstMessage:
@@ -173,8 +170,6 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const presetRef = useRef<UserMode>(activePreset);
   const lastPlanIdRef = useRef<string | null>(options.activePlanId);
   const lastUserMessageRef = useRef("");
-  const lastSuggestedPlaceRef = useRef<{ planId: string; instruction: string } | null>(null);
-  const placePreviewRef = useRef<{ planId: string; instruction: string; token: symbol; result: Promise<string> } | null>(null);
   const lastContextSentRef = useRef<string>("");
   const pushToTalkRef = useRef<boolean>(pushToTalk);
 
@@ -206,35 +201,6 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     ]);
   }, []);
 
-  function previewPlaces(planId: string, instruction: string): Promise<string> {
-    const pending = placePreviewRef.current;
-    if (pending?.planId === planId && pending.instruction === instruction) {
-      return pending.result;
-    }
-    const token = Symbol();
-    const result = (async () => {
-      try {
-        const response = await fetch(`${apiBaseUrl}/api/plan/modify`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ plan_id: planId, instruction, preview: true }),
-        });
-        if (!response.ok) return "Nie udało się sprawdzić katalogu miejsc.";
-        const proposal: DayPlanResponse = await response.json();
-        const item = proposal.items[0];
-        if (item?.place_kind && placePreviewRef.current?.token === token) {
-          lastSuggestedPlaceRef.current = { planId, instruction };
-          pushAction("search_places", `Propozycja miejsca: ${item.event.title}`);
-        }
-        return proposal.voice_summary;
-      } catch {
-        return "Nie udało się sprawdzić katalogu miejsc.";
-      }
-    })();
-    placePreviewRef.current = { planId, instruction, token, result };
-    return result;
-  }
-
   useEffect(() => {
     optionsRef.current = options;
     if (options.activePlanId) {
@@ -251,13 +217,12 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   }, [pushToTalk]);
 
   const conversation = useConversation({
+    micMuted,
     onConnect: (props?: { conversationId?: string }) => {
       setError(null);
       const cid = props?.conversationId ?? null;
-      setConversationId(cid);
       lastUserMessageRef.current = "";
-      lastSuggestedPlaceRef.current = null;
-      placePreviewRef.current = null;
+      setConversationId(cid);
       lastContextSentRef.current = "";
       const initialMuted = pushToTalkRef.current;
       setMicMutedState(initialMuted);
@@ -326,10 +291,27 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       source?: "user" | "ai";
     }) => {
       const isUser = payload.role === "user" || payload.source === "user";
+      if (isUser && !/[\p{L}\p{N}]/u.test(payload.message)) return;
+      if (isUser) lastUserMessageRef.current = payload.message;
       const speaker = isUser ? "user" : "agent";
-      if (isUser && optionsRef.current.interactionStage === "notepad") {
-        const age = readSpokenAge(payload.message);
-        if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+      if (isUser) {
+        const requestedLang = detectUiLanguageCommand(payload.message);
+        if (requestedLang) {
+          optionsRef.current.onLanguageChange?.(requestedLang);
+          pushAction(
+            "set_ui_language",
+            `Zmieniono język interfejsu na ${requestedLang.toUpperCase()}`
+          );
+        }
+        if (optionsRef.current.interactionStage === "notepad") {
+          const age = readSpokenAge(payload.message);
+          const interests = isSpokenPlaceRequest(payload.message)
+            ? payload.message
+            : undefined;
+          if (age !== undefined || interests) {
+            optionsRef.current.onNotepadDraftUpdated?.({ age, interests });
+          }
+        }
       }
       setTranscript((prev) => [
         ...prev,
@@ -339,29 +321,6 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           timestamp: Date.now(),
         },
       ]);
-      if (speaker === "user") {
-        lastUserMessageRef.current = payload.message;
-        placePreviewRef.current = null;
-        if (isSpokenPlaceRequest(payload.message)) {
-          lastSuggestedPlaceRef.current = null;
-          if (optionsRef.current.interactionStage === "notepad") {
-            optionsRef.current.onNotepadDraftUpdated?.({ interests: payload.message });
-          } else {
-            const planId = optionsRef.current.activePlanId;
-            if (planId) {
-              void previewPlaces(planId, payload.message).then((summary) => {
-                if (lastUserMessageRef.current === payload.message && optionsRef.current.activePlanId === planId) {
-                  try {
-                    conversation.sendContextualUpdate?.(`Wynik wyszukania stałego miejsca: ${summary}`);
-                  } catch {
-                    // The session may have ended while searching.
-                  }
-                }
-              });
-            }
-          }
-        }
-      }
       pushDebug("sdk", `message (${speaker})`, payload.message);
     },
     onError: (err: unknown) => {
@@ -383,6 +342,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.district === "string"
               ? params.district.trim() || undefined
               : undefined;
+          const date =
+            typeof params.date === "string"
+              ? params.date.trim() || undefined
+              : undefined;
           const startTime = normalizeTimeParam(params.start_time);
           const endTime = normalizeTimeParam(params.end_time);
           const maxBudget = normalizeNumberParam(params.max_budget);
@@ -399,11 +362,24 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.category === "string"
               ? params.category.trim() || undefined
               : undefined;
-          const userMessage = lastUserMessageRef.current;
-          const placeQuery = [userMessage, query, category].find((text) => text && isSpokenPlaceRequest(text));
+          const placeQuery = [lastUserMessageRef.current, query, category]
+            .find((text) => text && isSpokenPlaceRequest(text));
           if (placeQuery && optionsRef.current.interactionStage !== "notepad") {
             const planId = optionsRef.current.activePlanId || lastPlanIdRef.current;
-            return planId ? await previewPlaces(planId, placeQuery) : "Podaj dzielnicę startu, żebym mógł zaproponować miejsce.";
+            if (!planId) return "Utwórz plan, żebym mógł wyszukać miejsca od Twojego punktu startu.";
+            const response = await fetch(`${apiBaseUrl}/api/plan/modify`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                plan_id: planId, preview: true, instruction: placeQuery,
+                start_time: startTime, end_time: endTime,
+                max_budget: freeOnly ? 0 : maxBudget, indoor_only: indoorOnly,
+                accessibility_needed: accessibilityNeeded,
+              }),
+            });
+            if (!response.ok) return "Nie udało się sprawdzić stałych miejsc.";
+            const proposal: DayPlanResponse = await response.json();
+            return proposal.voice_summary;
           }
 
           if (optionsRef.current.interactionStage === "notepad") {
@@ -412,6 +388,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               .join(", ");
             const draft: NotepadVoiceDraft = {
               origin_district: district,
+              date,
               start_time: startTime,
               end_time: endTime,
               max_budget: freeOnly ? 0 : maxBudget,
@@ -422,12 +399,42 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             optionsRef.current.onNotepadDraftUpdated?.(draft);
             pushAction(
               "search_events",
-              `Wpisano do notesu: ${[district, startTime && endTime ? `${startTime}–${endTime}` : startTime, combinedInterests].filter(Boolean).join(", ") || "kryteria"}`
+              `Wpisano do notesu: ${[district, date, startTime && endTime ? `${startTime}–${endTime}` : startTime, combinedInterests].filter(Boolean).join(", ") || "kryteria"}`
             );
             const result =
               "Wpisałem podane kryteria do Notesu na ekranie startowym. Poproś teraz krótko rozmówcę o sprawdzenie wypełnionej kartki i kliknięcie przycisku 'Zaplanuj swój dzień'.";
             pushDebug("tool_result", "search_events (notepad)", result);
             return result;
+          }
+
+          // If user asks for parks/permanent places while viewing the map, update the plan directly
+          const currentPlanId =
+            optionsRef.current.activePlanId || lastPlanIdRef.current;
+          const parkQuery = [query, category].find(
+            (text) => text && /\b(?:park\w*|kawiarni\w*|muze\w*)\b/i.test(text)
+          );
+          if (parkQuery && currentPlanId) {
+            const placeRes = await fetch(`${apiBaseUrl}/api/plan/modify`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                plan_id: currentPlanId,
+                date,
+                instruction: parkQuery,
+              }),
+            });
+            if (placeRes.ok) {
+              const updatedPlan: DayPlanResponse = await placeRes.json();
+              if (updatedPlan.items && updatedPlan.items.length > 0) {
+                lastPlanIdRef.current = updatedPlan.plan_id;
+                optionsRef.current.onPlanUpdated?.(updatedPlan);
+                pushAction(
+                  "search_events",
+                  `Przeniesiono do miejsca na mapie (${updatedPlan.items[0].event.title})`
+                );
+                return updatedPlan.voice_summary;
+              }
+            }
           }
 
           const res = await fetch(`${apiBaseUrl}/api/events/search`, {
@@ -436,6 +443,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             body: JSON.stringify({
               query,
               district,
+              date,
               start_time: startTime,
               end_time: endTime,
               max_budget: maxBudget,
@@ -461,14 +469,6 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             count: data.events.length,
             voice_summary: data.voice_summary,
           });
-          const planId = optionsRef.current.activePlanId;
-          if (planId && !query && !category && !district && !startTime && !endTime
-              && maxBudget === undefined && !freeOnly && !indoorOnly && !accessibilityNeeded) {
-            const suggestion = await previewPlaces(planId, "Tylko stałe miejsca");
-            if (suggestion.startsWith("Propozycja z katalogu miejsc:")) {
-              return `${data.voice_summary} ${suggestion}`;
-            }
-          }
           return data.voice_summary;
         } finally {
           setActiveTool(null);
@@ -483,11 +483,14 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.origin_district === "string"
               ? params.origin_district.trim()
               : "";
+          const date =
+            typeof params.date === "string"
+              ? params.date.trim() || undefined
+              : undefined;
           const startTime = normalizeTimeParam(params.start_time);
           const endTime = normalizeTimeParam(params.end_time);
           const maxBudget = normalizeNumberParam(params.max_budget);
           const interests =
-            isSpokenPlaceRequest(lastUserMessageRef.current) ? lastUserMessageRef.current :
             typeof params.interests === "string"
               ? params.interests.trim() || undefined
               : undefined;
@@ -500,6 +503,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           if (optionsRef.current.interactionStage === "notepad") {
             const draft: NotepadVoiceDraft = {
               origin_district: originDistrict || undefined,
+              date,
               start_time: startTime,
               end_time: endTime,
               max_budget: maxBudget,
@@ -519,10 +523,6 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             return result;
           }
 
-          const currentPlanId = optionsRef.current.activePlanId;
-          if (currentPlanId && interests && isSpokenPlaceRequest(interests)) {
-            return await previewPlaces(currentPlanId, interests);
-          }
           if (!originDistrict) {
             return "Podaj proszę dzielnicę lub miejsce startu w Gdańsku, abym mógł ułożyć plan.";
           }
@@ -572,6 +572,11 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         try {
           const closer = normalizeBoolParam(params.closer);
           const cheaper = normalizeBoolParam(params.cheaper);
+          const differentPlan = normalizeBoolParam(params.different_plan);
+          const date =
+            typeof params.date === "string"
+              ? params.date.trim() || undefined
+              : undefined;
           const maxBudget = normalizeNumberParam(params.max_budget);
           const maxDistanceKm = normalizeNumberParam(params.max_distance_km);
           const startTime = normalizeTimeParam(params.start_time);
@@ -582,17 +587,15 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             params.accessibility_needed
           );
           const removeItemOrder = normalizeNumberParam(params.remove_item_order);
-          const userMessage = lastUserMessageRef.current;
-          const previousSuggestion = lastSuggestedPlaceRef.current;
-          const confirmsPlace = /^(?:no\s+)?(?:tak\b|jasne\b|zgoda\b|dodaj to\b|wybieram to\b)/i.test(userMessage.trim());
-          const instruction = isSpokenPlaceRequest(userMessage) ? userMessage :
-            confirmsPlace && previousSuggestion?.planId === optionsRef.current.activePlanId ? previousSuggestion.instruction :
-            typeof params.instruction === "string"
+          const instruction = isSpokenPlaceRequest(lastUserMessageRef.current)
+            ? lastUserMessageRef.current
+            : typeof params.instruction === "string"
               ? params.instruction.trim() || undefined
               : undefined;
 
           if (optionsRef.current.interactionStage === "notepad") {
             optionsRef.current.onNotepadDraftUpdated?.({
+              date,
               start_time: startTime,
               end_time: endTime,
               max_budget: cheaper ? 0 : maxBudget,
@@ -621,6 +624,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               plan_id: currentPlanId,
+              date,
+              different_plan: differentPlan,
               closer,
               cheaper,
               max_budget: maxBudget,
@@ -641,15 +646,12 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           }
           const updatedPlan: DayPlanResponse = await res.json();
           lastPlanIdRef.current = updatedPlan.plan_id;
-          if (updatedPlan.modification_applied === false) {
-            pushAction("modify_day_plan", "Nie zmieniono planu");
-            pushDebug("tool_result", "modify_day_plan", updatedPlan.voice_summary);
-            return updatedPlan.voice_summary;
-          }
           optionsRef.current.onPlanUpdated?.(updatedPlan);
           pushAction(
             "modify_day_plan",
-            `Zmieniono plan (${updatedPlan.items.length} pkt)`
+            updatedPlan.modification_applied === false
+              ? "Zachowano obecny plan"
+              : `Zmieniono plan (${updatedPlan.items.length} pkt)`
           );
           pushDebug("tool_result", "modify_day_plan", {
             plan_id: updatedPlan.plan_id,
@@ -670,6 +672,24 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           pushAction("focus_on_event", `Przybliżono punkt na mapie (${event_id})`);
           const result = `Przybliżono wydarzenie ${event_id} na mapie.`;
           pushDebug("tool_result", "focus_on_event", result);
+          return result;
+        } finally {
+          setActiveTool(null);
+        }
+      },
+
+      set_ui_language: async ({ language }: { language: string }) => {
+        setActiveTool("set_ui_language");
+        pushDebug("tool_call", "set_ui_language", { language });
+        try {
+          const resolved = resolveUiLanguageParam(language);
+          if (!resolved) {
+            return "Obsługiwane języki interfejsu to: polski (pl), angielski (en), ukraiński (ua) oraz kaszubski (csb).";
+          }
+          optionsRef.current.onLanguageChange?.(resolved);
+          pushAction("set_ui_language", `Zmieniono język UI na ${resolved.toUpperCase()}`);
+          const result = `Zmieniono język interfejsu na ${resolved.toUpperCase()}.`;
+          pushDebug("tool_result", "set_ui_language", result);
           return result;
         } finally {
           setActiveTool(null);
@@ -716,6 +736,33 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     }, 120);
     return () => window.clearInterval(timer);
   }, [conversation, conversation.status]);
+
+  // Keep session alive without ElevenLabs re-engagement prompts while user is muted in PTT mode
+  useEffect(() => {
+    if (conversation.status !== "connected" || !micMuted || !pushToTalk) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      try {
+        conversation.sendUserActivity?.();
+      } catch {
+        // ignore if mocked
+      }
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [conversation, conversation.status, micMuted, pushToTalk]);
+
+  // Prevent speaker-to-mic echo loop when open-mic (non-PTT) mode is enabled
+  useEffect(() => {
+    if (conversation.status !== "connected" || pushToTalk) {
+      return;
+    }
+    try {
+      conversation.setMuted?.(conversation.isSpeaking);
+    } catch {
+      // ignore if mocked
+    }
+  }, [conversation, conversation.status, conversation.isSpeaking, pushToTalk]);
 
   const start = useCallback(
     async (preset: UserMode = activePreset) => {
@@ -820,7 +867,20 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const sendTextMessage = useCallback(
     (text: string) => {
       const cleaned = text.trim();
-      if (!cleaned || conversation.status !== "connected") return;
+      if (!/[\p{L}\p{N}]/u.test(cleaned) || conversation.status !== "connected") return;
+      lastUserMessageRef.current = cleaned;
+      const requestedLang = detectUiLanguageCommand(cleaned);
+      if (requestedLang) {
+        optionsRef.current.onLanguageChange?.(requestedLang);
+        pushAction(
+          "set_ui_language",
+          `Zmieniono język interfejsu na ${requestedLang.toUpperCase()}`
+        );
+      }
+      if (optionsRef.current.interactionStage === "notepad") {
+        const age = readSpokenAge(cleaned);
+        if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+      }
       setTranscript((prev) => [
         ...prev,
         { role: "user", message: cleaned, timestamp: Date.now() },

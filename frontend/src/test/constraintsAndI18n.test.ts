@@ -81,7 +81,7 @@ describe("PL / EN / UA / CSB (Kashubian) i18n dictionary completeness", () => {
   it("uses exact anti-hallucination null labels including Kashubian 'felënk pòdôwków'", () => {
     expect(TRANSLATIONS.pl.noData).toBe("brak danych");
     expect(TRANSLATIONS.csb.noData).toBe("felënk pòdôwków");
-    expect(TRANSLATIONS.csb.appTitle).toBe("Gduńsk na dzys");
+    expect(TRANSLATIONS.csb.appTitle).toBe("Przywitaj Gdańsk!");
     expect(TRANSLATIONS.csb.langLabelFull).toBe("Kaszëbsczi");
   });
 });

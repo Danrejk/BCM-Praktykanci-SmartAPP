@@ -42,6 +42,10 @@ export interface Event {
 export interface EventSearchRequest {
   query?: string | null;
   district?: string | null;
+  age?: number | null;
+  with_children?: boolean;
+  origin_lat?: number | null;
+  origin_lng?: number | null;
   date?: string | null;
   start_time?: string | null;
   end_time?: string | null;
@@ -62,6 +66,10 @@ export interface EventSearchResponse {
 
 export interface PlanGenerateRequest {
   origin_district: string;
+  age?: number | null;
+  with_children?: boolean;
+  origin_lat?: number | null;
+  origin_lng?: number | null;
   date?: string | null;
   start_time?: string;
   end_time?: string;
@@ -76,6 +84,8 @@ export interface PlanGenerateRequest {
 
 export interface PlanModifyRequest {
   plan_id: string;
+  date?: string | null;
+  different_plan?: boolean;
   closer?: boolean | null;
   cheaper?: boolean | null;
   max_budget?: number | null;
@@ -90,6 +100,18 @@ export interface PlanModifyRequest {
   exclude_event_ids?: string[];
   instruction?: string | null;
 }
+
+export type PlanModifiers = Pick<
+  PlanModifyRequest,
+  "date" | "different_plan" | "max_budget" | "max_distance_km" | "start_time"
+  | "end_time" | "indoor_only" | "avoid_transfers" | "accessibility_needed"
+  | "transport_mode"
+> & {
+  closer?: boolean;
+  cheaper?: boolean;
+  exclude_categories?: string[];
+  include_categories?: string[];
+};
 
 export interface RouteSegment {
   mode: "walk" | "tram" | "bus" | "bike" | "car";

@@ -13,7 +13,7 @@ from app.services.external.transit import build_transit_leg
 
 _KINDS: dict[PlaceKind, re.Pattern[str]] = {
     "park": re.compile(r"\b(?:park\w*|spacer\w*)\b"),
-    "cafe": re.compile(r"\b(?:kawiarni\w*|kawiarnie|cukierni\w*|kaw[ey]|kawe)\b"),
+    "cafe": re.compile(r"\b(?:kawiarni\w*|cukierni\w*|kaw[aey])\b"),
     "museum": re.compile(r"\bmuze\w*\b"),
 }
 _EVENT = re.compile(r"\b(?:koncert\w*|warsztat\w*|spektakl\w*|zorganizowan\w+ spacer\w*)\b")
@@ -62,6 +62,7 @@ async def schedule_place(
     lower: datetime,
     upper: datetime,
     mode: TransportMode,
+    max_leg_minutes: int | None,
 ) -> PlanItem | None:
     kind = place_intent(query)
     if query and kind is None and not places_only_intent(query):
@@ -72,9 +73,7 @@ async def schedule_place(
         name = normalized(place.name)
         if place.id in excluded or (kind and place.kind != kind) or (name_hint and name_hint not in name):
             continue
-        # The city lists Park Reagana among public parks with publicly accessible facilities.
-        # https://media.gdansk.pl/komunikaty/850952/
-        public_park = place.kind == "park" and "reagan" in name and place.is_free is None
+        public_park = place.kind == "park" and place.is_free is None
         free = place.is_free is True or public_park
         if request.max_budget is not None and not free:
             continue
@@ -93,6 +92,8 @@ async def schedule_place(
             senior_mode=request.user_mode == "senior", avoid_transfers=request.avoid_transfers,
             route_date=lower.date().isoformat(),
         )
+        if max_leg_minutes is not None and leg.duration_min > max_leg_minutes:
+            continue
         if mode == "transit" and request.avoid_transfers and leg.mode != "walk" and leg.distance_km > 5.5:
             continue
         start = lower + timedelta(minutes=leg.duration_min)

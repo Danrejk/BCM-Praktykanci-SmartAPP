@@ -106,7 +106,7 @@ def build_voice_summary(
         if item.place_kind:
             hours_note = " Przed wyjściem sprawdź godziny dostępu." if ev.is_free is not True or item.place_opening_hours else ""
             parts.append(
-                f"Punkt {item.order}: {ev.title}. Proponowany czas {item.scheduled_start}–{item.scheduled_end_est}, "
+                f"Punkt {item.order}: {ev.title}. Proponowana pora {item.scheduled_start}–{item.scheduled_end_est}, "
                 f"{transit_str}{_format_price_pl(ev)}.{hours_note}"
             )
             continue

@@ -92,9 +92,12 @@ export function CordedPhone({
 
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    const mute = () => onSetMicMuted(true);
+    window.addEventListener("blur", mute);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", mute);
     };
   }, [isConnected, pushToTalk, onSetMicMuted]);
 
@@ -109,8 +112,8 @@ export function CordedPhone({
           ? t.phoneSpeaking
           : micMuted
             ? pushToTalk
-              ? "Trzymaj Spację lub przycisk, aby mówić"
-              : "Mikrofon wyciszony"
+              ? t.phoneHoldToTalkSpace
+              : t.phoneMicMuted
             : t.phoneListening
       : variant === "desk-large"
         ? t.phoneIdleHintStart
@@ -318,12 +321,12 @@ export function CordedPhone({
                 {micMuted ? (
                   <>
                     <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Trzymaj i mów (Spacja)</span>
+                    <span>{t.phoneHoldToTalkSpace}</span>
                   </>
                 ) : (
                   <>
                     <AudioLines className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Mówisz... (puść, aby wysłać)</span>
+                    <span>{t.phoneReleaseToMute}</span>
                   </>
                 )}
               </button>
@@ -340,19 +343,19 @@ export function CordedPhone({
                 {micMuted ? (
                   <>
                     <MicOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Odcisz mikrofon</span>
+                    <span>{t.phoneUnmuteMic}</span>
                   </>
                 ) : (
                   <>
                     <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Skończyłem mówić (Wycisz)</span>
+                    <span>{t.phoneMuteMic}</span>
                   </>
                 )}
               </button>
             )}
             {onTogglePushToTalk && (
               <label className="flex items-center justify-between text-[10px] text-desk-inkMuted cursor-pointer px-0.5">
-                <span>Push-to-Talk (Spacja)</span>
+                <span>{t.phonePttLabel}</span>
                 <input
                   type="checkbox"
                   checked={pushToTalk}
@@ -627,12 +630,12 @@ export function CordedPhone({
                 {micMuted ? (
                   <>
                     <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Przytrzymaj i mów (Spacja)</span>
+                    <span>{t.phoneHoldToTalkSpace}</span>
                   </>
                 ) : (
                   <>
                     <AudioLines className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Mówisz... (puść, aby wysłać)</span>
+                    <span>{t.phoneReleaseToMute}</span>
                   </>
                 )}
               </button>
@@ -649,19 +652,19 @@ export function CordedPhone({
                 {micMuted ? (
                   <>
                     <MicOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Odcisz mikrofon</span>
+                    <span>{t.phoneUnmuteMic}</span>
                   </>
                 ) : (
                   <>
                     <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Skończyłem mówić (Wycisz szmer)</span>
+                    <span>{t.phoneMuteMic}</span>
                   </>
                 )}
               </button>
             )}
             {onTogglePushToTalk && (
               <label className="flex items-center justify-between text-[11px] text-desk-inkMuted cursor-pointer px-1">
-                <span>Tryb sali: Push-to-Talk (Spacja)</span>
+                <span>{t.phonePttLabel}</span>
                 <input
                   type="checkbox"
                   checked={pushToTalk}

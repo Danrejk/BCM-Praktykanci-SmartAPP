@@ -56,6 +56,11 @@ export interface TranslationDictionary {
   hoursFrom: string;
   hoursTo: string;
   hoursValidationError: string;
+  fieldDateLabel: string;
+  dateToday: string;
+  dateTomorrow: string;
+  dateSaturday: string;
+  dateSunday: string;
 
   fieldBudgetLabel: string;
   budgetFreeOnly: string;
@@ -97,6 +102,14 @@ export interface TranslationDictionary {
   phoneListening: string;
   phoneIdleHintStart: string;
   phoneIdleHintWorkspace: string;
+  phoneHoldToTalk: string;
+  phoneHoldToTalkSpace: string;
+  phoneReleaseToMute: string;
+  phoneMicMuted: string;
+  phoneUnmuteMic: string;
+  phoneMuteMic: string;
+  phonePttLabel: string;
+  languageSwitchedNotice: string;
   liveCaptionsLabel: string;
   liveCaptionsEmpty: string;
   speakerUser: string;
@@ -233,7 +246,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     voiceFilledNotice:
       "Asystent głosowy wpisał parametry do notesu. Sprawdź kartkę i kliknij przycisk poniżej.",
     fieldOriginLabel: "1. Skąd ruszasz?",
-    fieldOriginPlaceholder: "Dzielnica, przystanek lub ulica w Gdańsku",
+    fieldOriginPlaceholder: "np. ul. Gościnna 5, Orunia",
     originUseGps: "Użyj mojej lokalizacji (GPS)",
     originLocatingGps: "Ustalanie dzielnicy...",
     originChooseDistrict: "Wybierz dzielnicę z listy",
@@ -241,7 +254,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     originCustomAddressHint: "Możesz też wpisać dokładny adres lub przystanek.",
     originSavedBadge: "Zapamiętano lokalnie",
     gpsOutsideGdanskNotice:
-      "Wykryto lokalizację poza Gdańskiem — ustawiono najbliższą dzielnicę:",
+      "Lokalizacja poza obszarem Gdańska. Wpisz adres startowy lub wybierz dzielnicę.",
     gpsPermissionDenied:
       "Brak zgody na odczyt GPS w przeglądarce. Wybierz dzielnicę ręcznie.",
     gpsUnsupported: "Przeglądarka nie obsługuje geolokalizacji GPS.",
@@ -257,6 +270,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hoursTo: "Do",
     hoursValidationError:
       "Godzina zakończenia musi być późniejsza niż godzina rozpoczęcia.",
+    fieldDateLabel: "Dzień planu",
+    dateToday: "Dziś",
+    dateTomorrow: "Jutro",
+    dateSaturday: "Sobota",
+    dateSunday: "Niedziela",
 
     fieldBudgetLabel: "4. Maksymalny budżet",
     budgetFreeOnly: "0 zł (Tylko bezpłatne)",
@@ -298,6 +316,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneIdleHintStart:
       "Kliknij słuchawkę, powiedz skąd ruszasz i ile masz czasu, a następnie zatwierdź kartkę.",
     phoneIdleHintWorkspace: "Rozmowa z agentem",
+    phoneHoldToTalk: "Trzymaj i mów",
+    phoneHoldToTalkSpace: "Przytrzymaj i mów (Spacja)",
+    phoneReleaseToMute: "Puść, aby wyciszyć",
+    phoneMicMuted: "Mikrofon wyciszony",
+    phoneUnmuteMic: "Odcisz mikrofon",
+    phoneMuteMic: "Wycisz mikrofon",
+    phonePttLabel: "Push-to-Talk (Spacja)",
+    languageSwitchedNotice: "Zmieniono język interfejsu.",
     liveCaptionsLabel: "Napisy na żywo",
     liveCaptionsEmpty: "Napisy rozmowy pojawią się tutaj natychmiast po połączeniu.",
     speakerUser: "Ty",
@@ -440,7 +466,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     originCustomAddressHint: "You can also type any street address or transit stop.",
     originSavedBadge: "Saved locally",
     gpsOutsideGdanskNotice:
-      "Location outside Gdańsk detected — selected nearest district:",
+      "Your location is outside the Gdańsk area. Enter a starting address or choose a district.",
     gpsPermissionDenied:
       "Browser GPS permission denied. Please choose a district manually.",
     gpsUnsupported: "Geolocation is not supported by this browser.",
@@ -455,6 +481,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hoursFrom: "From",
     hoursTo: "Until",
     hoursValidationError: "End time must be later than start time.",
+    fieldDateLabel: "Plan date",
+    dateToday: "Today",
+    dateTomorrow: "Tomorrow",
+    dateSaturday: "Saturday",
+    dateSunday: "Sunday",
 
     fieldBudgetLabel: "4. Maximum budget",
     budgetFreeOnly: "0 PLN (Free events only)",
@@ -496,6 +527,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneIdleHintStart:
       "Pick up the handset, tell us your starting district and free hours, then click Plan your day.",
     phoneIdleHintWorkspace: "Talk to agent",
+    phoneHoldToTalk: "Hold to talk",
+    phoneHoldToTalkSpace: "Hold to talk (Space)",
+    phoneReleaseToMute: "Release to mute",
+    phoneMicMuted: "Microphone muted",
+    phoneUnmuteMic: "Unmute microphone",
+    phoneMuteMic: "Mute microphone",
+    phonePttLabel: "Push-to-Talk (Space)",
+    languageSwitchedNotice: "Interface language updated.",
     liveCaptionsLabel: "Live captions",
     liveCaptionsEmpty: "Live conversation captions appear here once connected.",
     speakerUser: "You",
@@ -638,7 +677,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     originCustomAddressHint: "Можна також ввести точну адресу або зупинку.",
     originSavedBadge: "Збережено локально",
     gpsOutsideGdanskNotice:
-      "Локація поза межами Гданська — обрано найближчий район:",
+      "Ваше місцезнаходження поза межами Гданська. Введіть початкову адресу або виберіть район.",
     gpsPermissionDenied:
       "Немає доступу до GPS у браузері. Оберіть район вручну.",
     gpsUnsupported: "Браузер не підтримує геолокацію GPS.",
@@ -653,6 +692,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hoursFrom: "Від",
     hoursTo: "До",
     hoursValidationError: "Час завершення має бути пізнішим за час початку.",
+    fieldDateLabel: "День плану",
+    dateToday: "Сьогодні",
+    dateTomorrow: "Завтра",
+    dateSaturday: "Субота",
+    dateSunday: "Неділя",
 
     fieldBudgetLabel: "4. Максимальний бюджет",
     budgetFreeOnly: "0 зл (Лише безкоштовні)",
@@ -694,6 +738,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneIdleHintStart:
       "Натисніть слухавку, скажіть звідки вирушаєте та скільки маєте часу, а потім підтвердьте картку.",
     phoneIdleHintWorkspace: "Розмова з агентом",
+    phoneHoldToTalk: "Тримайте і говоріть",
+    phoneHoldToTalkSpace: "Тримайте і говоріть (Пробіл)",
+    phoneReleaseToMute: "Відпустіть, щоб вимкнути",
+    phoneMicMuted: "Мікрофон вимкнено",
+    phoneUnmuteMic: "Увімкнути мікрофон",
+    phoneMuteMic: "Вимкнути мікрофон",
+    phonePttLabel: "Push-to-Talk (Пробіл)",
+    languageSwitchedNotice: "Мову інтерфейсу змінено.",
     liveCaptionsLabel: "Субтитри наживо",
     liveCaptionsEmpty: "Текст розмови з'явиться тут одразу після з'єднання.",
     speakerUser: "Ви",
@@ -836,7 +888,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     originCustomAddressHint: "Mòżesz téż wpisac dokładną adresã abò przëstónk.",
     originSavedBadge: "Spamiãtóné lokalno",
     gpsOutsideGdanskNotice:
-      "Lokalizacjô bùten Gduńska — nastôwiono nôblëższą dzélëcã:",
+      "Lokalizacjô bùten Gduńska. Wpisz adres abò wëbierz dzélëcã.",
     gpsPermissionDenied:
       "Felënk zgòdë na GPS w przezérnikù. Wëbierzë dzélëcã rãczno.",
     gpsUnsupported: "Przezérnik nié òbsługùje geolokalizacji GPS.",
@@ -852,6 +904,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     hoursTo: "Do",
     hoursValidationError:
       "Gòdzëna zakùńczenia mùszi bëc pózniészô jak gòdzëna zaczãcô.",
+    fieldDateLabel: "Dzéń planu",
+    dateToday: "Dzys",
+    dateTomorrow: "Witro",
+    dateSaturday: "Sobòta",
+    dateSunday: "Niedzela",
 
     fieldBudgetLabel: "4. Maksymalny bùdżet",
     budgetFreeOnly: "0 zł (Blós za darmo)",
@@ -893,6 +950,14 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneIdleHintStart:
       "Klëkni słëchôwkã, pòwiédz skądka rëszôsz i wiele môsz czasu, a pòtemù zatwierdzë kôrtkã.",
     phoneIdleHintWorkspace: "Rozmòwa z agentã",
+    phoneHoldToTalk: "Trzëmôj i gôdôj",
+    phoneHoldToTalkSpace: "Trzëmôj i gôdôj (Spacjô)",
+    phoneReleaseToMute: "Pùscë, żebë wëcëszëc",
+    phoneMicMuted: "Mikrofón wëcëszony",
+    phoneUnmuteMic: "Òdcëszë mikrofón",
+    phoneMuteMic: "Wëcëszë mikrofón",
+    phonePttLabel: "Push-to-Talk (Spacjô)",
+    languageSwitchedNotice: "Zmieniono jãzëk interfejsu.",
     liveCaptionsLabel: "Napisë na żëwò",
     liveCaptionsEmpty: "Napisë rozmòwë pòkôżą sã tuwò zarô pò pòłączenim.",
     speakerUser: "Të",

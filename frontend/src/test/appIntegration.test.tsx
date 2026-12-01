@@ -234,7 +234,7 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     // Switch to Kashubian (CSB)
     fireEvent.click(screen.getByRole("button", { name: "CSB" }));
     expect(document.documentElement.lang).toBe("csb");
-    expect(screen.getByText("Gduńsk na dzys")).toBeInTheDocument();
+    expect(screen.getByText("Przywitaj Gdańsk!")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /Zaplanëjë swój dzéń w Gduńskù/i })
     ).toBeInTheDocument();
@@ -254,15 +254,19 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "PL" }));
     expect(document.documentElement.lang).toBe("pl");
 
-    // Entering age >= 60 activates Senior 60+ profile automatically
+    // Senior 60+ and Rodzina persona buttons are removed from TopNavbar
+    const navbar = screen.getByRole("banner");
+    expect(
+      within(navbar).queryByRole("button", { name: /Senior 60\+/i })
+    ).not.toBeInTheDocument();
+    expect(
+      within(navbar).queryByRole("button", { name: /Rodzina/i })
+    ).not.toBeInTheDocument();
+
+    // Entering age >= 60 updates age without activating any Senior 60+ mode
     const ageInput = screen.getByLabelText(/2\. Wiek/i);
     fireEvent.change(ageInput, { target: { value: "68" } });
-    expect(
-      screen.getByText(/Włączono udogodnienia profilu Senior 60\+/i)
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /Senior 60\+/i })
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(ageInput).toHaveValue(68);
 
     // Invalid hours (end <= start) shows alert and disables submit
     const fromInput = screen.getByLabelText("Od");
@@ -505,13 +509,14 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       end_time: "17:30",
     });
 
-    // Click "Inny plan" -> rejects all current event IDs
+    // Click "Inny plan" -> sends different_plan: true
     fireEvent.click(screen.getByRole("button", { name: /Inny plan/i }));
     await waitFor(() => {
       expect(planModifyBodies.length).toBe(3);
     });
-    expect(planModifyBodies[2].exclude_event_ids).toEqual(
-      expect.arrayContaining(["ev-outdoor-1", "ev-indoor-2"])
-    );
+    expect(planModifyBodies[2]).toMatchObject({
+      plan_id: "plan-2",
+      different_plan: true,
+    });
   });
 });
