@@ -284,7 +284,7 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
     fireEvent.click(screen.getByRole("button", { name: /Otwórz korektę/i }));
     fireEvent.change(
       screen.getByLabelText(/Wpisz polecenie własnymi słowami/i),
-      { target: { value: "coś o północy" } }
+      { target: { value: "  coś o północy  " } }
     );
     fireEvent.click(screen.getByRole("button", { name: /Zastosuj korektę/i }));
 
@@ -293,16 +293,9 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
         screen.getByRole("alert")
       ).toHaveTextContent(/Brak alternatywnych wydarzeń w bazie/i);
     });
-    const bubbleInput = screen.getByRole("textbox", { name: "Co chcesz zmienić w planie?" });
-    fireEvent.change(bubbleInput, { target: { value: "  wcześniej  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Wyślij polecenie" }));
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(/Brak alternatywnych wydarzeń w bazie/i);
-    });
-    expect(fetch).toHaveBeenLastCalledWith("/api/plan/modify", expect.objectContaining({
-      body: JSON.stringify({ plan_id: validPlan.plan_id, instruction: "wcześniej" }),
+    expect(fetch).toHaveBeenCalledWith("/api/plan/modify", expect.objectContaining({
+      body: JSON.stringify({ plan_id: validPlan.plan_id, instruction: "coś o północy" }),
     }));
-    expect(bubbleInput).toHaveValue("  wcześniej  ");
 
     // Existing plan is NOT lost!
     expect(

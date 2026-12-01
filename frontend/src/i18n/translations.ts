@@ -93,10 +93,9 @@ export interface TranslationDictionary {
   phoneSubtitleWorkspace: string;
   phonePickUp: string;
   phoneHangUp: string;
-  startMicrophone: string;
+  startWorkspaceConversation: string;
+  workspaceConversationEmpty: string;
   stopMicrophone: string;
-  planChangePrompt: string;
-  sendPlanChange: string;
   phoneConnecting: string;
   phoneSpeaking: string;
   phoneListening: string;
@@ -192,6 +191,7 @@ export interface TranslationDictionary {
   stripNotepadSubtitle: string;
   stripNotepadOpenButton: string;
   stripNotepadCloseButton: string;
+  stripNotepadEditPrompt: string;
   drawerHeading: string;
   drawerQuickCommandsHeading: string;
   cmdCloser: string;
@@ -306,10 +306,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneSubtitleWorkspace: "Rozmowa z agentem",
     phonePickUp: "Rozpocznij",
     phoneHangUp: "Zakończ",
-    startMicrophone: "Włącz mikrofon",
+    startWorkspaceConversation: "Rozpocznij rozmowę",
+    workspaceConversationEmpty: "Naciśnij na telefon, aby rozpocząć rozmowę",
     stopMicrophone: "Zakończ rozmowę",
-    planChangePrompt: "Co chcesz zmienić w planie?",
-    sendPlanChange: "Wyślij polecenie",
     phoneConnecting: "Łączenie z agentem...",
     phoneSpeaking: "Asystent mówi",
     phoneListening: "Słucham Cię...",
@@ -404,6 +403,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadSubtitle: "Szybka korekta i filtry",
     stripNotepadOpenButton: "Otwórz korektę",
     stripNotepadCloseButton: "Schowaj kartkę",
+    stripNotepadEditPrompt: "Zrób korektę",
     drawerHeading: "Korekta planu dnia na żywo",
     drawerQuickCommandsHeading: "Szybkie komendy (1 kliknięcie)",
     cmdCloser: "Coś bliżej",
@@ -517,10 +517,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneSubtitleWorkspace: "Talk to agent",
     phonePickUp: "Start",
     phoneHangUp: "End",
-    startMicrophone: "Turn on microphone",
+    startWorkspaceConversation: "Start conversation",
+    workspaceConversationEmpty: "Press the phone to start a conversation",
     stopMicrophone: "End conversation",
-    planChangePrompt: "What would you like to change in the plan?",
-    sendPlanChange: "Send request",
     phoneConnecting: "Connecting...",
     phoneSpeaking: "Assistant speaking",
     phoneListening: "Listening...",
@@ -615,6 +614,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadSubtitle: "Quick edits & filters",
     stripNotepadOpenButton: "Open edits",
     stripNotepadCloseButton: "Hide sheet",
+    stripNotepadEditPrompt: "Make changes",
     drawerHeading: "Adjust your day plan live",
     drawerQuickCommandsHeading: "Quick commands (1-click)",
     cmdCloser: "Closer to me",
@@ -728,10 +728,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneSubtitleWorkspace: "Розмова з агентом",
     phonePickUp: "Почати",
     phoneHangUp: "Завершити",
-    startMicrophone: "Увімкнути мікрофон",
+    startWorkspaceConversation: "Розпочати розмову",
+    workspaceConversationEmpty: "Натисніть на телефон, щоб розпочати розмову",
     stopMicrophone: "Завершити розмову",
-    planChangePrompt: "Що ви хочете змінити в плані?",
-    sendPlanChange: "Надіслати запит",
     phoneConnecting: "З'єднання...",
     phoneSpeaking: "Помічник говорить",
     phoneListening: "Слухаю вас...",
@@ -826,6 +825,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadSubtitle: "Швидкі зміни та фільтри",
     stripNotepadOpenButton: "Відкрити зміни",
     stripNotepadCloseButton: "Сховати картку",
+    stripNotepadEditPrompt: "Зробити зміни",
     drawerHeading: "Коригування плану наживо",
     drawerQuickCommandsHeading: "Швидкі команди (1 клік)",
     cmdCloser: "Щось ближче",
@@ -940,10 +940,9 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     phoneSubtitleWorkspace: "Rozmòwa z agentã",
     phonePickUp: "Zacznij",
     phoneHangUp: "Skùńczë",
-    startMicrophone: "Włączë mikrofón",
+    startWorkspaceConversation: "Zacznij rozmòwã",
+    workspaceConversationEmpty: "Nacësni na telefón, żebë zacząc rozmòwã",
     stopMicrophone: "Skùńczë rozmòwã",
-    planChangePrompt: "Co chcesz zmienic w plónie?",
-    sendPlanChange: "Wësli pòlecenié",
     phoneConnecting: "Łączenié z pòmòcnikã...",
     phoneSpeaking: "Pòmòcnik gôdô",
     phoneListening: "Słëchóm Ce...",
@@ -1038,6 +1037,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadSubtitle: "Chùtkô kòrekta i filtrë",
     stripNotepadOpenButton: "Òtemkni kòrektã",
     stripNotepadCloseButton: "Schòwôj kôrtkã",
+    stripNotepadEditPrompt: "Zrób korektã",
     drawerHeading: "Kòrekta planu dnia na żëwò",
     drawerQuickCommandsHeading: "Chùtczé kòmendy (1 klëkniãcé)",
     cmdCloser: "Cos blëżi",

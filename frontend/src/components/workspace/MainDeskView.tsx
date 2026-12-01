@@ -13,7 +13,7 @@ import {
   type PlanTabVariant,
   type ResolvedPlanStop,
 } from "./PostcardColumn";
-import { RightToolStrip } from "./RightToolStrip";
+import { PlanNotepadButton } from "./PlanNotepadButton";
 
 export interface MainDeskViewProps {
   plan: DayPlanResponse;
@@ -212,8 +212,7 @@ export function MainDeskView({
   };
 
   return (
-    <main className="flex-1 min-h-0 w-full grid grid-cols-[7fr_14fr_3fr] overflow-hidden z-10">
-      {/* Zone 1 (Left ~29.17% = 1/3 of main 7/8): Postcard Column */}
+    <main className="z-10 mx-auto grid min-h-0 w-3/4 max-w-[70rem] flex-1 grid-cols-[1fr_2fr] gap-3 overflow-hidden px-3">
       <PostcardColumn
         plan={plan}
         resolvedStops={resolvedStops}
@@ -232,22 +231,27 @@ export function MainDeskView({
         isModifying={isModifying}
       />
 
-      <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-        <PlanCommandBubble
-          status={voiceStatus}
-          isSpeaking={voiceIsSpeaking}
-          transcript={voiceTranscript}
-          error={voiceError}
-          inputVolume={voiceInputVolume}
-          micMuted={voiceMicMuted}
-          pushToTalk={voicePushToTalk}
-          onSetMicMuted={onSetVoiceMicMuted}
-          onTogglePushToTalk={onToggleVoicePushToTalk}
-          isModifying={isModifying}
-          onStart={onStartVoice}
-          onStop={onStopVoice}
-          onSubmitInstruction={(instruction) => onModifyPlan({ instruction })}
-        />
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
+        <div className="flex shrink-0 items-center gap-2 pt-3">
+          <PlanNotepadButton
+            isDrawerOpen={isDrawerOpen}
+            onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
+            formState={formState}
+          />
+          <PlanCommandBubble
+            status={voiceStatus}
+            isSpeaking={voiceIsSpeaking}
+            transcript={voiceTranscript}
+            error={voiceError}
+            inputVolume={voiceInputVolume}
+            micMuted={voiceMicMuted}
+            pushToTalk={voicePushToTalk}
+            onSetMicMuted={onSetVoiceMicMuted}
+            onTogglePushToTalk={onToggleVoicePushToTalk}
+            onStart={onStartVoice}
+            onStop={onStopVoice}
+          />
+        </div>
         <div className="relative min-h-0 flex-1 overflow-hidden">
           {modificationNotice && (
             <div
@@ -319,12 +323,6 @@ export function MainDeskView({
           />
         </div>
       </div>
-
-      <RightToolStrip
-        isDrawerOpen={isDrawerOpen}
-        onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
-        formState={formState}
-      />
     </main>
   );
 }
