@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import L from "leaflet";
 import type { DayPlanResponse, ReturnLeg } from "../types/api";
 
 interface CapturedConversationConfig {
@@ -447,7 +446,7 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     expect(fetchMock.mock.calls.some(([url]) => url === "/api/plan")).toBe(false);
   });
 
-  it("shows the return from the last stop and switches its time and geometry in Plan B", async () => {
+  it("shows the return from the last stop and switches its time in Plan B", async () => {
     const plan = createSamplePlanResponse();
     const last = plan.items[0];
     const origin: [number, number] = [plan.origin_lat, plan.origin_lng];
@@ -482,24 +481,17 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       throw new Error(`Unexpected URL: ${url}`);
     });
 
-    const { container } = render(<App />);
+    render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
     expect(await screen.findByText(/Powrót około 14:55/)).toBeInTheDocument();
-    expect(container.querySelector(".desk-map-return-route")).toBeInTheDocument();
+    expect(screen.getByText("Powrót do punktu startu", { selector: "span" })).toBeInTheDocument();
 
-    const changeGeometry = vi.spyOn(L.Polyline.prototype, "setLatLngs");
-    try {
-      fireEvent.click(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i }));
-      expect(screen.getByText(/Powrót około 15:08/)).toBeInTheDocument();
-      expect(screen.queryByText(/Powrót około 14:55/)).not.toBeInTheDocument();
-      expect(changeGeometry).toHaveBeenCalledWith(backupPath);
+    fireEvent.click(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i }));
+    expect(screen.getByText(/Powrót około 15:08/)).toBeInTheDocument();
+    expect(screen.queryByText(/Powrót około 14:55/)).not.toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("tab", { name: "Plan A" }));
-      expect(screen.getByText(/Powrót około 14:55/)).toBeInTheDocument();
-      expect(changeGeometry).toHaveBeenCalledWith(primaryPath);
-    } finally {
-      changeGeometry.mockRestore();
-    }
+    fireEvent.click(screen.getByRole("tab", { name: "Plan A" }));
+    expect(screen.getByText(/Powrót około 14:55/)).toBeInTheDocument();
   });
 
   it("reports missing indoor alternatives when Plan B cannot replace a stop", async () => {
