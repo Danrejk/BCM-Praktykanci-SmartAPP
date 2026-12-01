@@ -33,10 +33,13 @@ export interface MainDeskViewProps {
   voiceIsSpeaking: boolean;
   voiceTranscript: TranscriptEntry[];
   voiceError: string | null;
+  voiceInputVolume?: number;
+  voiceMicMuted?: boolean;
+  voicePushToTalk?: boolean;
+  onSetVoiceMicMuted?: (muted: boolean) => void;
+  onToggleVoicePushToTalk?: (enabled: boolean) => void;
   onStartVoice: () => void;
   onStopVoice: () => void;
-  voiceMicMuted: boolean;
-  onSetVoiceMicMuted: (muted: boolean) => void;
 }
 
 export function MainDeskView({
@@ -57,10 +60,13 @@ export function MainDeskView({
   voiceIsSpeaking,
   voiceTranscript,
   voiceError,
+  voiceInputVolume,
+  voiceMicMuted,
+  voicePushToTalk,
+  onSetVoiceMicMuted,
+  onToggleVoicePushToTalk,
   onStartVoice,
   onStopVoice,
-  voiceMicMuted,
-  onSetVoiceMicMuted,
 }: MainDeskViewProps) {
   const { highContrast } = useUiPreferences();
   const [activeTab, setActiveTab] = useState<PlanTabVariant>("A");
@@ -68,6 +74,7 @@ export function MainDeskView({
     ReadonlySet<number>
   >(new Set());
   const [selectedOrder, setSelectedOrder] = useState<number | null>(null);
+  const [modalOriginRect, setModalOriginRect] = useState<DOMRect | null>(null);
   const [standaloneFocusedEvent, setStandaloneFocusedEvent] =
     useState<Event | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
@@ -76,6 +83,7 @@ export function MainDeskView({
   useEffect(() => {
     setManualBackupOrders(new Set());
     setSelectedOrder(null);
+    setModalOriginRect(null);
     setStandaloneFocusedEvent(null);
   }, [plan.plan_id]);
 
@@ -212,8 +220,9 @@ export function MainDeskView({
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         selectedOrder={selectedOrder}
-        onSelectStop={(order) => {
+        onSelectStop={(order, originRect) => {
           setStandaloneFocusedEvent(null);
+          setModalOriginRect(originRect ?? null);
           setSelectedOrder(order);
         }}
         onReplaceStop={onReplaceStop}
@@ -229,11 +238,14 @@ export function MainDeskView({
           isSpeaking={voiceIsSpeaking}
           transcript={voiceTranscript}
           error={voiceError}
+          inputVolume={voiceInputVolume}
+          micMuted={voiceMicMuted}
+          pushToTalk={voicePushToTalk}
+          onSetMicMuted={onSetVoiceMicMuted}
+          onTogglePushToTalk={onToggleVoicePushToTalk}
           isModifying={isModifying}
           onStart={onStartVoice}
           onStop={onStopVoice}
-          micMuted={voiceMicMuted}
-          onSetMicMuted={onSetVoiceMicMuted}
           onSubmitInstruction={(instruction) => onModifyPlan({ instruction })}
         />
         <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -266,15 +278,20 @@ export function MainDeskView({
             selectedOrder={selectedOrder}
             onSelectStop={(order) => {
               setStandaloneFocusedEvent(null);
+              setModalOriginRect(null);
               setSelectedOrder(order);
             }}
+            onModifyPlan={onModifyPlan}
+            isModifying={isModifying}
           />
 
           {selectedStop && (
             <EventDetailSheet
               stop={selectedStop}
+              originRect={modalOriginRect}
               onClose={() => {
                 setSelectedOrder(null);
+                setModalOriginRect(null);
                 setStandaloneFocusedEvent(null);
               }}
               onToggleRainBackup={() => {

@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 from app.schemas import Event
 from app.services.data.normalization import (
     classify_indoor,
+    extract_image_url,
     make_event_id,
     map_category,
     parse_accessibility_strict,
@@ -51,7 +52,8 @@ def parse_kalendarium_html(html: str) -> list[dict]:
         tags = [li.get_text(" ", strip=True) for li in art.select(".c-event--teaser__tags li")]
         place_el = art.select_one(".c-event--teaser__place")
         place = place_el.get_text(" ", strip=True) if place_el else ""
-        items.append({"url": url, "date_str": date_str, "tags": tags, "place": place})
+        teaser_image = extract_image_url(art, url, selectors=("img",))
+        items.append({"url": url, "date_str": date_str, "tags": tags, "place": place, "image_url": teaser_image})
     return items
 
 
@@ -60,6 +62,7 @@ def parse_detail_html(
     source_url: str,
     teaser_tags: list[str] | None = None,
     teaser_place: str = "",
+    teaser_image: str | None = None,
 ) -> dict | None:
     """Parse a single NCK event detail page."""
     soup = BeautifulSoup(html, "lxml")
@@ -103,6 +106,7 @@ def parse_detail_html(
 
     paragraphs = [p.get_text(" ", strip=True) for p in main.select("p") if len(p.get_text(strip=True)) > 25]
     description = " ".join(paragraphs[:2])[:320] if paragraphs else None
+    image_url = extract_image_url(soup, source_url, selectors=("main img", "article img")) or teaser_image
 
     return {
         "title": title,
@@ -115,6 +119,7 @@ def parse_detail_html(
         "venue_name": venue_name,
         "address": None,
         "source_url": source_url,
+        "image_url": image_url,
         "acc_text": f"{udog_text} {description or ''}",
     }
 
@@ -145,7 +150,13 @@ async def fetch_events(start_date: date, days: int, client: httpx.AsyncClient) -
                 r.raise_for_status()
             except httpx.HTTPError:
                 return None
-            return parse_detail_html(r.text, t["url"], teaser_tags=t["tags"], teaser_place=t["place"])
+            return parse_detail_html(
+                r.text,
+                t["url"],
+                teaser_tags=t["tags"],
+                teaser_place=t["place"],
+                teaser_image=t.get("image_url"),
+            )
 
     raw_results = await asyncio.gather(*(_fetch_one(t) for t in filtered[:30]))
     events: list[Event] = []
@@ -174,6 +185,7 @@ async def fetch_events(start_date: date, days: int, client: httpx.AsyncClient) -
                 accessibility=parse_accessibility_strict(item["acc_text"], item["venue_name"]),
                 source_name=SOURCE_NAME,
                 source_url=item["source_url"],
+                image_url=item.get("image_url"),
             )
         )
     return events

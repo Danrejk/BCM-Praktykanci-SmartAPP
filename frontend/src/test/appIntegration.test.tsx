@@ -234,7 +234,7 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     // Switch to Kashubian (CSB)
     fireEvent.click(screen.getByRole("button", { name: "CSB" }));
     expect(document.documentElement.lang).toBe("csb");
-    expect(screen.getByText("Gduńsk na dzys")).toBeInTheDocument();
+    expect(screen.getByText("Przywitaj Gdańsk!")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: /Zaplanëjë swój dzéń w Gduńskù/i })
     ).toBeInTheDocument();

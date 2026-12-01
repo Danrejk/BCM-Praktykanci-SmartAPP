@@ -11,8 +11,8 @@ from app.services.external.intent_service import (
     parse_distance_preference,
     parse_modify_instruction,
 )
-from app.services.planner import build_plan
 from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent
+from app.services.planner import build_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
 REQUEST_FILTERS = {
@@ -49,10 +49,15 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
 
-    parsed = await parse_modify_instruction(request.instruction) if request.instruction else PlanModifiers()
-    changes = parsed.model_dump(exclude_defaults=True)
     asks_for_place = bool(place_intent(request.instruction)) or places_only_intent(request.instruction)
     asks_for_events = events_only_intent(request.instruction)
+    if asks_for_place:
+        parsed = PlanModifiers(place_query=request.instruction)
+    elif not asks_for_events:
+        parsed = await parse_modify_instruction(request.instruction) if request.instruction else PlanModifiers()
+    else:
+        parsed = PlanModifiers()
+    changes = parsed.model_dump(exclude_defaults=True)
     if asks_for_place:
         changes["place_query"] = request.instruction
         changes["include_categories"] = []
@@ -165,4 +170,4 @@ def get_plan(plan_id: str) -> DayPlanResponse:
     state = db.get_plan(plan_id)
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
-    return state.response
+    return db.refresh_plan_images(state.response)

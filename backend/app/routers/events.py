@@ -8,6 +8,7 @@ from app import db
 from app.config import get_settings
 from app.schemas import Event, EventSearchRequest, EventSearchResponse
 from app.services import event_catalog as catalog
+from app.services.data.ingest import WEB_SOURCE_NAMES
 from app.services.data.sources.allevents import SOURCE
 from app.services.voice_formatter import build_events_voice_summary
 
@@ -40,16 +41,20 @@ def event_sources() -> list[EventSourceStatus]:
         expires_at=datetime.fromtimestamp(expires, UTC) if expires is not None else None,
     )
     sources = [allevents]
-    for source in db.list_event_sources():
-        if source != SOURCE:
-            sources.append(EventSourceStatus(
-                source_name=source,
-                auto_refresh=False,
-                status="fresh",
-                last_success_at=None,
-                last_failure_at=None,
-                expires_at=None,
-            ))
+    visible_sources = set(db.list_event_sources())
+    web_sources = set(WEB_SOURCE_NAMES.values())
+    for source in sorted((visible_sources | web_sources) - {SOURCE}, key=str.casefold):
+        success, failure, _ = db.event_refresh_times(source)
+        failed = failure is not None and (success is None or failure > success)
+        status = ("stale" if failed else "fresh") if source in visible_sources else "unavailable"
+        sources.append(EventSourceStatus(
+            source_name=source,
+            auto_refresh=settings.events_auto_refresh and source in web_sources,
+            status=status,
+            last_success_at=datetime.fromtimestamp(success, UTC) if success is not None else None,
+            last_failure_at=datetime.fromtimestamp(failure, UTC) if failure is not None else None,
+            expires_at=None,
+        ))
     return sources
 
 

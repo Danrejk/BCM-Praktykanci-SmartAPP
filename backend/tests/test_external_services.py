@@ -103,7 +103,7 @@ def test_voice_formatter_never_hallucinates_missing_fields() -> None:
     )
     assert "cena: brak danych" in plan_text
     assert "godzina zakończenia: brak danych" in plan_text
-    assert "część wydarzeń ma cenę: brak danych" in plan_text
+    assert "dla części punktów brakuje ceny" in plan_text
 
 
 async def test_transit_senior_walk_speed_and_ztm_stops(monkeypatch: pytest.MonkeyPatch) -> None:

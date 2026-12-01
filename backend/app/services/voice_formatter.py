@@ -104,9 +104,10 @@ def build_voice_summary(
         acc_str = f", {_format_accessibility_pl(ev)}" if user_mode == "senior" else ""
 
         if item.place_kind:
+            hours_note = " Przed wyjściem sprawdź godziny dostępu." if ev.is_free is not True or item.place_opening_hours else ""
             parts.append(
                 f"Punkt {item.order}: {ev.title}. Proponowana pora {item.scheduled_start}–{item.scheduled_end_est}, "
-                f"{transit_str}{_format_price_pl(ev)}. Przed wyjściem sprawdź godziny dostępu."
+                f"{transit_str}{_format_price_pl(ev)}.{hours_note}"
             )
             continue
 

@@ -225,7 +225,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     yes: "Tak",
     no: "Nie",
 
-    appTitle: "Gdańsk na dziś",
+    appTitle: "Przywitaj Gdańsk!",
     appSubtitle: "Cyfrowe biurko mieszkańca",
     backToStartAria: "Wróć do biurka startowego i notesu",
     weatherLoading: "Pobieranie pogody...",
@@ -437,7 +437,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     yes: "Yes",
     no: "No",
 
-    appTitle: "Gdańsk Today",
+    appTitle: "Przywitaj Gdańsk!",
     appSubtitle: "Resident's Activity Desk",
     backToStartAria: "Return to starting desk and notepad",
     weatherLoading: "Loading weather...",
@@ -648,7 +648,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     yes: "Так",
     no: "Ні",
 
-    appTitle: "Гданськ на сьогодні",
+    appTitle: "Przywitaj Gdańsk!",
     appSubtitle: "Цифровий стіл мешканця",
     backToStartAria: "Повернутися до початкового столу та записника",
     weatherLoading: "Завантаження погоди...",
@@ -859,7 +859,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     yes: "Jo",
     no: "Nié",
 
-    appTitle: "Gduńsk na dzys",
+    appTitle: "Przywitaj Gdańsk!",
     appSubtitle: "Cyfrowé biórkò mieszkóńca",
     backToStartAria: "Wrócë do startowégò biórka i notésu",
     weatherLoading: "Ładowanié pògòdë...",

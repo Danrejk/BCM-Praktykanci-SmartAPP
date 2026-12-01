@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240">
+  <defs>
+    <linearGradient id="sky-r" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9cc0d4"/>
+      <stop offset="100%" stop-color="#f3dfbc"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="240" fill="url(#sky-r)"/>
+  <!-- Clouds -->
+  <ellipse cx="100" cy="62" rx="42" ry="16" fill="#fff9ef" opacity="0.8"/>
+  <ellipse cx="385" cy="54" rx="48" ry="18" fill="#fff9ef" opacity="0.8"/>
+  <!-- AmberSky Ferris Wheel -->
+  <circle cx="240" cy="112" r="68" fill="none" stroke="#7c2d12" stroke-width="3.5"/>
+  <circle cx="240" cy="112" r="54" fill="none" stroke="#b85a3a" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <line x1="240" y1="112" x2="202" y2="205" stroke="#5d3826" stroke-width="4"/>
+  <line x1="240" y1="112" x2="278" y2="205" stroke="#5d3826" stroke-width="4"/>
+  <line x1="172" y1="112" x2="308" y2="112" stroke="#7c2d12" stroke-width="1.5"/>
+  <line x1="240" y1="44" x2="240" y2="180" stroke="#7c2d12" stroke-width="1.5"/>
+  <line x1="192" y1="64" x2="288" y2="160" stroke="#7c2d12" stroke-width="1.5"/>
+  <line x1="288" y1="64" x2="192" y2="160" stroke="#7c2d12" stroke-width="1.5"/>
+  <!-- Gondolas -->
+  <rect x="232" y="36" width="16" height="12" rx="3" fill="#d97706"/>
+  <rect x="232" y="174" width="16" height="12" rx="3" fill="#b85a3a"/>
+  <rect x="164" y="106" width="16" height="12" rx="3" fill="#2f6680"/>
+  <rect x="300" y="106" width="16" height="12" rx="3" fill="#2f6680"/>
+  <!-- Park ground -->
+  <path d="M0 198 Q240 182 480 198 V240 H0 Z" fill="#5e7c4e"/>
+  <rect x="8" y="8" width="464" height="224" fill="none" stroke="#5d3826" stroke-width="1.5" opacity="0.35"/>
+</svg>

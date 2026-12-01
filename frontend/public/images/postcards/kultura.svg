@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240">
+  <defs>
+    <linearGradient id="sky-k" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d8b88a"/>
+      <stop offset="65%" stop-color="#edd5b0"/>
+      <stop offset="100%" stop-color="#f5e7cf"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="240" fill="url(#sky-k)"/>
+  <circle cx="375" cy="68" r="32" fill="#c9653b" opacity="0.75"/>
+  <!-- Gdańsk Old Town tenements & Żuraw -->
+  <path d="M0 185 L0 115 L36 92 L72 115 L72 185 Z" fill="#8b4d32"/>
+  <path d="M72 185 L72 102 L106 78 L140 102 L140 185 Z" fill="#a85c3a"/>
+  <path d="M140 185 L140 112 L175 88 L210 112 L210 185 Z" fill="#703b26"/>
+  <!-- Żuraw -->
+  <rect x="235" y="70" width="48" height="115" fill="#4a2b1d"/>
+  <rect x="283" y="88" width="44" height="97" fill="#5d3826"/>
+  <path d="M235 70 L259 42 L283 70 Z" fill="#3a2015"/>
+  <path d="M283 88 L305 64 L327 88 Z" fill="#3a2015"/>
+  <rect x="262" y="92" width="38" height="44" fill="#2c180f"/>
+  <!-- Water reflection -->
+  <rect x="0" y="185" width="480" height="55" fill="#2f4f63"/>
+  <path d="M20 202 H180 M220 212 H390 M80 224 H310" stroke="#e9cfa6" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+  <rect x="8" y="8" width="464" height="224" fill="none" stroke="#5d3826" stroke-width="1.5" opacity="0.35"/>
+</svg>

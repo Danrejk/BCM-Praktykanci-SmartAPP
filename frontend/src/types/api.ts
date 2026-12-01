@@ -35,6 +35,7 @@ export interface Event {
   accessibility: AccessibilityInfo;
   source_name: string;
   source_url: string;
+  image_url?: string | null;
   distance_km: number | null;
 }
 
@@ -159,6 +160,7 @@ export interface WeatherSummary {
 }
 
 export interface DayPlanResponse {
+  modification_applied?: boolean | null;
   plan_id: string;
   origin_district: string;
   origin_lat: number;
@@ -175,7 +177,6 @@ export interface DayPlanResponse {
   weather: WeatherSummary;
   items: PlanItem[];
   voice_summary: string;
-  modification_applied?: boolean;
 }
 
 export interface ConversationTokenResponse {

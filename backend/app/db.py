@@ -90,7 +90,14 @@ def _upsert_events(conn: sqlite3.Connection, events: Iterable[Event]) -> None:
     conn.executemany("""
         INSERT INTO events (id, event_date, payload) VALUES (?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
-            event_date = excluded.event_date, payload = excluded.payload
+            event_date = excluded.event_date,
+            payload = CASE
+                WHEN nullif(json_extract(excluded.payload, '$.image_url'), '') IS NULL
+                    AND json_extract(events.payload, '$.source_url') = json_extract(excluded.payload, '$.source_url')
+                    AND nullif(json_extract(events.payload, '$.image_url'), '') IS NOT NULL
+                THEN json_set(excluded.payload, '$.image_url', json_extract(events.payload, '$.image_url'))
+                ELSE excluded.payload
+            END
     """, rows)
 
 
@@ -117,6 +124,14 @@ def record_event_refresh_failure(source: str) -> None:
         conn.execute("""
             INSERT INTO event_refresh_status (source, last_failure_at) VALUES (?, ?)
             ON CONFLICT(source) DO UPDATE SET last_failure_at = excluded.last_failure_at
+        """, (source, time()))
+
+
+def record_event_refresh_success(source: str) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute("""
+            INSERT INTO event_refresh_status (source, last_success_at) VALUES (?, ?)
+            ON CONFLICT(source) DO UPDATE SET last_success_at = excluded.last_success_at
         """, (source, time()))
 
 
@@ -155,6 +170,57 @@ def list_events(event_date: str) -> list[Event]:
     with closing(_connect()) as conn:
         rows = conn.execute(_VISIBLE_EVENTS + " AND events.event_date = ?", (time(), event_date)).fetchall()
     return [Event.model_validate_json(payload) for (payload,) in rows]
+
+
+def web_events_for_image_backfill(start_date: str, end_date: str) -> list[Event]:
+    with closing(_connect()) as conn:
+        rows = conn.execute(
+            _VISIBLE_EVENTS + " AND snapshot_events.id IS NULL AND event_date BETWEEN ? AND ?",
+            (time(), start_date, end_date),
+        ).fetchall()
+    return [Event.model_validate_json(payload) for (payload,) in rows]
+
+
+def fill_event_images(events: Iterable[Event]) -> int:
+    """Update only image metadata, leaving concurrent changes and deleted rows intact."""
+    with closing(_connect()) as conn, conn:
+        result = conn.executemany("""
+            UPDATE events SET payload = json_set(payload, '$.image_url', ?)
+            WHERE id = ? AND json_extract(payload, '$.source_url') = ?
+                AND nullif(json_extract(payload, '$.image_url'), '') IS NULL
+        """, [(event.image_url, event.id, event.source_url) for event in events if event.image_url])
+        return result.rowcount
+
+
+def refresh_plan_images(plan: DayPlanResponse) -> DayPlanResponse:
+    """Attach current catalog photos without changing the saved itinerary."""
+    entries = [event for item in plan.items for event in (item.event, item.backup_indoor_event) if event]
+    source_urls = sorted({event.source_url for event in entries})
+    if not source_urls:
+        return plan
+    placeholders = ", ".join("?" for _ in source_urls)
+    with closing(_connect()) as conn:
+        rows = conn.execute("""
+            SELECT events.id, json_extract(payload, '$.source_url'), json_extract(payload, '$.image_url')
+        """ + _VISIBLE_EVENT_ROWS + f"""
+            AND nullif(json_extract(payload, '$.image_url'), '') IS NOT NULL
+            AND json_extract(payload, '$.source_url') IN ({placeholders})
+            ORDER BY event_date DESC, events.id
+        """, (time(), *source_urls)).fetchall()
+    by_id = {(event_id, source_url): image for event_id, source_url, image in rows}
+    by_url = {source_url: image for _, source_url, image in reversed(rows)}
+
+    def apply_image(event: Event) -> Event:
+        image = by_id.get((event.id, event.source_url)) or by_url.get(event.source_url)
+        return event.model_copy(update={"image_url": image}) if image and image != event.image_url else event
+
+    return plan.model_copy(update={"items": [
+        item.model_copy(update={
+            "event": apply_image(item.event),
+            "backup_indoor_event": apply_image(item.backup_indoor_event) if item.backup_indoor_event else None,
+        })
+        for item in plan.items
+    ]})
 
 
 def get_event(event_id: str) -> Event | None:

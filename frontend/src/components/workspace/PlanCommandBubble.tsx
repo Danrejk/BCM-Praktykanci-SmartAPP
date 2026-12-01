@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Loader2, Mic, MicOff, Send } from "lucide-react";
+import { AudioLines, Loader2, Mic, MicOff, PhoneOff, Send } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
 import { WorkspaceHandset } from "../shared/CordedPhone";
@@ -9,11 +9,14 @@ interface PlanCommandBubbleProps {
   isSpeaking: boolean;
   transcript: TranscriptEntry[];
   error: string | null;
+  inputVolume?: number;
+  micMuted?: boolean;
+  pushToTalk?: boolean;
+  onSetMicMuted?: (muted: boolean) => void;
+  onTogglePushToTalk?: (enabled: boolean) => void;
   isModifying: boolean;
   onStart: () => void;
   onStop: () => void;
-  micMuted: boolean;
-  onSetMicMuted: (muted: boolean) => void;
   onSubmitInstruction: (instruction: string) => Promise<boolean>;
 }
 
@@ -22,11 +25,14 @@ export function PlanCommandBubble({
   isSpeaking,
   transcript,
   error,
+  inputVolume = 0,
+  micMuted = true,
+  pushToTalk = true,
+  onSetMicMuted,
+  onTogglePushToTalk,
   isModifying,
   onStart,
   onStop,
-  micMuted,
-  onSetMicMuted,
   onSubmitInstruction,
 }: PlanCommandBubbleProps) {
   const { t, highContrast } = useUiPreferences();
@@ -39,11 +45,16 @@ export function PlanCommandBubble({
   const statusText = isSpeaking
     ? t.phoneSpeaking
     : micMuted
-      ? t.phoneHoldToTalkSpace
+      ? pushToTalk
+        ? t.phoneHoldToTalkSpace
+        : t.phoneMicMuted
       : t.phoneListening;
 
+  const handleTalkStart = () => onSetMicMuted?.(false);
+  const handleTalkEnd = () => onSetMicMuted?.(true);
+
   useEffect(() => {
-    if (!isConnected) return;
+    if (!isConnected || !pushToTalk || !onSetMicMuted) return;
     const isTextTarget = (target: EventTarget | null) =>
       target instanceof HTMLElement &&
       (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
@@ -70,7 +81,7 @@ export function PlanCommandBubble({
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", mute);
     };
-  }, [isConnected, onSetMicMuted]);
+  }, [isConnected, pushToTalk, onSetMicMuted]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -79,7 +90,7 @@ export function PlanCommandBubble({
       return;
     }
     if (await onSubmitInstruction(command)) {
-      setInstruction((current) => current === instruction ? "" : current);
+      setInstruction((current) => (current === instruction ? "" : current));
     }
   };
 
@@ -128,42 +139,80 @@ export function PlanCommandBubble({
           >
             <Send className="h-4 w-4" aria-hidden="true" />
           </button>
-          {isConnected && (
+          {isConnected && onSetMicMuted && (
+            <>
+              {pushToTalk ? (
+                <button
+                  type="button"
+                  aria-label={micMuted ? t.phoneHoldToTalk : t.phoneReleaseToMute}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    handleTalkStart();
+                  }}
+                  onPointerUp={handleTalkEnd}
+                  onPointerCancel={handleTalkEnd}
+                  onLostPointerCapture={handleTalkEnd}
+                  onBlur={handleTalkEnd}
+                  onKeyDown={(event) => {
+                    if (event.key === " " || event.key === "Enter") {
+                      event.preventDefault();
+                      if (!event.repeat) handleTalkStart();
+                    }
+                  }}
+                  onKeyUp={(event) => {
+                    if (event.key === " " || event.key === "Enter") handleTalkEnd();
+                  }}
+                  className={`flex items-center gap-1 rounded-md p-2 text-xs text-white ${
+                    micMuted ? "bg-emerald-700" : "bg-red-600 animate-pulse"
+                  }`}
+                >
+                  {micMuted ? <Mic className="h-4 w-4" /> : <AudioLines className="h-4 w-4" />}
+                  {micMuted ? t.phoneHoldToTalk : t.phoneReleaseToMute}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={micMuted ? t.phoneUnmuteMic : t.phoneMuteMic}
+                  onClick={() => onSetMicMuted(!micMuted)}
+                  className="rounded-md bg-desk-stamp p-2 text-white"
+                >
+                  {micMuted ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+                </button>
+              )}
+              {onTogglePushToTalk && (
+                <label className="flex items-center gap-1 text-[10px]">
+                  <input
+                    type="checkbox"
+                    checked={pushToTalk}
+                    onChange={(event) => onTogglePushToTalk(event.target.checked)}
+                  />
+                  PTT
+                </label>
+              )}
+              <meter min={0} max={1} value={inputVolume} aria-label="Poziom mikrofonu" className="w-12" />
+              <button
+                type="button"
+                aria-label={t.stopMicrophone}
+                onClick={onStop}
+                className="rounded-md bg-slate-800 p-2 text-white"
+              >
+                <PhoneOff className="h-4 w-4" />
+              </button>
+            </>
+          )}
+          {!isConnected && (
             <button
               type="button"
-              onPointerDown={(event) => {
-                if (event.button !== 0) return;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                onSetMicMuted(false);
-              }}
-              onLostPointerCapture={() => onSetMicMuted(true)}
-              onBlur={() => onSetMicMuted(true)}
-              onKeyDown={(event) => {
-                if (event.key === " " || event.key === "Enter") {
-                  event.preventDefault();
-                  if (!event.repeat) onSetMicMuted(false);
-                }
-              }}
-              onKeyUp={(event) => {
-                if (event.key === " " || event.key === "Enter") onSetMicMuted(true);
-              }}
-              className={`rounded-md px-2 py-1 text-xs text-white ${micMuted ? "bg-emerald-700" : "bg-red-700"}`}
+              aria-label={microphoneLabel}
+              title={microphoneLabel}
+              disabled={isTransitioning}
+              onClick={onStart}
+              className="rounded-md bg-desk-accent p-2 text-white disabled:opacity-60"
             >
-              {micMuted ? t.phoneHoldToTalk : t.phoneReleaseToMute}
+              <MicrophoneIcon className={`h-4 w-4 ${isTransitioning ? "animate-spin" : ""}`} aria-hidden="true" />
             </button>
           )}
-          <button
-            type="button"
-            aria-label={microphoneLabel}
-            title={microphoneLabel}
-            disabled={isTransitioning}
-            onClick={isConnected ? onStop : onStart}
-            className={`rounded-md p-2 text-white disabled:opacity-60 ${
-              isConnected ? "bg-slate-800" : "bg-desk-accent hover:bg-desk-accentHover"
-            }`}
-          >
-            <MicrophoneIcon className={`h-4 w-4 ${isTransitioning ? "animate-spin" : ""}`} aria-hidden="true" />
-          </button>
         </div>
       </form>
     </section>
