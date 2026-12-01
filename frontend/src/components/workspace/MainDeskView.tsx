@@ -233,6 +233,11 @@ export function MainDeskView({
 
       <div className="flex h-full min-h-0 min-w-0 flex-col">
         <div className="flex shrink-0 items-center gap-2 pt-3">
+          <PlanNotepadButton
+            isDrawerOpen={isDrawerOpen}
+            onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
+            formState={formState}
+          />
           <PlanCommandBubble
             status={voiceStatus}
             isSpeaking={voiceIsSpeaking}
@@ -247,11 +252,6 @@ export function MainDeskView({
             onStart={onStartVoice}
             onStop={onStopVoice}
             onSubmitInstruction={(instruction) => onModifyPlan({ instruction })}
-          />
-          <PlanNotepadButton
-            isDrawerOpen={isDrawerOpen}
-            onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
-            formState={formState}
           />
         </div>
         <div className="relative min-h-0 flex-1 overflow-hidden">
