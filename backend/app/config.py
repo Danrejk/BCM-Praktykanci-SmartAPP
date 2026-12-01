@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from pydantic import Field, SecretStr
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -30,6 +31,12 @@ class Settings(BaseSettings):
 
     # Optional stretch goal: TypeSafe Jev API key
     typesafe_api_key: str = ""
+
+    ae_api_key: SecretStr = SecretStr("")
+    ae_city: str = "Gdansk"
+    ae_state: str = ""
+    ae_cache_minutes: int = Field(default=60, gt=0, le=360)
+    ae_auto_refresh: bool = False
 
     # App & CORS
     cors_origins: list[str] = [

@@ -1,6 +1,7 @@
 """FastAPI entrypoint for SmartApp: Gdańsk na dziś."""
 
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import db
 from app.config import get_settings
 from app.routers import events, plan, voice, weather
+from app.services.data.ingest import run_allevents_refresh
 
 settings = get_settings()
 
@@ -15,7 +17,16 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init_db()
-    yield
+    task = None
+    if settings.ae_auto_refresh and settings.ae_api_key.get_secret_value():
+        task = asyncio.create_task(run_allevents_refresh())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(

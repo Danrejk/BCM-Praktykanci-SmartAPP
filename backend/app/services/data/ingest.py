@@ -1,4 +1,4 @@
-"""CLI ingestion pipeline for Gdańsk event sources (B1 — >= 3 real sources)."""
+"""CLI ingestion pipeline for Gdańsk event sources (B1 — >= 3 real sources) + AllEvents hook."""
 
 from __future__ import annotations
 
@@ -14,7 +14,23 @@ from app import db
 from app.schemas import Event
 from app.services.data.normalization import strip_accents
 from app.services.data.sources import gdansk_pl, nck, trojmiasto, wbp
+from app.services.data.sources.allevents import (
+    SOURCE,
+    normalize_event,
+    refresh_allevents,
+    run_allevents_refresh,
+)
 from app.services.external.geocoding import USER_AGENT
+
+__all__ = [
+    "SOURCE",
+    "SOURCES",
+    "deduplicate_events",
+    "normalize_event",
+    "refresh_allevents",
+    "run_allevents_refresh",
+    "run_ingestion",
+]
 
 SOURCES = {
     "trojmiasto": trojmiasto.fetch_events,
