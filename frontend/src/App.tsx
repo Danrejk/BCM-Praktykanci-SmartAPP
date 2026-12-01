@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
 import {
   BUDGET_UNLIMITED_STEP,
@@ -25,7 +25,8 @@ import {
   type NotepadVoiceDraft,
 } from "./hooks/useVoiceAssistant";
 import { useWeather } from "./hooks/useWeather";
-import { generateDayPlan, modifyDayPlan } from "./services/apiClient";
+import { fetchDayPlan, generateDayPlan, modifyDayPlan } from "./services/apiClient";
+import { isUiMockEnabled } from "./services/uiMock";
 import type { DayPlanResponse, Event, PlanGenerateRequest } from "./types/api";
 import { DEFAULT_ORIGIN_DISTRICT, stripAccents } from "./utils/gdanskDistricts";
 
@@ -78,6 +79,51 @@ function DeskApplicationContent() {
   }));
 
   const [activePlan, setActivePlan] = useState<DayPlanResponse | null>(null);
+  const activePlanId = activePlan?.plan_id;
+  useEffect(() => {
+    if (screen !== "workspace" || !activePlanId || isUiMockEnabled()) return;
+
+    const controller = new AbortController();
+    let inFlight = false;
+    const interval = window.setInterval(async () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
+      try {
+        const latest = await fetchDayPlan(activePlanId, controller.signal);
+        const images = new Map<string, string>();
+        for (const item of latest.items) {
+          for (const event of [item.event, item.backup_indoor_event]) {
+            if (event?.image_url) images.set(event.id, event.image_url);
+          }
+        }
+        if (controller.signal.aborted || !images.size) return;
+        const withImage = (event: Event): Event => {
+          const image = images.get(event.id);
+          return image && image !== event.image_url ? { ...event, image_url: image } : event;
+        };
+        setActivePlan((current) => {
+          if (!current || current.plan_id !== activePlanId) return current;
+          let changed = false;
+          const items = current.items.map((item) => {
+            const event = withImage(item.event);
+            const backup = item.backup_indoor_event && withImage(item.backup_indoor_event);
+            if (event === item.event && backup === item.backup_indoor_event) return item;
+            changed = true;
+            return { ...item, event, backup_indoor_event: backup };
+          });
+          return changed ? { ...current, items } : current;
+        });
+      } catch {
+        // A temporary API outage should not interrupt an open plan.
+      } finally {
+        inFlight = false;
+      }
+    }, 15_000);
+    return () => {
+      window.clearInterval(interval);
+      controller.abort();
+    };
+  }, [screen, activePlanId]);
   const [excludedEventIds, setExcludedEventIds] = useState<string[]>([]);
   const [searchedEvents, setSearchedEvents] = useState<Event[]>([]);
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null);

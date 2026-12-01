@@ -134,11 +134,8 @@ async def fetch_events(start_date: date, days: int, client: httpx.AsyncClient) -
         for page in (1, 2):
             base_url = f"https://www.trojmiasto.pl/imprezy/dni,{day_str}_{day_str},miasto,gda%C5%84sk.html"
             url = base_url if page == 1 else f"{base_url}?strona={page}"
-            try:
-                resp = await client.get(url)
-                resp.raise_for_status()
-            except httpx.HTTPError:
-                break
+            resp = await client.get(url)
+            resp.raise_for_status()
             parsed = parse_listing_html(resp.text, expected_date=day_str)
             for item in parsed:
                 key = (item["source_url"], item["start_time"])

@@ -107,4 +107,4 @@ def get_plan(plan_id: str) -> DayPlanResponse:
     state = db.get_plan(plan_id)
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
-    return state.response
+    return db.refresh_plan_images(state.response)
