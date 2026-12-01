@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240">
+  <rect width="480" height="240" fill="#eadcc3"/>
+  <!-- Warm window light -->
+  <rect x="176" y="28" width="128" height="148" rx="64" fill="#f7ebd2" stroke="#9e7f5a" stroke-width="3"/>
+  <line x1="240" y1="28" x2="240" y2="176" stroke="#9e7f5a" stroke-width="2"/>
+  <line x1="176" y1="108" x2="304" y2="108" stroke="#9e7f5a" stroke-width="2"/>
+  <!-- Table -->
+  <rect x="0" y="182" width="480" height="58" fill="#7d563a"/>
+  <!-- Open book & coffee cup -->
+  <path d="M128 192 Q170 180 212 192 V216 Q170 206 128 216 Z" fill="#fbf7ee" stroke="#c3ae8a" stroke-width="1.5"/>
+  <path d="M212 192 Q254 180 296 192 V216 Q254 206 212 216 Z" fill="#f4ebd8" stroke="#c3ae8a" stroke-width="1.5"/>
+  <rect x="326" y="168" width="38" height="32" rx="4" fill="#b85a3a"/>
+  <path d="M364 176 Q378 176 378 186 Q378 194 364 194" fill="none" stroke="#b85a3a" stroke-width="4"/>
+  <path d="M338 158 Q342 146 336 138 M352 158 Q356 146 350 138" fill="none" stroke="#9e7f5a" stroke-width="2" stroke-linecap="round"/>
+  <rect x="8" y="8" width="464" height="224" fill="none" stroke="#7d563a" stroke-width="1.5" opacity="0.35"/>
+</svg>
