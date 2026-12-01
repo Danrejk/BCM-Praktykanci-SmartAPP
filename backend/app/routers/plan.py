@@ -10,7 +10,15 @@ from app.services.external.intent_service import parse_modify_instruction
 from app.services.planner import build_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
-REQUEST_FILTERS = {"start_time", "end_time", "max_budget", "indoor_only", "avoid_transfers", "accessibility_needed"}
+REQUEST_FILTERS = {
+    "start_time",
+    "end_time",
+    "max_budget",
+    "indoor_only",
+    "avoid_transfers",
+    "accessibility_needed",
+    "transport_mode",
+}
 
 
 @router.post("", response_model=DayPlanResponse)

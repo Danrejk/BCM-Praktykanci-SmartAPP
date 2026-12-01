@@ -6,6 +6,7 @@
  */
 
 export type UserMode = "standard" | "senior" | "family" | "en_ua";
+export type TransportMode = "transit" | "walk" | "bike" | "car";
 
 export interface AccessibilityInfo {
   step_free: boolean | null;
@@ -66,6 +67,7 @@ export interface PlanGenerateRequest {
   max_budget?: number | null;
   interests?: string | null;
   user_mode?: UserMode;
+  transport_mode?: TransportMode | null;
   avoid_transfers?: boolean;
   accessibility_needed?: boolean;
   indoor_only?: boolean;
@@ -82,18 +84,33 @@ export interface PlanModifyRequest {
   indoor_only?: boolean | null;
   avoid_transfers?: boolean | null;
   accessibility_needed?: boolean | null;
+  transport_mode?: TransportMode | null;
   remove_item_order?: number | null;
   exclude_event_ids?: string[];
   instruction?: string | null;
 }
 
+export interface RouteSegment {
+  mode: "walk" | "tram" | "bus" | "bike" | "car";
+  line_number?: string | null;
+  from_label?: string | null;
+  to_label?: string | null;
+  duration_min: number;
+  distance_km: number;
+  coordinates: [number, number][];
+}
+
 export interface TransitLeg {
-  mode: "walk" | "transit";
+  mode: "walk" | "transit" | "bike" | "car";
   duration_min: number;
   distance_km: number;
   from_stop: string | null;
   to_stop: string | null;
   stop_type: string | null;
+  line_label?: string | null;
+  departure_time?: string | null;
+  parking_buffer_min?: number;
+  segments?: RouteSegment[];
   route_url: string;
 }
 
@@ -105,6 +122,8 @@ export interface PlanItem {
   transit_from_prev: TransitLeg | null;
   break_before_min: number;
   backup_indoor_event: Event | null;
+  is_filler?: boolean;
+  match_reason?: string | null;
 }
 
 export interface WeatherSummary {
@@ -123,6 +142,9 @@ export interface DayPlanResponse {
   date: string;
   start_time: string;
   end_time: string;
+  transport_mode?: TransportMode;
+  transport_advisory?: string | null;
+  suggested_mode?: TransportMode | null;
   total_cost_pln: number | null;
   known_cost_sum_pln: number;
   has_unknown_prices: boolean;
