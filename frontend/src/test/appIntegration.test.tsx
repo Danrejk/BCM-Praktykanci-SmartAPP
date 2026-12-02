@@ -433,6 +433,46 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     });
   });
 
+  it.each([true, false])("sets the budget slider to 200+ and submits no cap (spoken: %s)", async (spoken) => {
+    const plan = createSamplePlanResponse();
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") {
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json(plan);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    const slider = screen.getByRole("slider");
+    const interests = screen.getByPlaceholderText(/np\./i);
+    fireEvent.change(slider, { target: { value: "50" } });
+    fireEvent.change(interests, { target: { value: "wystawa" } });
+    expect(slider).toHaveValue("50");
+
+    await act(async () => {
+      if (spoken) {
+        latestConversationConfig?.onMessage?.({ source: "user", message: "Budżet bez limitu, proszę." });
+        expect(slider).toHaveValue("210");
+      }
+      const reply = await latestConversationConfig?.clientTools?.modify_day_plan(
+        spoken ? { instruction: "Budżet bez limitu", cheaper: true, max_budget: 50 } :
+          { max_budget: null },
+      );
+      expect(reply).toContain("budżet bez limitu (200+)");
+    });
+    expect(slider).toHaveValue("210");
+    expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/bez limitu/i));
+    expect(interests).toHaveValue("wystawa");
+
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await screen.findByText(plan.items[0].event.title);
+    expect(requests).toEqual([expect.objectContaining({ max_budget: null, interests: "wystawa" })]);
+  });
+
   it("updates the distance buttons and sends the radius separately from interests", async () => {
     const plan = createSamplePlanResponse();
     const requests: Record<string, unknown>[] = [];

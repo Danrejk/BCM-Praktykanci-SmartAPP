@@ -298,10 +298,13 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
         return response
 
     addition_intent = place_addition_intent(utterance) or place_addition_intent(instruction)
-    clear_budget = ignores_budget(utterance) or ignores_budget(instruction)
     clear_distance = ignores_distance(utterance) or ignores_distance(instruction)
     explicit_budget = "max_budget" in request.model_fields_set and (
         not utterance or bool(MENTIONS_BUDGET.search(normalized(utterance)))
+    )
+    clear_budget = (
+        ignores_budget(utterance) or ignores_budget(instruction)
+        or (explicit_budget and request.max_budget is None)
     )
     parsed_distance = parse_distance_preference(utterance or instruction)
     radius = parsed_distance[1] if parsed_distance is not None else (request.max_distance_km if not utterance else None)

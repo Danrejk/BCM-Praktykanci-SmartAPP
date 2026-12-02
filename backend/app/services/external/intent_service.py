@@ -52,7 +52,9 @@ _SPOKEN_RADIUS = re.compile(r"\bpromieniu\s+(?:(jednego|jeden|dwoch|dwa|trzech|t
 _RADIUS_NUMBERS = {"jednego": 1.0, "jeden": 1.0, "dwoch": 2.0, "dwa": 2.0, "trzech": 3.0, "trzy": 3.0}
 _IGNORE_BUDGET = re.compile(
     r"\b(?:(?:olej|pomin|zignoruj|odpusc|zdejmij|usun|znies|ignore|remove)\s+(?:limit\s+)?budzet\w*"
-    r"|bez limitu(?: budzet\w*)?|bez ograniczen budzet\w*|ignore (?:the )?budget|no budget limit)\b"
+    r"|budzet\w*\s*[:=]?\s*(?:bez\s+(?:limitu|ograniczen)\b|nieograniczon\w*\b|200\s*\+)"
+    r"|bez limitu\b(?!\s+(?:odleglosc\w*|promien\w*|czasu)\b)|bez ograniczen budzet\w*\b"
+    r"|ignore (?:the )?budget\b|no budget limit\b|unlimited budget\b)"
 )
 _IGNORE_DISTANCE = re.compile(
     r"\b(?:najblizsz\w*|nearest|bez limitu odleglosci|bez limitu promienia"

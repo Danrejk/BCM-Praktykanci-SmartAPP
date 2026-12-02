@@ -22,6 +22,32 @@ def example_event(event_id, start, end=None, price=None):
     )
 
 
+@pytest.mark.parametrize("change", [
+    {"user_utterance": "Budżet bez limitu", "max_budget": 20},
+    {"max_budget": None},
+])
+def test_clear_budget_on_an_active_plan(tmp_path, monkeypatch, change):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    with TestClient(app) as client:
+        db.upsert_events([example_event("visit", "13:00", "13:30", 5)])
+        before = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz", "transport_mode": "walk", "max_budget": 20,
+        }).json()
+        assert before["max_budget"] == 20
+        response = client.post("/api/plan/modify", json={"plan_id": before["plan_id"], **change})
+        assert response.status_code == 200
+        after = response.json()
+        assert after["modification_applied"] is True
+        assert after["max_budget"] is None
+        assert after["items"] == before["items"]
+        assert client.get(f"/api/plan/{before['plan_id']}").json()["max_budget"] is None
+
+
 def test_generate_plan_applies_explicit_radius_with_separate_interests(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
 

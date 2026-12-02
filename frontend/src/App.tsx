@@ -338,8 +338,14 @@ function DeskApplicationContent() {
     }
     const isNewPlan = plan.plan_id !== activePlan?.plan_id;
     setActivePlan(plan);
-    if (plan.modification_applied !== false && plan.date !== activePlan?.date) {
-      setFormState((prev) => ({ ...prev, date: plan.date }));
+    const dateChanged = plan.modification_applied !== false && plan.date !== activePlan?.date;
+    const budgetChanged = plan.max_budget !== undefined && plan.max_budget !== activePlan?.max_budget;
+    if (dateChanged || budgetChanged) {
+      setFormState((prev) => ({
+        ...prev,
+        date: dateChanged ? plan.date : prev.date,
+        budgetSlider: budgetChanged ? maxBudgetToSlider(plan.max_budget) : prev.budgetSlider,
+      }));
     }
     if (isNewPlan) {
       setActiveTab(getDefaultTabForPlan(plan));
@@ -348,7 +354,7 @@ function DeskApplicationContent() {
     }
     setModificationNotice(plan.modification_applied === false || !plan.items.length ? plan.voice_summary : null);
     setScreen("workspace");
-  }, [activePlan?.date, activePlan?.plan_id, activeTab, getDefaultTabForPlan, t.emptyPlanDescription]);
+  }, [activePlan?.date, activePlan?.max_budget, activePlan?.plan_id, activeTab, getDefaultTabForPlan, t.emptyPlanDescription]);
 
   const handleVoiceEventsFound = useCallback((events: Event[]) => {
     setSearchedEvents(events);

@@ -19,6 +19,7 @@ import { parseSpokenPlanDate } from "../utils/dateUtils";
 import { stripAccents } from "../utils/gdanskDistricts";
 import { detectPlanTabSwitchCommand } from "../utils/planTabCommand";
 import { readSpokenAge } from "../utils/spokenAge";
+import { extractUnlimitedBudget } from "../utils/spokenBudget";
 import { distanceForRadius, extractNotepadDistance, type NotepadDistance } from "../utils/spokenDistance";
 import {
   isSpokenExhibitionRequest, isSpokenPlaceAddition, isSpokenPlaceRequest, refersToAfterWalk,
@@ -369,24 +370,37 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     if (!update) return;
     const date = parseSpokenPlanDate(message);
     const age = readSpokenAge(message);
-    const parsed = extractNotepadDistance(message);
+    const budget = extractUnlimitedBudget(message);
+    const parsed = extractNotepadDistance(budget.interests);
     const interests = isSpokenPlaceRequest(parsed.interests) ? parsed.interests : undefined;
-    if (date || parsed.distance) {
-      flushSync(() => update({ date, age, interests, distance: parsed.distance }));
+    if (date || parsed.distance || budget.unlimited) {
+      flushSync(() => update({
+        date, age, interests, distance: parsed.distance, max_budget: budget.unlimited ? null : undefined,
+      }));
     } else if (age !== undefined || interests !== undefined) {
       update({ age, interests });
     }
   }, []);
 
   const updateNotepadFromTool = useCallback((params: Record<string, unknown>, draft: NotepadVoiceDraft) => {
-    const parsed = distanceFromTool(params, lastUserMessageRef.current, draft.interests);
+    const spokenBudget = extractUnlimitedBudget(lastUserMessageRef.current);
+    const draftBudget = extractUnlimitedBudget(draft.interests ?? "");
+    const toolBudget = params.max_budget;
+    const unlimited = spokenBudget.unlimited || draftBudget.unlimited || toolBudget === null ||
+      (typeof toolBudget === "string" && extractUnlimitedBudget(toolBudget).unlimited);
+    const parsed = distanceFromTool(params, spokenBudget.interests, draftBudget.interests);
+    const applied = {
+      ...draft, ...parsed,
+      interests: spokenBudget.unlimited && !spokenBudget.interests ? undefined : parsed.interests,
+      max_budget: unlimited ? null : draft.max_budget,
+    };
     const update = optionsRef.current.onNotepadDraftUpdated;
-    if (parsed.distance) {
-      flushSync(() => update?.({ ...draft, ...parsed }));
+    if (applied.distance || unlimited) {
+      flushSync(() => update?.(applied));
     } else {
-      update?.({ ...draft, ...parsed });
+      update?.(applied);
     }
-    return parsed;
+    return applied;
   }, []);
 
   const conversation = useConversation({
@@ -608,7 +622,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               "search_events",
               `Wpisano do notesu: ${[district, date, startTime && endTime ? `${startTime}–${endTime}` : startTime, applied.interests].filter(Boolean).join(", ") || (applied.distance ? "odległość od startu" : "kryteria")}`
             );
-            const result = "Wpisałem podane kryteria do notesu. Użyj submit_notepad, jeśli użytkownik poprosi o uruchomienie planowania.";
+            const result = applied.max_budget === null
+              ? "Ustawiłem w notesie budżet bez limitu (200+)."
+              : "Wpisałem podane kryteria do notesu. Użyj submit_notepad, jeśli użytkownik poprosi o uruchomienie planowania.";
             pushDebug("tool_result", "search_events (notepad)", result);
             return result;
           }
@@ -695,9 +711,11 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             const applied = updateNotepadFromTool(params, draft);
             pushAction(
               "build_day_plan",
-              `Wypełniono notes: ${[originDistrict, startTime && endTime ? `${startTime}–${endTime}` : startTime, maxBudget !== undefined ? `${maxBudget} zł` : undefined, applied.interests].filter(Boolean).join(", ") || (applied.distance ? "odległość od startu" : "parametry")}`
+              `Wypełniono notes: ${[originDistrict, startTime && endTime ? `${startTime}–${endTime}` : startTime, applied.max_budget === null ? "budżet bez limitu" : applied.max_budget !== undefined ? `${applied.max_budget} zł` : undefined, applied.interests].filter(Boolean).join(", ") || (applied.distance ? "odległość od startu" : "parametry")}`
             );
-            const result = "Wpisałem ustawienia do notesu. Przycisk „Zaplanuj swój dzień” lub narzędzie submit_notepad uruchamia planowanie.";
+            const result = applied.max_budget === null
+              ? "Ustawiłem w notesie budżet bez limitu (200+)."
+              : "Wpisałem ustawienia do notesu. Przycisk „Zaplanuj swój dzień” lub narzędzie submit_notepad uruchamia planowanie.";
             pushDebug("tool_result", "build_day_plan (notepad)", result);
             return result;
           }
@@ -786,7 +804,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               parseSpokenPlanDate(toolInstruction, undefined, true) ||
               parseSpokenPlanDate(`${toolInstruction} ${date}`, undefined, true)
             );
-            updateNotepadFromTool(params, {
+            const applied = updateNotepadFromTool(params, {
               origin_district: originDistrict,
               date,
               start_time: startTime,
@@ -798,7 +816,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               interests: onlyDate ? undefined : instruction,
             });
             pushAction("modify_day_plan", "Zaktualizowano pola w notesie");
-            const result = "Zaktualizowałem notes. Użyj submit_notepad, jeśli użytkownik poprosi o uruchomienie planowania.";
+            const result = applied.max_budget === null
+              ? "Ustawiłem w notesie budżet bez limitu (200+)."
+              : "Zaktualizowałem notes. Użyj submit_notepad, jeśli użytkownik poprosi o uruchomienie planowania.";
             pushDebug("tool_result", "modify_day_plan (notepad)", result);
             return result;
           }
