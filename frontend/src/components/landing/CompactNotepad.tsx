@@ -4,11 +4,13 @@ import {
   CalendarClock,
   CheckCircle2,
   Coins,
+  Compass,
   Sparkles,
   Stamp,
   UserRound,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
+import type { DistancePreference } from "../../types/api";
 import {
   addDaysIso,
   getWarsawTodayIso,
@@ -24,6 +26,7 @@ export interface NotepadFormState {
   budgetSlider: number; // 0..210, where 210 means unlimited (max_budget = null)
   selectedCategories: string[];
   customInterest: string;
+  distancePreference: DistancePreference;
 }
 
 export const INTEREST_CATEGORIES = [
@@ -623,6 +626,57 @@ export function CompactNotepad({
             <span>100 {t.currencyPln}</span>
             <span>150 {t.currencyPln}</span>
             <span>200+ {t.currencyPln}</span>
+          </div>
+        </section>
+
+        {/* Section 4: Distance Preference (Closer / Anywhere / Farther) */}
+        <section className="py-3">
+          <div className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-2">
+            <Compass
+              className="h-3.5 w-3.5 text-desk-accent shrink-0"
+              aria-hidden="true"
+            />
+            <span>{t.fieldDistanceLabel}</span>
+          </div>
+
+          <div
+            role="group"
+            aria-label={t.fieldDistanceLabel}
+            className="grid grid-cols-3 gap-1.5"
+          >
+            {(
+              [
+                { value: "closer", label: t.distanceCloser },
+                { value: "any", label: t.distanceAny },
+                { value: "farther", label: t.distanceFarther },
+              ] as const
+            ).map((option) => {
+              const active = formState.distancePreference === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() =>
+                    onChange((prev) => ({
+                      ...prev,
+                      distancePreference: option.value,
+                    }))
+                  }
+                  className={`px-2 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                    active
+                      ? highContrast
+                        ? "bg-amber-300 text-black border-2 border-black font-bold"
+                        : "bg-desk-stamp text-white border-desk-stamp"
+                      : highContrast
+                        ? "bg-white text-black border-black hover:bg-slate-100"
+                        : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
         </section>
       </div>

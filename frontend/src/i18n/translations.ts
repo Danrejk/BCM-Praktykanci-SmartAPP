@@ -73,6 +73,11 @@ export interface TranslationDictionary {
   budgetNoLimit: string;
   budgetUpTo: string;
 
+  fieldDistanceLabel: string;
+  distanceCloser: string;
+  distanceAny: string;
+  distanceFarther: string;
+
   fieldInterestsLabel: string;
   interestsCustomPlaceholder: string;
   interestMusic: string;
@@ -207,6 +212,7 @@ export interface TranslationDictionary {
   stripNotepadOpenButton: string;
   stripNotepadCloseButton: string;
   stripNotepadEditPrompt: string;
+  stripNotepadEditDetails: string;
   drawerHeading: string;
   drawerQuickCommandsHeading: string;
   cmdCloser: string;
@@ -322,6 +328,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     budgetFreeOnly: "0 zł (Tylko bezpłatne)",
     budgetNoLimit: "200+ zł (Bez limitu)",
     budgetUpTo: "do",
+
+    fieldDistanceLabel: "4. Odległość od startu",
+    distanceCloser: "Bliżej",
+    distanceAny: "Dowolnie",
+    distanceFarther: "Dalej",
 
     fieldInterestsLabel: "2. Co lubisz i na co masz ochotę?",
     interestsCustomPlaceholder: "Dopisz własne hasło, np. jazz, joga, ceramika...",
@@ -455,6 +466,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadOpenButton: "Otwórz korektę",
     stripNotepadCloseButton: "Schowaj kartkę",
     stripNotepadEditPrompt: "Zrób korektę",
+    stripNotepadEditDetails: "Edytuj szczegóły",
     drawerHeading: "Korekta planu dnia na żywo",
     drawerQuickCommandsHeading: "Szybkie komendy (1 kliknięcie)",
     cmdCloser: "Coś bliżej",
@@ -570,6 +582,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     budgetFreeOnly: "0 PLN (Free events only)",
     budgetNoLimit: "200+ PLN (No limit)",
     budgetUpTo: "up to",
+
+    fieldDistanceLabel: "4. Distance from start",
+    distanceCloser: "Closer",
+    distanceAny: "Anywhere",
+    distanceFarther: "Farther",
 
     fieldInterestsLabel: "2. Interests & mood",
     interestsCustomPlaceholder: "Add keywords, e.g. jazz, yoga, pottery...",
@@ -703,6 +720,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadOpenButton: "Open edits",
     stripNotepadCloseButton: "Hide sheet",
     stripNotepadEditPrompt: "Make changes",
+    stripNotepadEditDetails: "Edit details",
     drawerHeading: "Adjust your day plan live",
     drawerQuickCommandsHeading: "Quick commands (1-click)",
     cmdCloser: "Closer to me",
@@ -818,6 +836,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     budgetFreeOnly: "0 зл (Лише безкоштовні)",
     budgetNoLimit: "200+ зл (Без ліміту)",
     budgetUpTo: "до",
+
+    fieldDistanceLabel: "4. Відстань від старту",
+    distanceCloser: "Ближче",
+    distanceAny: "Будь-де",
+    distanceFarther: "Далі",
 
     fieldInterestsLabel: "2. Що вам подобається?",
     interestsCustomPlaceholder: "Додайте власні слова, напр. джаз, йога, кераміка...",
@@ -951,6 +974,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadOpenButton: "Відкрити зміни",
     stripNotepadCloseButton: "Сховати картку",
     stripNotepadEditPrompt: "Зробити зміни",
+    stripNotepadEditDetails: "Редагувати деталі",
     drawerHeading: "Коригування плану наживо",
     drawerQuickCommandsHeading: "Швидкі команди (1 клік)",
     cmdCloser: "Щось ближче",
@@ -1067,6 +1091,11 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     budgetFreeOnly: "0 zł (Blós za darmo)",
     budgetNoLimit: "200+ zł (Bez limitu)",
     budgetUpTo: "do",
+
+    fieldDistanceLabel: "4. Dalekòsc òd startu",
+    distanceCloser: "Blëżi",
+    distanceAny: "Dowòlno",
+    distanceFarther: "Dali",
 
     fieldInterestsLabel: "2. Co lubisz i na co môsz chãc?",
     interestsCustomPlaceholder: "Dopiszë swòje słowò, np. jazz, joga, ceramika...",
@@ -1200,6 +1229,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadOpenButton: "Òtemkni kòrektã",
     stripNotepadCloseButton: "Schòwôj kôrtkã",
     stripNotepadEditPrompt: "Zrób korektã",
+    stripNotepadEditDetails: "Editëjë detale",
     drawerHeading: "Kòrekta planu dnia na żëwò",
     drawerQuickCommandsHeading: "Chùtczé kòmendy (1 klëkniãcé)",
     cmdCloser: "Cos blëżi",

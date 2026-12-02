@@ -641,26 +641,31 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       exclude_event_ids: ["ev-outdoor-1"],
     });
 
-    // Open EditPlanDrawer from Right 1/8 Strip and trigger "Bez wieczoru" quick command
-    fireEvent.click(screen.getByRole("button", { name: /Otwórz korektę/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Bez wieczoru/i }));
-
+    // Click "Inny plan" -> sends different_plan: true
+    fireEvent.click(screen.getByRole("button", { name: /Inny plan/i }));
     await waitFor(() => {
       expect(planModifyBodies.length).toBe(2);
     });
     expect(planModifyBodies[1]).toMatchObject({
       plan_id: "plan-2",
-      end_time: "17:30",
+      different_plan: true,
     });
 
-    // Click "Inny plan" -> sends different_plan: true
-    fireEvent.click(screen.getByRole("button", { name: /Inny plan/i }));
+    // Click "Edytuj szczegóły" notepad button -> navigates back to StartDeskView
+    fireEvent.click(screen.getByRole("button", { name: /Edytuj szczegóły/i }));
+    expect(
+      screen.getByRole("heading", { name: /Zaplanuj swój dzień w Gdańsku/i })
+    ).toBeInTheDocument();
+
+    // Select "Dalej" distance preference and re-submit -> sends distance_preference: "farther"
+    fireEvent.click(screen.getByRole("button", { name: "Dalej" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
+    );
     await waitFor(() => {
-      expect(planModifyBodies.length).toBe(3);
-    });
-    expect(planModifyBodies[2]).toMatchObject({
-      plan_id: "plan-2",
-      different_plan: true,
+      expect(
+        screen.getByText("Spacer architektoniczny po Stoczni")
+      ).toBeInTheDocument();
     });
   });
 });

@@ -7,6 +7,7 @@
 
 export type UserMode = "standard" | "senior" | "family" | "en_ua";
 export type TransportMode = "transit" | "walk" | "bike" | "car";
+export type DistancePreference = "closer" | "any" | "farther";
 
 export interface AccessibilityInfo {
   step_free: boolean | null;
@@ -82,6 +83,7 @@ export interface PlanGenerateRequest {
   avoid_transfers?: boolean;
   accessibility_needed?: boolean;
   indoor_only?: boolean;
+  distance_preference?: DistancePreference;
 }
 
 export interface PlanModifyRequest {
@@ -89,6 +91,7 @@ export interface PlanModifyRequest {
   date?: string | null;
   different_plan?: boolean;
   closer?: boolean | null;
+  farther?: boolean | null;
   cheaper?: boolean | null;
   max_budget?: number | null;
   max_distance_km?: number | null;
