@@ -494,7 +494,7 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
     expect(await screen.findByText(/Powrót około 14:55/)).toBeInTheDocument();
-    expect(screen.getByText("Powrót do punktu startu", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("Powrót do punktu startu", { selector: "strong" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i }));
     expect(screen.getByText(/Powrót około 15:08/)).toBeInTheDocument();

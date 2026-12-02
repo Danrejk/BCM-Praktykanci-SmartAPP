@@ -190,3 +190,33 @@ async def test_elevenlabs_token_endpoint_and_key_safety(monkeypatch: pytest.Monk
     assert resp.agent_id == "agent_gdansk_123"
     assert resp.voices == {"senior": "voice_senior_abc"}
     assert secret_key not in serialized
+
+
+async def test_ztm_transit_avoids_straight_line_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services.external import transit, ztm_routes
+
+    # 1. Even in offline/test mode without CKAN shapes, ZTM connection uses intermediate stop polyline (> 2 pts)
+    conn = await ztm_routes.find_best_ztm_connection(
+        54.3156, 18.6012,  # Łostowice Świętokrzyska
+        54.3806, 18.5999,  # Galeria Bałtycka (tram 6 has multiple stops between)
+        stops=transit.FALLBACK_ZTM_STOPS,
+    )
+    assert conn is not None
+    assert len(conn.legs[0].coordinates) > 2
+
+    # 2. When no direct/1-transfer ZTM connection exists, build_transit_leg uses walk + road + walk OSRM segments
+    async def fake_osrm(mode, lat1, lng1, lat2, lng2, senior_mode=False, client=None):
+        mid_lat = (lat1 + lat2) / 2 + 0.001
+        mid_lng = (lng1 + lng2) / 2 + 0.001
+        return (5, 1.2, [(lat1, lng1), (mid_lat, mid_lng), (lat2, lng2)])
+
+    monkeypatch.setattr(transit, "_fetch_osrm_route", fake_osrm)
+    leg = await transit.build_transit_leg(
+        54.3318, 18.6152,  # Chełm Witosa
+        54.3735, 18.7290,  # Stogi Plaża
+        transport_mode="transit",
+        avoid_transfers=True,
+    )
+    assert leg.segments is not None
+    assert [s.mode for s in leg.segments] == ["walk", "bus", "walk"] or [s.mode for s in leg.segments] == ["walk", "tram", "walk"]
+    assert all(len(s.coordinates) >= 3 for s in leg.segments)

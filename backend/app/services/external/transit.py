@@ -453,6 +453,30 @@ async def build_transit_leg(
     dest_stop = find_nearest_ztm_stop(lat2, lng2, stops=stops)
     dur_min, dist_km = estimate_transit_fast(lat1, lng1, lat2, lng2, senior_mode=senior_mode)
 
+    walk1 = await _fetch_osrm_route(
+        "walk", lat1, lng1, origin_stop.lat, origin_stop.lng, senior_mode=senior_mode, client=client,
+    )
+    ride = await _fetch_osrm_route(
+        "car", origin_stop.lat, origin_stop.lng, dest_stop.lat, dest_stop.lng, senior_mode=senior_mode, client=client,
+    )
+    walk2 = await _fetch_osrm_route(
+        "walk", dest_stop.lat, dest_stop.lng, lat2, lng2, senior_mode=senior_mode, client=client,
+    )
+    w1_min, w1_km, w1_coords = walk1 or (
+        *estimate_transit_fast(lat1, lng1, origin_stop.lat, origin_stop.lng, senior_mode=senior_mode, transport_mode="walk"),
+        [(lat1, lng1), (origin_stop.lat, origin_stop.lng)],
+    )
+    ride_min, ride_km, ride_coords = ride or (
+        max(3, dur_min - w1_min),
+        round(haversine_km(origin_stop.lat, origin_stop.lng, dest_stop.lat, dest_stop.lng) * 1.3, 2),
+        [(origin_stop.lat, origin_stop.lng), (dest_stop.lat, dest_stop.lng)],
+    )
+    w2_min, w2_km, w2_coords = walk2 or (
+        *estimate_transit_fast(dest_stop.lat, dest_stop.lng, lat2, lng2, senior_mode=senior_mode, transport_mode="walk"),
+        [(dest_stop.lat, dest_stop.lng), (lat2, lng2)],
+    )
+    vehicle_mode: Literal["tram", "bus"] = "tram" if "TRAM" in origin_stop.stop_type else "bus"
+
     return TransitLeg(
         mode="transit",
         duration_min=dur_min,
@@ -462,13 +486,29 @@ async def build_transit_leg(
         stop_type=origin_stop.stop_type,
         segments=[
             RouteSegment(
-                mode="tram" if "TRAM" in origin_stop.stop_type else "bus",
+                mode="walk",
+                from_label="Start",
+                to_label=origin_stop.name,
+                duration_min=w1_min,
+                distance_km=w1_km,
+                coordinates=w1_coords,
+            ),
+            RouteSegment(
+                mode=vehicle_mode,
                 from_label=origin_stop.name,
                 to_label=dest_stop.name,
-                duration_min=dur_min,
-                distance_km=dist_km,
-                coordinates=[(lat1, lng1), (origin_stop.lat, origin_stop.lng), (dest_stop.lat, dest_stop.lng), (lat2, lng2)],
-            )
+                duration_min=ride_min,
+                distance_km=ride_km,
+                coordinates=ride_coords,
+            ),
+            RouteSegment(
+                mode="walk",
+                from_label=dest_stop.name,
+                to_label="Cel",
+                duration_min=w2_min,
+                distance_km=w2_km,
+                coordinates=w2_coords,
+            ),
         ],
         route_url=build_google_maps_url(lat1, lng1, lat2, lng2, mode="transit"),
     )
