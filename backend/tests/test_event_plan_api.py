@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,6 +20,113 @@ def example_event(event_id, start, end=None, price=None):
         price_pln=price, venue_name="Sala testowa", district="Wrzeszcz",
         lat=54.38, lng=18.61, source_name="Fixture", source_url=f"https://example.test/{event_id}",
     )
+
+
+@pytest.mark.parametrize(("command", "removed", "remaining"), [
+    ("Usuń pierwszy punkt", 1, ["second", "third"]),
+    ("Usuń drugi punkt", 2, ["first", "third"]),
+    ("Usuń punkt 3", 3, ["first", "second"]),
+])
+def test_delete_plan_stop_keeps_other_visits_and_rebuilds_one_leg(tmp_path, monkeypatch, command, removed, remaining):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+    origin = (54.38, 18.60)
+    events = [
+        example_event(event_id, start, end, price).model_copy(update={
+            "lat": 54.38, "lng": lng, "is_indoor": True,
+        })
+        for event_id, start, end, price, lng in [
+            ("first", "12:30", "13:00", 5, 18.61),
+            ("second", "13:20", "13:50", 10, 18.62),
+            ("third", "14:10", "14:40", 15, 18.63),
+        ]
+    ]
+    routes = []
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def route(*coords, **kwargs):
+        routes.append(coords)
+        return TransitLeg(mode="walk", duration_min=5, distance_km=0.5, route_url="https://example.test/route")
+
+    async def stalled_route(*coords, **kwargs):
+        routes.append(coords)
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(planner, "estimate_transit_fast", lambda *args, **kwargs: (5, 0.5))
+    monkeypatch.setattr(planner, "build_transit_leg", route)
+    with TestClient(app) as client:
+        db.upsert_events(events)
+        created = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz", "origin_lat": origin[0], "origin_lng": origin[1],
+            "start_time": "12:00", "end_time": "16:00", "transport_mode": "walk", "interests": "tylko wydarzenia",
+        })
+        assert created.status_code == 200
+        plan = created.json()
+        assert [item["event"]["id"] for item in plan["items"]] == ["first", "second", "third"]
+        routes.clear()
+        for preview in ((True, False) if removed == 2 else (False,)):
+            if removed == 2 and not preview:
+                monkeypatch.setattr(planner, "REMOVE_STOP_ROUTE_TIMEOUT_SECONDS", 0.01)
+                monkeypatch.setattr(planner, "build_transit_leg", stalled_route)
+            res = client.post("/api/plan/modify", json={
+                "plan_id": plan["plan_id"], "user_utterance": command,
+                "instruction": "Wymień punkt", "remove_item_order": 1 if removed == 2 else None,
+                "preview": preview,
+            })
+            assert res.status_code == 200
+            updated = res.json()
+            assert [item["event"]["id"] for item in updated["items"]] == remaining
+            assert [item["order"] for item in updated["items"]] == [1, 2]
+            assert [(item["scheduled_start"], item["scheduled_end_est"]) for item in updated["items"]] == [
+                (item["scheduled_start"], item["scheduled_end_est"])
+                for item in plan["items"] if item["event"]["id"] in remaining
+            ]
+            if not updated["modification_applied"]:
+                assert client.get(f"/api/plan/{plan['plan_id']}").json() == plan
+        assert updated["modification_applied"] is True
+        assert updated["voice_summary"].startswith(f"Usunąłem punkt {removed}")
+        assert updated["known_cost_sum_pln"] == 30 - events[removed - 1].price_pln
+        previous = events[removed - 2] if removed > 1 else None
+        following = events[removed] if removed < 3 else None
+        expected_route = (
+            *((previous.lat, previous.lng) if previous else origin),
+            *((following.lat, following.lng) if following else origin),
+        )
+        assert routes == [expected_route] * (2 if removed == 2 else 1)
+        if removed == 3:
+            assert updated["return_leg"]["arrival_time"] == "13:55"
+        else:
+            assert updated["return_leg"] == plan["return_leg"]
+        assert client.get(f"/api/plan/{plan['plan_id']}").json() == updated
+
+        if removed == 2:
+            assert updated["items"][1]["transit_from_prev"]["route_url"].startswith("https://www.google.com/maps/")
+            assert updated["items"][1]["transit_from_prev"]["departure_time"] == "13:00"
+            assert "Czas nowego odcinka jest szacunkowy." in updated["voice_summary"]
+            monkeypatch.setattr(planner, "build_transit_leg", route)
+            for count in (1, 0):
+                last = client.post("/api/plan/modify", json={
+                    "plan_id": plan["plan_id"], "instruction": "Usuń ostatni punkt",
+                }).json()
+                assert len(last["items"]) == count
+            assert last["modification_applied"] is True
+            assert last["return_leg"] is None
+            assert last["total_cost_pln"] == 0
+
+        if removed == 1:
+            saved = db.get_plan(plan["plan_id"])
+            rain = saved.response.model_copy(update={"plan_id": f"{plan['plan_id']}:rain"})
+            assert db.replace_plan(saved.model_copy(update={
+                "response": saved.response.model_copy(update={"rain_plan": rain}),
+            }))
+            result = client.post("/api/plan/modify", json={
+                "plan_id": plan["plan_id"], "instruction": "Usuń drugi punkt", "target_variant": "B",
+            }).json()
+            assert result["items"] == updated["items"]
+            assert [item["event"]["id"] for item in result["rain_plan"]["items"]] == ["second"]
+            assert result["rain_plan"]["return_leg"]["arrival_time"] == "13:55"
 
 
 @pytest.mark.parametrize(("query", "expected"), [
@@ -393,6 +502,80 @@ def test_add_cafe_retries_from_the_park_without_replacing_the_plan(tmp_path, mon
         ]
         assert client.get(f"/api/plan/{plan_id}").json() == updated
         assert db.get_plan(plan_id).pending_place_addition is None
+
+
+@pytest.mark.parametrize(("instruction", "retry"), [
+    ("Odpalę guzik. Może być wystawa.", "Rozszerz obszar poszukiwań."),
+    ("Z-zam-zamień ten drugi spacer na wystawę.", "Nie musisz być blisko mnie. Rozszerz obszar poszukiwań."),
+])
+def test_exhibition_edit_retries_without_replanning_the_walk(tmp_path, monkeypatch, instruction, retry):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+    park = Place(id="park", name="Park testowy", kind="park", lat=54.38, lng=18.61,
+                 source_url="https://example.test/park")
+    second_park = Place(id="second-park", name="Drugi park", kind="park", lat=54.38, lng=18.62,
+                        source_url="https://example.test/second-park")
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def route(*coords, transport_mode="walk", **kwargs):
+        return TransitLeg(mode=transport_mode, duration_min=10, distance_km=1, route_url="https://example.test/route")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(planner, "build_transit_leg", route)
+    monkeypatch.setattr(place_itinerary, "build_transit_leg", route)
+    monkeypatch.setattr(place_itinerary, "list_places", lambda: [park, second_park])
+    with TestClient(app) as client:
+        db.upsert_events([
+            example_event("lecture", "11:00", "19:00", 0).model_copy(update={
+                "title": "Wykład o malarstwie", "category": "kultura", "is_indoor": True,
+            }),
+            example_event("exhibition", "10:00", "20:00", 0).model_copy(update={
+                "title": "Wystawa malarstwa", "category": "kultura", "is_indoor": True, "lat": 54.32,
+            }),
+        ])
+        plan = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz", "origin_lat": 54.38, "origin_lng": 18.61,
+            "start_time": "12:00", "end_time": "16:00", "interests": "park", "transport_mode": "car",
+        }).json()
+        plan_id = plan["plan_id"]
+        nearby_request = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "max_distance_km": 2,
+        })
+        assert nearby_request.status_code == 200
+        plan = nearby_request.json()
+        if "drugi spacer" in instruction:
+            plan = client.post("/api/plan/modify", json={"plan_id": plan_id, "instruction": "Dodaj park"}).json()
+            assert [item["event"]["id"] for item in plan["items"]] == [park.id, second_park.id]
+
+        rejected = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "user_utterance": instruction, "instruction": "Dodaj park po spacerze",
+        }).json()
+        assert rejected["modification_applied"] is False
+        assert "Nie znalazłem wystawy w promieniu 2 km" in rejected["voice_summary"]
+        assert rejected["items"] == plan["items"]
+        assert client.get(f"/api/plan/{plan_id}").json() == plan
+
+        preview = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "user_utterance": retry, "preview": True,
+        }).json()
+        assert preview["modification_applied"] is False
+        assert [item["event"]["id"] for item in preview["items"]] == [park.id, "exhibition"]
+        assert client.get(f"/api/plan/{plan_id}").json() == plan
+
+        result = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "user_utterance": retry, "instruction": "Dodaj wystawę po spacerze",
+            "closer": True,
+        }).json()
+        assert result["modification_applied"] is True
+        assert result["items"][0] == plan["items"][0]
+        assert [item["event"]["id"] for item in result["items"]] == [park.id, "exhibition"]
+        assert result["items"][1]["scheduled_start"] == "13:05"
+        assert result["items"][1]["transit_from_prev"]["mode"] == "car"
+        assert result["return_leg"]["arrival_time"] == "14:45"
+        saved = db.get_plan(plan_id)
+        assert saved.modifiers.max_distance_km == 2
+        assert saved.pending_exhibition_edit is None
 
 
 @pytest.mark.parametrize("add_cafe", [

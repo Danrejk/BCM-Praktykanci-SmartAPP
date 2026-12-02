@@ -20,6 +20,7 @@ _KINDS: dict[PlaceKind, re.Pattern[str]] = {
     "cafe": re.compile(r"\b(?:kawiarni\w*|cukierni\w*|kaw[aey])\b"),
     "museum": re.compile(r"\bmuze\w*\b"),
 }
+_EXHIBITION = re.compile(r"\b(?:wystaw(?:a|y|e|ie|ach|ami|om)?|exhibitions?)\b|\bвистав\w*")
 _EVENT = re.compile(r"\b(?:koncert\w*|warsztat\w*|spektakl\w*|zorganizowan\w+ spacer\w*)\b")
 _NO_EVENTS = re.compile(
     r"\b(?:bez|zadn\w*|nie chce(?:\s+(?:uczestniczyc|brac udzialu|isc)\s+(?:w|na))?|"
@@ -46,13 +47,21 @@ _OPENING_RULE = re.compile(
 
 def place_intent(query: str | None) -> PlaceKind | None:
     text = normalized(query or "")
-    if _EVENTS_ONLY.search(text) or (_EVENT.search(text) and not _NO_EVENTS.search(text)):
+    if _EVENTS_ONLY.search(text) or ((_EVENT.search(text) or exhibition_intent(text)) and not _NO_EVENTS.search(text)):
         return None
     for kind, pattern in _KINDS.items():
         match = pattern.search(text)
         if match and not re.search(r"\b(?:bez|nie chce(?: isc)?(?: do| na)?|nie do)\s+$", text[:match.start()]):
             return kind
     return None
+
+
+def exhibition_intent(query: str | None) -> bool:
+    text = normalized(query or "")
+    return any(
+        not re.search(r"\b(?:bez|nie chce(?: isc)?(?: na)?)\s+$", text[:match.start()])
+        for match in _EXHIBITION.finditer(text)
+    )
 
 
 def events_only_intent(query: str | None) -> bool:

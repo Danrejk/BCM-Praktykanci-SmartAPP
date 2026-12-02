@@ -43,6 +43,7 @@ _NEARBY = re.compile(
 _WIDER = re.compile(
     r"\b(?:daleko|dalej od (?:mnie|startu)|moze byc dalej|szersz\w* (?:obszar|promien)|farther away)\b"
 )
+_EXPAND_AREA = re.compile(r"\b(?:rozszerz\w*|powieksz\w*|zwieksz\w*)\s+(?:obszar|promien)\b")
 _MEDIUM = re.compile(
     r"\b(?:srednio blisko|sredni\w* (?:odleglosc\w*|promien)|troche dalej|posrodku|po srodku)\b"
 )
@@ -55,6 +56,7 @@ _IGNORE_BUDGET = re.compile(
 )
 _IGNORE_DISTANCE = re.compile(
     r"\b(?:najblizsz\w*|nearest|bez limitu odleglosci|bez limitu promienia"
+    r"|nie (?:musi\w*|trzeba) (?:byc )?blisko(?: mnie)?"
     r"|(?:olej|pomin|zignoruj|ignore)\s+(?:the\s+)?(?:kilometr\w*|odleglosc|promien|distance))\b"
 )
 
@@ -95,10 +97,14 @@ def parse_distance_preference(text: str) -> tuple[bool, float] | None:
     radius = _RADIUS.search(norm)
     if radius:
         distance = float(radius[1].replace(",", "."))
-        return nearby or distance <= NEARBY_RADIUS_KM, distance
+        return distance <= NEARBY_RADIUS_KM, distance
     if spoken := _SPOKEN_RADIUS.search(norm):
         distance = _RADIUS_NUMBERS.get(spoken[1], 1.0)
-        return nearby or distance <= NEARBY_RADIUS_KM, distance
+        return distance <= NEARBY_RADIUS_KM, distance
+    if _EXPAND_AREA.search(norm):
+        return False, WIDER_RADIUS_KM
+    if ignores_distance(norm):
+        return None
     if nearby:
         return True, NEARBY_RADIUS_KM
     if medium:

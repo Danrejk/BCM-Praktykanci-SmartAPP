@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ConversationProvider } from "@elevenlabs/react";
 import {
   buildInterestsQuery,
+  BUDGET_UNLIMITED_STEP,
   INTEREST_CATEGORIES,
   isTimeWindowValid,
   maxBudgetToSlider,
@@ -81,7 +83,7 @@ function DeskApplicationContent() {
 
   const [activePlan, setActivePlan] = useState<DayPlanResponse | null>(null);
   const [activeTab, setActiveTab] = useState<PlanTabVariant>("A");
-  const planGeneration = useRef<Promise<string> | null>(null);
+  const planGeneration = useRef<{ controller: AbortController; result: Promise<string> } | null>(null);
   const activePlanId = activePlan?.plan_id;
   useEffect(() => {
     if (screen !== "workspace" || !activePlanId || isUiMockEnabled()) return;
@@ -251,6 +253,29 @@ function DeskApplicationContent() {
     [updateProfile]
   );
 
+  const resetNotepadByVoice = useCallback(() => {
+    planGeneration.current?.controller.abort();
+    planGeneration.current = null;
+    // The agent can submit the notepad immediately after resetting it.
+    flushSync(() => {
+      setFormState({
+        date: getWarsawTodayIso(),
+        startTime: "00:00",
+        endTime: "23:59",
+        budgetSlider: BUDGET_UNLIMITED_STEP,
+        selectedCategories: [],
+        customInterest: "",
+        distancePreference: "any",
+      });
+      if (profile.indoorOnly) updateProfile({ indoorOnly: false });
+      setVoiceFilledBanner(false);
+      setHighlightedFields(new Set());
+      setApiStatus(null);
+      setScreen("start");
+    });
+    return "Wyczyściłem filtry notesu. Ustawiłem dzisiejszy dzień od 00:00 do 23:59, bez limitu budżetu i odległości.";
+  }, [profile.indoorOnly, updateProfile]);
+
   const getDefaultTabForPlan = useCallback((plan: DayPlanResponse): PlanTabVariant => {
     const hasRain = Boolean(plan.rain_plan && plan.rain_plan.items.length > 0);
     return plan.weather.will_rain && hasRain ? "B" : "A";
@@ -300,7 +325,7 @@ function DeskApplicationContent() {
   );
 
   const handleVoicePlanUpdated = useCallback((plan: DayPlanResponse) => {
-    if (!plan.items || plan.items.length === 0) {
+    if (plan.items.length === 0 && (plan.plan_id !== activePlan?.plan_id || plan.modification_applied === false)) {
       setModificationNotice(t.emptyPlanDescription);
       return;
     }
@@ -342,9 +367,9 @@ function DeskApplicationContent() {
             `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
         )
         .join("; ");
-      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, wariant=Plan ${activeTab}, język=${language}, data=${visiblePlan.date}). Start: ${visiblePlan.origin_district}, ${visiblePlan.start_time}-${visiblePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Przy dodawaniu miejsca użyj modify_day_plan i opisz, po którym punkcie je wstawić (np. „Dodaj kawiarnię po parku”). Polecenia „olej budżet”, „w promieniu kilometra” i „najbliższa” również przekazuj przez modify_day_plan, by ponowić próbę dodania miejsca z nowymi warunkami. Przekaż wynik narzędzia bez dopowiadania przyczyn. ${guidance}`;
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, wariant=Plan ${activeTab}, język=${language}, data=${visiblePlan.date}). Start: ${visiblePlan.origin_district}, ${visiblePlan.start_time}-${visiblePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Przy dodawaniu miejsca użyj modify_day_plan i opisz, po którym punkcie je wstawić (np. „Dodaj kawiarnię po parku”). Aby usunąć punkt, wywołaj raz modify_day_plan z instruction „Usuń punkt N” i remove_item_order równym numerowi widocznego punktu. Poczekaj na wynik narzędzia, a następnie przekaż jego podsumowanie. Polecenia „olej budżet”, „w promieniu kilometra” i „najbliższa” również przekazuj przez modify_day_plan, by ponowić próbę dodania miejsca z nowymi warunkami. ${guidance}`;
     }
-    return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${profile.originDistrict}", wiek=${profile.age}, z_dziecmi=${profile.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", transport=${profile.transportMode}, ma_bilet=${profile.hasTransitPass}, znizka_pct=${profile.transitDiscountPct}, bez_przesiadek=${profile.avoidTransfers}, bez_barier=${profile.accessibilityNeeded}, pod_dachem=${profile.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Prośbę o coś blisko, dalej lub promień w kilometrach zachowaj w polu interests. ${guidance}`;
+    return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${profile.originDistrict}", wiek=${profile.age}, z_dziecmi=${profile.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", transport=${profile.transportMode}, ma_bilet=${profile.hasTransitPass}, znizka_pct=${profile.transitDiscountPct}, bez_przesiadek=${profile.avoidTransfers}, bez_barier=${profile.accessibilityNeeded}, pod_dachem=${profile.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Przy resecie użyj modify_day_plan z instruction „Wyczyść filtry notesu” i przekaż wynik. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Prośbę o coś blisko, dalej lub promień w kilometrach zachowaj w polu interests. ${guidance}`;
   }, [activePlan, activeTab, formState, language, profile, screen]);
 
   const buildGeneratePayload = useCallback((): PlanGenerateRequest => {
@@ -372,7 +397,7 @@ function DeskApplicationContent() {
     };
   }, [formState, profile, userMode]);
 
-  const generatePlanFromNotepad = useCallback(async () => {
+  const generatePlanFromNotepad = useCallback(async (signal: AbortSignal) => {
     setScreen("loading");
     setApiStatus(null);
     setModificationNotice(null);
@@ -383,7 +408,8 @@ function DeskApplicationContent() {
 
     try {
       const payload = buildGeneratePayload();
-      const plan = await generateDayPlan(payload);
+      const plan = await generateDayPlan(payload, signal);
+      if (signal.aborted) return "Przerwałem planowanie i wyczyściłem filtry notesu.";
 
       if (!plan.items || plan.items.length === 0) {
         setActivePlan(null);
@@ -397,6 +423,7 @@ function DeskApplicationContent() {
       setScreen("workspace");
       return "Otworzyłem mapę z gotowym planem dnia.";
     } catch (err: unknown) {
+      if (signal.aborted) return "Przerwałem planowanie i wyczyściłem filtry notesu.";
       const msg = err instanceof Error ? err.message : null;
       setActivePlan(null);
       setApiStatus({ kind: "error", detail: msg });
@@ -406,16 +433,17 @@ function DeskApplicationContent() {
   }, [buildGeneratePayload, getDefaultTabForPlan]);
 
   const submitGeneratePlan = useCallback(() => {
-    if (planGeneration.current) return planGeneration.current;
-    const request = generatePlanFromNotepad().finally(() => {
-      planGeneration.current = null;
+    if (planGeneration.current) return planGeneration.current.result;
+    const controller = new AbortController();
+    const result = generatePlanFromNotepad(controller.signal).finally(() => {
+      if (planGeneration.current?.controller === controller) planGeneration.current = null;
     });
-    planGeneration.current = request;
-    return request;
+    planGeneration.current = { controller, result };
+    return result;
   }, [generatePlanFromNotepad]);
 
   const submitNotepadByVoice = useCallback(async () => {
-    if (planGeneration.current) return planGeneration.current;
+    if (planGeneration.current) return planGeneration.current.result;
     if (screen === "workspace") return "Mapa z planem jest już otwarta.";
     if (screen !== "start") return "Wróć do notesu, żeby uruchomić planowanie.";
     if (!isTimeWindowValid(formState.startTime, formState.endTime)) {
@@ -426,10 +454,12 @@ function DeskApplicationContent() {
 
   const voice = useVoiceAssistant({
     activePlanId: activePlanId ?? null,
+    activePlanVariant: activeTab,
     interactionStage: screen === "workspace" ? "workspace" : "notepad",
     uiLanguage: language,
     contextSnapshot,
     onNotepadDraftUpdated: handleNotepadVoiceDraft,
+    onResetNotepad: resetNotepadByVoice,
     onSubmitNotepad: submitNotepadByVoice,
     onPlanUpdated: handleVoicePlanUpdated,
     onEventsFound: handleVoiceEventsFound,

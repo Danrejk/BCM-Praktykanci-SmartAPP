@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
@@ -11,6 +12,7 @@ from app.schemas import (
     DayPlanResponse,
     Event,
     EventSearchRequest,
+    ExhibitionEdit,
     PlaceAddition,
     PlanGenerateRequest,
     PlanItem,
@@ -30,7 +32,10 @@ from app.services.external.geocoding import (
     resolve_district_coords,
 )
 from app.services.external.intent_service import MEDIUM_RADIUS_KM
-from app.services.external.transit import build_transit_leg, estimate_transit_fast, schedule_return_leg
+from app.services.external.transit import (
+    SENIOR_WALK_THRESHOLD_KM, WALK_THRESHOLD_KM, build_google_maps_url, build_transit_leg,
+    estimate_transit_fast, schedule_return_leg,
+)
 from app.services.external.weather import get_weather_for_window
 from app.services.place_itinerary import (
     events_only_intent, fit_place_visit, place_intent, places_only_intent, schedule_place, schedule_place_after,
@@ -41,6 +46,7 @@ _FLEXIBLE_KEYWORDS = ("wystaw", "ekspozycj", "galeri", "jarmark", "targi")
 ZTM_SINGLE_TICKET_PLN = 4.80
 ZTM_DAY_TICKET_PLN = 22.00
 CAR_FUEL_PLN_PER_KM = 0.55
+REMOVE_STOP_ROUTE_TIMEOUT_SECONDS = 2.0
 
 
 def _estimate_chain_transport_cost(
@@ -458,6 +464,198 @@ async def add_place_to_plan(
         "has_unknown_prices": unknown_prices, "transport_advisory": advisory, "suggested_mode": suggested,
         "modification_applied": True, "voice_summary": summary,
     })
+
+
+async def remove_plan_stop(
+    request: PlanGenerateRequest, plan: DayPlanResponse, index: int,
+) -> DayPlanResponse | str:
+    removed = plan.items[index]
+    items = plan.items[:index] + plan.items[index + 1:]
+    origin = (plan.origin_lat, plan.origin_lng)
+    mode = plan.transport_mode
+    senior = request.user_mode == "senior"
+    return_leg = plan.return_leg if items else None
+    estimated_route = False
+    if items:
+        lower, upper = catalog.local_window(plan.date, plan.start_time, plan.end_time)
+        previous = items[index - 1] if index else None
+        following = items[index] if index < len(items) else None
+        start = (previous.event.lat, previous.event.lng) if previous else origin
+        end = (following.event.lat, following.event.lng) if following else origin
+        try:
+            leg = await asyncio.wait_for(build_transit_leg(
+                *start, *end, senior_mode=senior, transport_mode=mode,
+                avoid_transfers=request.avoid_transfers, route_date=plan.date,
+            ), timeout=REMOVE_STOP_ROUTE_TIMEOUT_SECONDS)
+        except TimeoutError:
+            estimated_route = True
+            threshold = SENIOR_WALK_THRESHOLD_KM if senior else WALK_THRESHOLD_KM
+            estimated_mode = "walk" if mode == "transit" and haversine_km(*start, *end) * 1.28 <= threshold else mode
+            minutes, distance = estimate_transit_fast(
+                *start, *end, senior_mode=senior, transport_mode=estimated_mode,
+                avoid_transfers=request.avoid_transfers,
+            )
+            leg = TransitLeg(
+                mode=estimated_mode, duration_min=minutes, distance_km=distance,
+                route_url=build_google_maps_url(*start, *end, mode=estimated_mode),
+            )
+        travel = timedelta(minutes=leg.duration_min)
+        departure = db.event_datetime(f"{plan.date}T{previous.scheduled_end_est}:00") if previous else lower
+        if following:
+            visit = db.event_datetime(f"{plan.date}T{following.scheduled_start}:00")
+            if not previous:
+                departure = max(lower - timedelta(minutes=25), visit - travel)
+            if departure + travel > visit:
+                return f"Po usunięciu punktu nie zdążysz na „{following.event.title}”. Plan pozostał bez zmian."
+            items[index] = following.model_copy(update={
+                "transit_from_prev": leg.model_copy(update={"departure_time": departure.strftime("%H:%M")}),
+                "break_before_min": int((visit - departure - travel).total_seconds() // 60),
+            })
+        else:
+            return_leg = schedule_return_leg(leg, departure, upper)
+            if return_leg is None:
+                return "Powrót po usunięciu punktu nie mieści się w godzinach planu. Plan pozostał bez zmian."
+    items[index:] = [
+        item.model_copy(update={"order": order})
+        for order, item in enumerate(items[index:], start=index + 1)
+    ]
+    prices = [catalog.known_price(item.event) for item in items]
+    transport_cost = _estimate_transport_cost(
+        mode, items, origin, request.age, request.has_transit_pass, request.transit_discount_pct,
+    )
+    known_cost = round(sum(price for price in prices if price is not None) + transport_cost, 2)
+    unknown_prices = None in prices
+    distance = sum(item.transit_from_prev.distance_km for item in items if item.transit_from_prev)
+    if return_leg:
+        distance += return_leg.distance_km
+    advisory, suggested = _compute_advisory(mode, plan.weather, senior, request.accessibility_needed, distance)
+    summary = f"Usunąłem punkt {removed.order}: „{removed.event.title}”."
+    summary += " Zaktualizowałem trasę na mapie." if items else " W tym wariancie planu nie ma już punktów."
+    if estimated_route:
+        summary += " Czas nowego odcinka jest szacunkowy."
+    return plan.model_copy(update={
+        "items": items, "return_leg": return_leg,
+        "transport_cost_pln": transport_cost, "known_cost_sum_pln": known_cost,
+        "total_cost_pln": None if unknown_prices else known_cost, "has_unknown_prices": unknown_prices,
+        "transport_advisory": advisory if items else None, "suggested_mode": suggested if items else None,
+        "modification_applied": True, "voice_summary": summary,
+    })
+
+
+async def edit_exhibition_in_plan(
+    request: PlanGenerateRequest,
+    plan: DayPlanResponse,
+    edit: ExhibitionEdit,
+    excluded_event_ids: set[str],
+) -> tuple[DayPlanResponse, PlanItem] | str:
+    reference = next((i for i, item in enumerate(plan.items) if item.event.id == edit.reference_event_id), None)
+    if reference is None:
+        return "Nie widzę już w planie punktu, od którego mam szukać wystawy."
+    index = reference if edit.replace else reference + 1
+    before = plan.items[:index]
+    after = plan.items[index + int(edit.replace):]
+    origin = (plan.origin_lat, plan.origin_lng)
+    previous = before[-1] if before else None
+    following = after[0] if after else None
+    start_point = (previous.event.lat, previous.event.lng) if previous else origin
+    end_point = (following.event.lat, following.event.lng) if following else origin
+    lower, upper = catalog.local_window(plan.date, plan.start_time, plan.end_time)
+    departure = db.event_datetime(f"{plan.date}T{previous.scheduled_end_est}:00") if previous else lower
+    deadline = db.event_datetime(f"{plan.date}T{following.scheduled_start}:00") if following else upper
+    earliest, latest = catalog.local_window(plan.date, edit.not_before, edit.finish_by)
+    mode = plan.transport_mode
+    route_options = {
+        "transport_mode": mode, "senior_mode": request.user_mode == "senior",
+        "avoid_transfers": request.avoid_transfers, "route_date": plan.date,
+    }
+
+    preferences = EventPreferences.parse("wystawa")
+    excluded = excluded_event_ids | {item.event.id for item in plan.items}
+    day_start, day_end = catalog.local_window(plan.date, None, None)
+    candidates = []
+    for event in catalog.matching_events(EventSearchRequest(
+        max_budget=request.max_budget, indoor_only=request.indoor_only,
+        accessibility_needed=request.accessibility_needed,
+    ), day_start, day_end):
+        if event.id in excluded or preferences.match(event.title, event.category) is None:
+            continue
+        distance = haversine_km(*start_point, event.lat, event.lng)
+        if edit.max_distance_km is None or distance <= edit.max_distance_km:
+            candidates.append((distance, event.id, event))
+    if not candidates:
+        area = f" w promieniu {edit.max_distance_km:g} km" if edit.max_distance_km is not None else ""
+        return f"Nie znalazłem wystawy{area} w katalogu dla tej daty i filtrów."
+
+    prices = [catalog.known_price(item.event) for item in before + after]
+    retained_cost = sum(price for price in prices if price is not None)
+    for _, _, event in sorted(candidates):
+        opens = db.event_datetime(event.start_time)
+        closes = db.event_datetime(event.end_time) if event.end_time else deadline
+        if min(closes, deadline, latest) - max(opens, earliest, departure) < timedelta(minutes=30):
+            continue
+        point = (event.lat, event.lng)
+        inbound = await build_transit_leg(*start_point, *point, **route_options)
+        onward = await build_transit_leg(*point, *end_point, **route_options)
+        if mode == "transit" and request.avoid_transfers and any(
+            leg.mode != "walk" and leg.distance_km > 5.5 for leg in (inbound, onward)
+        ):
+            continue
+        arrival = departure + timedelta(minutes=inbound.duration_min)
+        start = max(arrival, opens, earliest)
+        end = min(
+            closes, latest, deadline - timedelta(minutes=onward.duration_min),
+            start + timedelta(minutes=max(30, event.estimated_duration_min or 90)),
+        )
+        if end - start < timedelta(minutes=30):
+            continue
+        visit = PlanItem(
+            order=index + 1, scheduled_start=start.strftime("%H:%M"), scheduled_end_est=end.strftime("%H:%M"),
+            event=event.model_copy(update={"distance_km": round(haversine_km(*origin, *point), 2)}),
+            transit_from_prev=inbound.model_copy(update={"departure_time": departure.strftime("%H:%M")}),
+            break_before_min=int((start - arrival).total_seconds() // 60),
+        )
+        new_items = [*before, visit, *after]
+        onward = onward.model_copy(update={"departure_time": end.strftime("%H:%M")})
+        return_leg = plan.return_leg
+        if following:
+            gap = int((deadline - end).total_seconds() // 60)
+            new_items[index + 1] = following.model_copy(update={
+                "transit_from_prev": onward, "break_before_min": gap - onward.duration_min,
+            })
+        else:
+            return_leg = schedule_return_leg(onward, end, upper)
+            if return_leg is None:
+                continue
+            if previous and previous.backup_return_leg is not None:
+                new_items[index - 1] = previous.model_copy(update={"backup_return_leg": None})
+        transport_cost = _estimate_transport_cost(
+            mode, new_items, origin, request.age, request.has_transit_pass, request.transit_discount_pct,
+        )
+        price = catalog.known_price(event)
+        known_cost = round(retained_cost + (price or 0) + transport_cost, 2)
+        if request.max_budget is not None and known_cost > request.max_budget:
+            continue
+        new_items = [
+            item if item.order == order else item.model_copy(update={"order": order})
+            for order, item in enumerate(new_items, start=1)
+        ]
+        unknown_prices = price is None or None in prices
+        distance = sum(item.transit_from_prev.distance_km for item in new_items if item.transit_from_prev)
+        if return_leg:
+            distance += return_leg.distance_km
+        advisory, suggested = _compute_advisory(
+            mode, plan.weather, request.user_mode == "senior", request.accessibility_needed, distance,
+        )
+        action = "Wymieniłem punkt planu." if edit.replace else "Dodałem wystawę do planu."
+        details = f"{event.title} w {event.venue_name}, od {visit.scheduled_start} do {visit.scheduled_end_est}."
+        return plan.model_copy(update={
+            "items": new_items, "return_leg": return_leg, "max_budget": request.max_budget,
+            "transport_cost_pln": transport_cost, "known_cost_sum_pln": known_cost,
+            "total_cost_pln": None if unknown_prices else known_cost, "has_unknown_prices": unknown_prices,
+            "transport_advisory": advisory, "suggested_mode": suggested,
+            "modification_applied": True, "voice_summary": f"{action} {details}",
+        }), visit
+    return "Znalazłem wystawy w katalogu, ale dojazd, wizyta i dalsza trasa nie mieszczą się w godzinach lub budżecie planu."
 
 
 async def build_plan(

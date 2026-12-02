@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayPlanResponse, ReturnLeg } from "../types/api";
+import { getWarsawTodayIso } from "../utils/dateUtils";
 
 interface CapturedConversationConfig {
   onConnect?: () => void;
@@ -432,6 +433,68 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     });
   });
 
+  it.each([false, true])("submits a clean notepad after a spoken reset (same turn: %s)", async (sameTurn) => {
+    const plan = createSamplePlanResponse();
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") {
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json(requests.length === 1 ? { ...plan, items: [] } : plan);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    const previous = {
+      origin_district: "Kołobrzeska", date: "2027-01-09", start_time: "18:00", end_time: "20:00",
+      max_budget: 50, interests: "sport, mecz", indoor_only: true,
+    };
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({
+        source: "user", message: "W sobotę wieczorem mam ochotę na mecz.",
+      });
+      await latestConversationConfig?.clientTools?.build_day_plan(previous);
+    });
+    expect(screen.getByLabelText("Od")).toHaveValue("18:00");
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]).toMatchObject({ date: previous.date, interests: expect.stringContaining("mecz") });
+
+    const launchCommand = "Uruchom plan i weź mi pokaż, ee, wszystkie dostępne eventy.";
+    await act(async () => {
+      const reset = "Dobra, wyczyść, wyczyść-- z-zresetuj moje wybory";
+      latestConversationConfig?.onMessage?.({
+        source: "user",
+        message: sameTurn ? `${reset} i uruchom plan.` :
+          `${reset} i po prostu pokaż mi wszystkie dostępne rzeczy.`,
+      });
+      const reply = await latestConversationConfig?.clientTools?.search_events({
+        query: "mecz", category: "sport", date: previous.date, start_time: previous.start_time,
+      });
+      expect(reply).toMatch(sameTurn ? /Otworzyłem mapę/i : /Wyczyściłem filtry/i);
+    });
+    if (!sameTurn) {
+      expect(requests).toHaveLength(1);
+      expect(screen.getByLabelText("Od")).toHaveValue("00:00");
+      expect(screen.getByLabelText("Do")).toHaveValue("23:59");
+      await act(async () => {
+        latestConversationConfig?.onMessage?.({ source: "user", message: launchCommand });
+        const reply = await latestConversationConfig?.clientTools?.build_day_plan(previous);
+        expect(reply).toMatch(/Otworzyłem mapę/i);
+      });
+    }
+
+    expect(await screen.findByText(plan.items[0].event.title)).toBeInTheDocument();
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toMatchObject({
+      origin_district: previous.origin_district, date: getWarsawTodayIso(),
+      start_time: "00:00", end_time: "23:59", interests: null, max_budget: null,
+      distance_preference: "any", indoor_only: false,
+    });
+  });
+
   it("keeps the notepad open when the voice tool tries to submit invalid hours", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch")
       .mockResolvedValue(Response.json(createSamplePlanResponse().weather));
@@ -536,6 +599,92 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       await latestConversationConfig?.clientTools?.modify_day_plan({ instruction: "Poszukaj ponownie" });
     });
     expect(emitted[1]).toMatchObject({ instruction: "Poszukaj ponownie", user_utterance: "Olej budżet." });
+  });
+
+  it("uses the requested exhibition even when the voice agent supplies a park", async () => {
+    const plan = createSamplePlanResponse();
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") return Response.json(plan);
+      if (url === "/api/plan/modify") {
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json({ ...plan, voice_summary: "Do planu pasuje wystawa malarstwa." });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await screen.findByText(plan.items[0].event.title);
+
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({
+        source: "user", message: "Mam ochotę na coś po spacerze. Zaproponuj mi coś.",
+      });
+      await latestConversationConfig?.clientTools?.search_events({ query: "wystawa" });
+    });
+    expect(requests[0]).toMatchObject({ preview: true, instruction: "wystawa po spacerze" });
+
+    const acceptance = "Odpalę guzik. Może być wystawa.";
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: acceptance });
+      await latestConversationConfig?.clientTools?.search_events({ query: "park" });
+    });
+    expect(requests[1]).toMatchObject({ preview: false, instruction: acceptance, user_utterance: acceptance });
+
+    const replacement = "Z-zam-zamień ten drugi spacer na wystawę.";
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: replacement });
+      await latestConversationConfig?.clientTools?.modify_day_plan({ instruction: "Wymień drugi spacer" });
+    });
+    expect(requests[2]).toMatchObject({ instruction: replacement, user_utterance: replacement });
+  });
+
+  it("confirms a voice removal from the saved plan and applies a retried tool call only once", async () => {
+    const plan = createSamplePlanResponse();
+    const [first, second] = plan.items;
+    const removed = { ...plan, items: [first], modification_applied: true, voice_summary: "Usunąłem punkt 2." };
+    const empty = { ...removed, items: [], return_leg: null, voice_summary: "Usunąłem ostatni punkt." };
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") return Response.json(plan);
+      if (url === "/api/plan/modify") {
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json(requests.length === 1 ? removed : empty);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await screen.findByText(second.event.title);
+    const command = "Usuń drugi punkt";
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: command });
+      const modify = latestConversationConfig!.clientTools!.modify_day_plan;
+      const results = await Promise.all([
+        modify({ instruction: "Wymień punkt", remove_item_order: 2, different_plan: true }),
+        modify({ instruction: "Usuń punkt 2", remove_item_order: 2 }),
+      ]);
+      expect(results).toEqual([removed.voice_summary, removed.voice_summary]);
+    });
+    expect(requests).toEqual([{
+      plan_id: plan.plan_id, target_variant: "A", instruction: command, user_utterance: command,
+      remove_item_order: 2,
+    }]);
+    expect(screen.getByText(first.event.title)).toBeInTheDocument();
+    expect(screen.queryByText(second.event.title)).not.toBeInTheDocument();
+
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: "Usuń ostatni punkt" });
+      expect(await latestConversationConfig?.clientTools?.modify_day_plan({})).toBe(empty.voice_summary);
+    });
+    expect(requests).toHaveLength(2);
+    expect(screen.queryByText(first.event.title)).not.toBeInTheDocument();
   });
 
   it("keeps the added cafe on screen after switching the whole itinerary to walking", async () => {

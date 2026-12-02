@@ -150,6 +150,15 @@ class PlaceAddition(BaseModel):
     max_distance_km: float | None = None
 
 
+class ExhibitionEdit(BaseModel):
+    reference_event_id: str
+    replace: bool = False
+    max_distance_km: float | None = None
+    max_budget: float | None = None
+    not_before: str | None = None
+    finish_by: str | None = None
+
+
 class RouteSegment(BaseModel):
     mode: Literal["walk", "tram", "bus", "bike", "car"]
     line_number: str | None = None

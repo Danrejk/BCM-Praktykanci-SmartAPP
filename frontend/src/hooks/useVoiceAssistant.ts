@@ -17,7 +17,9 @@ import type { UiLanguage } from "../i18n/translations";
 import { stripAccents } from "../utils/gdanskDistricts";
 import { detectPlanTabSwitchCommand } from "../utils/planTabCommand";
 import { readSpokenAge } from "../utils/spokenAge";
-import { isSpokenPlaceAddition, isSpokenPlaceRequest } from "../utils/spokenPlaces";
+import {
+  isSpokenExhibitionRequest, isSpokenPlaceAddition, isSpokenPlaceRequest, refersToAfterWalk,
+} from "../utils/spokenPlaces";
 import {
   detectUiLanguageCommand,
   resolveUiLanguageParam,
@@ -56,6 +58,7 @@ export interface UseVoiceAssistantOptions {
   apiBaseUrl?: string;
   /** Currently displayed `plan_id` from React state (synced via ref to avoid stale closures). */
   activePlanId: string | null;
+  activePlanVariant?: "A" | "B";
   /** Current voice interaction stage. */
   interactionStage?: "notepad" | "workspace";
   /** Active UI language (`pl` | `en` | `ua` | `csb`). */
@@ -66,6 +69,7 @@ export interface UseVoiceAssistantOptions {
   onNotepadDraftUpdated?: (draft: NotepadVoiceDraft) => void;
   /** Runs the same plan generation as the notepad's submit button. */
   onSubmitNotepad?: () => Promise<string>;
+  onResetNotepad?: () => string;
   /** Called immediately when `search_events` returns events so the UI/map updates live. */
   onEventsFound?: (events: Event[], originDistrict: string | null) => void;
   /** Called immediately when `build_day_plan` or `modify_day_plan` returns a new/updated plan. */
@@ -121,10 +125,21 @@ function normalizeBoolParam(raw: unknown): boolean | undefined {
   return undefined;
 }
 
+function isNotepadResetCommand(message: string): boolean {
+  const phrase = stripAccents(message.toLowerCase());
+  const command = /\b(?:z?resetuj|wyczysc|wyzeruj|skasuj|usun)\s+(?:(?:mi|moje|obecne|te|wszystkie)\s+)*(?:filtr\w*|kryteri\w*|wybor\w*|notes\w*)\b|\b(?:clear|reset)\s+(?:(?:my|all|the)\s+)*(?:filters|notepad|choices)\b/g;
+  return Array.from(phrase.matchAll(command)).some(
+    (match) => !/\b(?:nie|do not|don't)\s+$/.test(phrase.slice(0, match.index)),
+  );
+}
+
 function isNotepadSubmitCommand(message: string): boolean {
   const phrase = message.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
   const polish = stripAccents(phrase).replace(/^(?:(?:dobra|dobrze|ok|okej|wez|prosze) )+/, "");
   return (
+    /^(?:kliknij|planujemy dzien|uruchom plan)$/.test(polish) ||
+    /^uruchom plan(?:owanie)? i (?:wez )?(?:mi )?pokaz (?:mi |e+ )*(?:wszystko|wszystkie(?: dostepne)? (?:eventy|wydarzenia|rzeczy|atrakcje))$/.test(polish) ||
+    (isNotepadResetCommand(message) && /\bi\s+(?:od razu\s+)?(?:uruchom plan(?:owanie)?|zaplanuj dzien)$/.test(polish)) ||
     /^(?:(?:kliknij|nacisnij|wcisnij) (?:za mnie|(?:ten )?przycisk(?: zaplanuj swoj dzien)?(?: za mnie)?|zaplanuj swoj dzien(?: za mnie)?)|(?:pokaz|otworz) mape|przejdz do mapy|(?:uruchom|zacznij) planowanie)$/.test(polish) ||
     /^(?:ok |please )?(?:(?:click|press) (?:(?:the |that )?button(?: for me)?|(?:the )?plan my day(?: button)?(?: for me)?)|(?:open|show me) the map|start planning)$/.test(phrase) ||
     /^(?:будь ласка )?(?:(?:натисни|натисніть) (?:цю )?кнопку(?: за мене)?|(?:відкрий|покажи) карту)$/.test(phrase)
@@ -186,7 +201,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const presetRef = useRef<UserMode>(activePreset);
   const lastPlanIdRef = useRef<string | null>(options.activePlanId);
   const lastUserMessageRef = useRef("");
+  const stopRemovalRef = useRef<{ planId: string; result: Promise<string> } | null>(null);
   const notepadSubmissionRef = useRef<Promise<string> | null>(null);
+  const notepadResetResultRef = useRef<string | null>(null);
   const lastContextSentRef = useRef<string>("");
   const pushToTalkRef = useRef<boolean>(pushToTalk);
 
@@ -248,13 +265,30 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     return notepadSubmissionRef.current;
   }, [pushAction, pushDebug]);
 
+  const resetNotepadFromMessage = useCallback((instruction?: string) => {
+    if (
+      optionsRef.current.interactionStage !== "notepad" ||
+      !isNotepadResetCommand(lastUserMessageRef.current || instruction || "")
+    ) return null;
+    if (notepadResetResultRef.current === null) {
+      notepadSubmissionRef.current = null;
+      const result = optionsRef.current.onResetNotepad?.() ?? "Nie udało się wyczyścić filtrów notesu.";
+      notepadResetResultRef.current = result;
+      pushAction("reset_notepad", result);
+      pushDebug("tool_result", "reset_notepad", result);
+    }
+    return notepadResetResultRef.current;
+  }, [pushAction, pushDebug]);
+
   const conversation = useConversation({
     micMuted,
     onConnect: (props?: { conversationId?: string }) => {
       setError(null);
       const cid = props?.conversationId ?? null;
       lastUserMessageRef.current = "";
+      stopRemovalRef.current = null;
       notepadSubmissionRef.current = null;
+      notepadResetResultRef.current = null;
       setConversationId(cid);
       lastContextSentRef.current = "";
       const initialMuted = pushToTalkRef.current;
@@ -328,7 +362,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       if (isUser) lastUserMessageRef.current = payload.message;
       const speaker = isUser ? "user" : "agent";
       if (isUser) {
+        stopRemovalRef.current = null;
         notepadSubmissionRef.current = null;
+        notepadResetResultRef.current = null;
         const requestedLang = detectUiLanguageCommand(payload.message);
         if (requestedLang) {
           optionsRef.current.onLanguageChange?.(requestedLang);
@@ -338,12 +374,14 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           );
         }
         if (optionsRef.current.interactionStage === "notepad") {
-          const age = readSpokenAge(payload.message);
-          const interests = isSpokenPlaceRequest(payload.message)
-            ? payload.message
-            : undefined;
-          if (age !== undefined || interests) {
-            optionsRef.current.onNotepadDraftUpdated?.({ age, interests });
+          if (!resetNotepadFromMessage()) {
+            const age = readSpokenAge(payload.message);
+            const interests = isSpokenPlaceRequest(payload.message)
+              ? payload.message
+              : undefined;
+            if (age !== undefined || interests) {
+              optionsRef.current.onNotepadDraftUpdated?.({ age, interests });
+            }
           }
           submitNotepadFromMessage(payload.message);
         }
@@ -372,6 +410,11 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       submit_notepad: submitNotepad,
 
       search_events: async (params: Record<string, unknown>) => {
+        if (notepadSubmissionRef.current && isNotepadSubmitCommand(lastUserMessageRef.current)) {
+          return notepadSubmissionRef.current;
+        }
+        const resetResult = resetNotepadFromMessage();
+        if (resetResult) return resetResult;
         setActiveTool("search_events");
         pushDebug("tool_call", "search_events", params);
         try {
@@ -400,31 +443,48 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               ? params.category.trim() || undefined
               : undefined;
           const userUtterance = lastUserMessageRef.current;
+          const exhibitionRequest = isSpokenExhibitionRequest(userUtterance);
+          const searchingAfterWalk = refersToAfterWalk(userUtterance);
+          const userPlaceRequest = isSpokenPlaceRequest(userUtterance);
+          const exhibitionQuery = exhibitionRequest ? userUtterance :
+            searchingAfterWalk && !userPlaceRequest
+              ? [query, category].find((text) => text && isSpokenExhibitionRequest(text))
+              : undefined;
+          const editingExhibition = exhibitionRequest &&
+            /\b(?:dodaj\w*|dorzuc\w*|zamien\w*|wymien\w*|zastap\w*|moze byc|add|replace|swap)\b/.test(
+              stripAccents(userUtterance.toLowerCase()),
+            );
           const addingPlace = isSpokenPlaceAddition(userUtterance);
-          const placeQuery = addingPlace ? userUtterance :
+          const placeQuery = exhibitionQuery ? undefined : addingPlace ? userUtterance :
+            searchingAfterWalk && !userPlaceRequest ? undefined :
             [userUtterance, query, category].find((text) => text && isSpokenPlaceRequest(text));
-          if (placeQuery && optionsRef.current.interactionStage !== "notepad") {
+          if ((placeQuery || exhibitionQuery) && optionsRef.current.interactionStage !== "notepad") {
             const planId = optionsRef.current.activePlanId || lastPlanIdRef.current;
-            if (!planId) return "Utwórz plan, żebym mógł wyszukać miejsca od Twojego punktu startu.";
-            const response = await fetch(`${apiBaseUrl}/api/plan/modify`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                plan_id: planId, preview: !addingPlace, instruction: placeQuery,
-                user_utterance: userUtterance || undefined,
-                start_time: startTime, end_time: endTime,
-                max_budget: freeOnly ? 0 : maxBudget, indoor_only: indoorOnly,
-                accessibility_needed: accessibilityNeeded,
-              }),
-            });
-            if (!response.ok) return "Nie udało się sprawdzić stałych miejsc.";
-            const proposal: DayPlanResponse = await response.json();
-            if (addingPlace) optionsRef.current.onPlanUpdated?.(proposal);
-            return proposal.voice_summary;
+            if (planId) {
+              const appliesEdit = addingPlace || editingExhibition;
+              const response = await fetch(`${apiBaseUrl}/api/plan/modify`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  plan_id: planId, preview: !appliesEdit,
+                  instruction: exhibitionQuery && !exhibitionRequest && searchingAfterWalk
+                    ? `${exhibitionQuery} po spacerze` : exhibitionQuery || placeQuery,
+                  user_utterance: userUtterance || undefined,
+                  start_time: startTime, end_time: endTime,
+                  max_budget: freeOnly ? 0 : maxBudget, indoor_only: indoorOnly,
+                  accessibility_needed: accessibilityNeeded,
+                }),
+              });
+              if (!response.ok) return "Nie udało się sprawdzić propozycji w bieżącym planie.";
+              const proposal: DayPlanResponse = await response.json();
+              if (appliesEdit) optionsRef.current.onPlanUpdated?.(proposal);
+              return proposal.voice_summary;
+            }
+            if (placeQuery) return "Utwórz plan, żebym mógł wyszukać miejsca od Twojego punktu startu.";
           }
 
           if (optionsRef.current.interactionStage === "notepad") {
-            const combinedInterests = placeQuery || [category, query]
+            const combinedInterests = exhibitionQuery || placeQuery || [category, query]
               .filter(Boolean)
               .join(", ");
             const draft: NotepadVoiceDraft = {
@@ -451,7 +511,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              query,
+              query: exhibitionRequest ? "wystawa" :
+                searchingAfterWalk && query && isSpokenPlaceRequest(query) ? undefined : query,
               district,
               date,
               start_time: startTime,
@@ -460,7 +521,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               free_only: freeOnly ?? false,
               indoor_only: indoorOnly ?? false,
               accessibility_needed: accessibilityNeeded ?? false,
-              category,
+              category: exhibitionRequest || (searchingAfterWalk && category && isSpokenPlaceRequest(category))
+                ? undefined : category,
               user_mode: presetRef.current,
             }),
           });
@@ -487,6 +549,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
 
       build_day_plan: async (params: Record<string, unknown>) => {
         if (notepadSubmissionRef.current) return notepadSubmissionRef.current;
+        const resetResult = resetNotepadFromMessage();
+        if (resetResult) return resetResult;
         setActiveTool("build_day_plan");
         pushDebug("tool_call", "build_day_plan", params);
         try {
@@ -577,6 +641,11 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       },
 
       modify_day_plan: async (params: Record<string, unknown>) => {
+        if (notepadSubmissionRef.current && isNotepadSubmitCommand(lastUserMessageRef.current)) {
+          return notepadSubmissionRef.current;
+        }
+        const resetResult = resetNotepadFromMessage(typeof params.instruction === "string" ? params.instruction : undefined);
+        if (resetResult) return resetResult;
         setActiveTool("modify_day_plan");
         pushDebug("tool_call", "modify_day_plan", params);
         try {
@@ -601,7 +670,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           const removeItemOrder = normalizeNumberParam(params.remove_item_order);
           const originDistrict =
             typeof params.origin_district === "string" ? params.origin_district.trim() || undefined : undefined;
-          const instruction = isSpokenPlaceRequest(lastUserMessageRef.current)
+          const instruction = isSpokenPlaceRequest(lastUserMessageRef.current) || isSpokenExhibitionRequest(lastUserMessageRef.current)
             ? lastUserMessageRef.current
             : typeof params.instruction === "string"
               ? params.instruction.trim() || undefined
@@ -632,6 +701,62 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               "Brak aktywnego planu. Jeśli użytkownik chce go ułożyć, użyj build_day_plan i skorzystaj z punktu startu podanego w rozmowie lub widocznego w notesie.";
             pushDebug("error", "modify_day_plan (no activePlanId)", msg);
             return msg;
+          }
+          const userUtterance = lastUserMessageRef.current;
+          const stopCommand = stripAccents((userUtterance || instruction || "").toLowerCase());
+          const removesStop = /\b(?:usun(?:my|ac)?|wykresl(?:my|ic)?|pomin(?:my|ac)?|remove|delete)\s+(?:\d+\.|[^.!?,])*?\b(?:punkt\w*|przystank\w*|atrakcj\w*|stop|item)\b/.test(stopCommand)
+            && !/\b(?:zamien\w*|wymien\w*|zastap\w*|podmien\w*|replace|swap|punkt\w* startow\w*)\b/.test(stopCommand);
+
+          const submitModification = async (changes: Record<string, unknown>): Promise<string> => {
+            try {
+              const res = await fetch(`${apiBaseUrl}/api/plan/modify`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ plan_id: currentPlanId, ...changes }),
+              });
+              if (!res.ok) {
+                const error = await res.json().catch(() => null);
+                const result = typeof error?.detail === "string"
+                  ? error.detail : "Nie udało się zmodyfikować bieżącego planu.";
+                pushDebug("error", `modify_day_plan HTTP ${res.status}`, result);
+                return result;
+              }
+              const updatedPlan: DayPlanResponse = await res.json();
+              lastPlanIdRef.current = updatedPlan.plan_id;
+              optionsRef.current.onPlanUpdated?.(updatedPlan);
+              pushAction(
+                "modify_day_plan",
+                updatedPlan.modification_applied === false
+                  ? "Zachowano obecny plan"
+                  : `Zmieniono plan (${updatedPlan.items.length} pkt)`,
+              );
+              pushDebug("tool_result", "modify_day_plan", {
+                plan_id: updatedPlan.plan_id,
+                items: updatedPlan.items.length,
+                voice_summary: updatedPlan.voice_summary,
+              });
+              return updatedPlan.voice_summary;
+            } catch (error) {
+              pushDebug("error", "modify_day_plan", error);
+              return removesStop
+                ? "Nie udało się potwierdzić usunięcia. Sprawdź aktualny plan na mapie."
+                : "Nie udało się potwierdzić zmiany planu.";
+            }
+          };
+          if (removesStop) {
+            const variant = optionsRef.current.activePlanVariant ?? "A";
+            const pending = stopRemovalRef.current;
+            if (pending?.planId === currentPlanId) {
+              return await pending.result;
+            }
+            const result = submitModification({
+              target_variant: variant,
+              remove_item_order: Number.isInteger(removeItemOrder) ? removeItemOrder : undefined,
+              instruction: userUtterance || instruction,
+              user_utterance: userUtterance || undefined,
+            });
+            stopRemovalRef.current = { planId: currentPlanId, result };
+            return await result;
           }
           const hasOtherModifiers = Boolean(
             originDistrict ||
@@ -667,52 +792,24 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             }
           }
 
-          const res = await fetch(`${apiBaseUrl}/api/plan/modify`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              plan_id: currentPlanId,
-              origin_district: originDistrict,
-              date,
-              different_plan: differentPlan,
-              transport_mode: transportMode,
-              closer,
-              cheaper,
-              max_budget: maxBudget,
-              max_distance_km: maxDistanceKm,
-              start_time: startTime,
-              end_time: endTime,
-              indoor_only: indoorOnly,
-              avoid_transfers: avoidTransfers,
-              accessibility_needed: accessibilityNeeded,
-              remove_item_order: removeItemOrder,
-              instruction,
-              user_utterance: lastUserMessageRef.current || undefined,
-            }),
+          return await submitModification({
+            origin_district: originDistrict,
+            date,
+            different_plan: differentPlan,
+            transport_mode: transportMode,
+            closer,
+            cheaper,
+            max_budget: maxBudget,
+            max_distance_km: maxDistanceKm,
+            start_time: startTime,
+            end_time: endTime,
+            indoor_only: indoorOnly,
+            avoid_transfers: avoidTransfers,
+            accessibility_needed: accessibilityNeeded,
+            remove_item_order: removeItemOrder,
+            instruction,
+            user_utterance: userUtterance || undefined,
           });
-          if (!res.ok) {
-            const error = await res.json().catch(() => null);
-            const errTxt = typeof error?.detail === "string"
-              ? error.detail
-              : "Nie udało się zmodyfikować bieżącego planu.";
-            pushDebug("error", `modify_day_plan HTTP ${res.status}`, errTxt);
-            return errTxt;
-          }
-          const updatedPlan: DayPlanResponse = await res.json();
-          lastPlanIdRef.current = updatedPlan.plan_id;
-          optionsRef.current.onPlanUpdated?.(updatedPlan);
-          pushAction(
-            "modify_day_plan",
-            updatedPlan.modification_applied === false
-              ? "Zachowano obecny plan"
-              : `Zmieniono plan (${updatedPlan.items.length} pkt)`
-          );
-          pushDebug("tool_result", "modify_day_plan", {
-            plan_id: updatedPlan.plan_id,
-            items: updatedPlan.items.length,
-            voice_summary: updatedPlan.voice_summary,
-          });
-          return updatedPlan.voice_summary;
         } finally {
           setActiveTool(null);
         }
@@ -936,7 +1033,9 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       const cleaned = text.trim();
       if (!/[\p{L}\p{N}]/u.test(cleaned) || conversation.status !== "connected") return;
       lastUserMessageRef.current = cleaned;
+      stopRemovalRef.current = null;
       notepadSubmissionRef.current = null;
+      notepadResetResultRef.current = null;
       const requestedLang = detectUiLanguageCommand(cleaned);
       if (requestedLang) {
         optionsRef.current.onLanguageChange?.(requestedLang);
@@ -946,8 +1045,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         );
       }
       if (optionsRef.current.interactionStage === "notepad") {
-        const age = readSpokenAge(cleaned);
-        if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+        if (!resetNotepadFromMessage()) {
+          const age = readSpokenAge(cleaned);
+          if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+        }
         submitNotepadFromMessage(cleaned);
       }
       setTranscript((prev) => [
@@ -957,7 +1058,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       pushDebug("sdk", "sendUserMessage (text)", cleaned);
       conversation.sendUserMessage?.(cleaned);
     },
-    [conversation, pushDebug, submitNotepadFromMessage]
+    [conversation, pushDebug, resetNotepadFromMessage, submitNotepadFromMessage]
   );
 
   const setMicMuted = useCallback(
