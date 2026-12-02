@@ -182,6 +182,97 @@
         border-radius: 6px;
       }
 
+      /* Title Slide: Full-on Baroque Wood Desk */
+      .title-desk-card {
+        width: 100%;
+        max-width: 1244px;
+        height: 692px;
+        border-radius: 12px;
+        background-color: #332015;
+        background-image:
+          radial-gradient(ellipse at 50% 42%, rgba(24, 11, 5, 0.22) 0%, rgba(14, 6, 2, 0.45) 65%, rgba(7, 3, 1, 0.72) 100%),
+          url("assets/dark-wood-top.jpg");
+        background-repeat: no-repeat, repeat;
+        background-size: cover, 560px 560px;
+        border: 1px solid rgba(15, 7, 3, 0.92);
+        box-shadow:
+          0 18px 42px rgba(0, 0, 0, 0.78),
+          0 6px 14px rgba(0, 0, 0, 0.68),
+          inset 1px 1px 0 rgba(255, 218, 170, 0.16),
+          inset -1px -1px 0 rgba(10, 4, 1, 0.7),
+          inset 0 0 0 4px rgba(34, 17, 9, 0.45),
+          inset 0 0 0 5px rgba(10, 4, 2, 0.85),
+          inset 0 0 0 6px rgba(255, 210, 155, 0.13),
+          inset 0 0 0 10px rgba(48, 25, 13, 0.32),
+          inset 0 0 0 11px rgba(10, 4, 2, 0.75),
+          inset 0 0 0 12px rgba(181, 132, 47, 0.24),
+          inset 0 0 0 14px rgba(14, 6, 2, 0.35);
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 36px;
+        box-sizing: border-box;
+      }
+
+      .title-corner {
+        position: absolute;
+        width: 56px;
+        height: 56px;
+        opacity: 0.7;
+        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+      }
+      .title-corner.tl { top: 14px; left: 14px; }
+      .title-corner.tr { top: 14px; right: 14px; transform: scaleX(-1); }
+      .title-corner.bl { bottom: 14px; left: 14px; transform: scaleY(-1); }
+      .title-corner.br { bottom: 14px; right: 14px; transform: scale(-1, -1); }
+
+      .title-paper-plaque {
+        background: var(--desk-paper);
+        background-image: linear-gradient(
+          to bottom,
+          transparent 31px,
+          rgba(180, 162, 130, 0.22) 32px
+        );
+        background-size: 100% 32px;
+        border: 2px solid var(--desk-border);
+        border-radius: 14px;
+        padding: 44px 64px;
+        box-shadow: 0 22px 52px rgba(0, 0, 0, 0.58);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 16px;
+        max-width: 780px;
+      }
+
+      .title-logo {
+        width: 112px;
+        height: 112px;
+        object-fit: contain;
+        filter: drop-shadow(0 4px 10px rgba(30, 16, 8, 0.22));
+      }
+
+      .title-main {
+        font-family: Georgia, Cambria, "Times New Roman", serif;
+        font-size: 56px;
+        font-weight: 700;
+        color: var(--desk-ink);
+        margin: 0;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+      }
+
+      .title-greeting {
+        font-family: Georgia, Cambria, "Times New Roman", serif;
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--desk-accent);
+        margin: 0;
+      }
+
       .reveal .controls {
         color: var(--desk-paper-aged);
       }
@@ -204,6 +295,34 @@
   <body>
     <div class="reveal">
       <div class="slides">
+        <!-- SLIDE 0: Tytułowy (Full-on Stół + Logo + Przywitaj Gdańsk!) -->
+        <section>
+          <div class="title-desk-card">
+            <svg class="title-corner tl" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner tr" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner bl" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner br" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+
+            <div class="title-paper-plaque">
+              <img src="assets/logo.svg" alt="Gdańsk na dziś" class="title-logo" />
+              <h1 class="title-main">Gdańsk na dziś</h1>
+              <p class="title-greeting">Witaj, Gdańsku!</p>
+            </div>
+          </div>
+        </section>
+
         <!-- SLIDE 1: Chaos zakładek -->
         <section>
           <div class="desk-sheet">
