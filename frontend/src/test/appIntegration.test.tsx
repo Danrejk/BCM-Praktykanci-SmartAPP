@@ -433,6 +433,55 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     });
   });
 
+  it("updates the distance buttons and sends the radius separately from interests", async () => {
+    const plan = createSamplePlanResponse();
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") {
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json(plan);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const speak = (message: string) => latestConversationConfig?.onMessage?.({ source: "user", message });
+    const interests = () => screen.getByPlaceholderText(/np\./i);
+
+    render(<App />);
+    await act(async () => {
+      speak("Chcę coś bardzo blisko mnie.");
+      await latestConversationConfig?.clientTools?.search_events({
+        query: "bardzo blisko miejsca startu, mała odległość, cokolwiek",
+        distance_preference: "any",
+      });
+    });
+    expect(screen.getByRole("button", { name: "Bliżej" })).toHaveAttribute("aria-pressed", "true");
+    expect(interests()).toHaveValue("");
+
+    await act(async () => {
+      speak("Chcę wystawę daleko ode mnie.");
+      await latestConversationConfig?.clientTools?.build_day_plan({ interests: "wystawa, daleko ode mnie" });
+    });
+    expect(screen.getByRole("button", { name: "Dalej" })).toHaveAttribute("aria-pressed", "true");
+    expect(interests()).toHaveValue("wystawa");
+
+    await act(async () => {
+      speak("Nie musi być blisko mnie.");
+      await latestConversationConfig?.clientTools?.modify_day_plan({ closer: true, instruction: "Blisko mnie" });
+    });
+    expect(screen.getByRole("button", { name: "Dowolnie" })).toHaveAttribute("aria-pressed", "true");
+    expect(interests()).toHaveValue("wystawa");
+
+    await act(async () => {
+      speak("W promieniu 1,5 kilometra.");
+      await latestConversationConfig?.clientTools?.submit_notepad();
+    });
+    expect(requests).toEqual([expect.objectContaining({
+      interests: "wystawa", distance_preference: "closer", max_distance_km: 1.5,
+    })]);
+  });
+
   it("uses the spoken day for the date field, quick choice, and submitted plan", async () => {
     const plan = createSamplePlanResponse();
     const requests: Record<string, unknown>[] = [];

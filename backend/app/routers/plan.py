@@ -220,12 +220,12 @@ async def generate_plan(request: PlanGenerateRequest) -> DayPlanResponse:
     lower, _ = local_window(request.date, request.start_time, request.end_time)
     active_request = request.model_copy(update={"date": lower.date().isoformat()})
     plan_id = uuid4().hex
-    modifiers = PlanModifiers()
+    modifiers = PlanModifiers(max_distance_km=request.max_distance_km)
     if request.distance_preference == "closer":
         modifiers.closer = True
     elif request.distance_preference == "farther":
         modifiers.farther = True
-    distance = parse_distance_preference(request.interests or "")
+    distance = parse_distance_preference(request.interests or "") if request.max_distance_km is None else None
     if distance is not None:
         modifiers.closer, modifiers.max_distance_km = distance
         if modifiers.closer:
@@ -385,7 +385,10 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
         if not spoken_mode:
             route_filters.update(request.model_dump(exclude_defaults=True, exclude_none=True))
         other_filters = any(
-            name in REPLAN_FILTERS and value != getattr(state.request, name, getattr(state.modifiers, name, None))
+            name in REPLAN_FILTERS and value != (
+                state.modifiers.max_distance_km if name == "max_distance_km"
+                else getattr(state.request, name, getattr(state.modifiers, name, None))
+            )
             for name, value in route_filters.items()
         )
         if not (other_filters or origin_changed or request.remove_item_order is not None or request.exclude_event_ids):

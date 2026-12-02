@@ -236,6 +236,12 @@ function DeskApplicationContent() {
           updatedKeys.add("max_budget");
         }
 
+        if (draft.distance) {
+          next.distancePreference = draft.distance.preference;
+          next.maxDistanceKm = draft.distance.maxKm;
+          updatedKeys.add("distance");
+        }
+
         if (draft.interests && draft.interests.trim()) {
           const parsed = parseVoiceInterests(draft.interests);
           next.selectedCategories = Array.from(
@@ -373,7 +379,7 @@ function DeskApplicationContent() {
         .join("; ");
       return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, wariant=Plan ${activeTab}, język=${language}, data=${visiblePlan.date}). Start: ${visiblePlan.origin_district}, ${visiblePlan.start_time}-${visiblePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Przy dodawaniu miejsca użyj modify_day_plan i opisz, po którym punkcie je wstawić (np. „Dodaj kawiarnię po parku”). Aby usunąć punkt, wywołaj raz modify_day_plan z instruction „Usuń punkt N” i remove_item_order równym numerowi widocznego punktu. Poczekaj na wynik narzędzia, a następnie przekaż jego podsumowanie. Polecenia „olej budżet”, „w promieniu kilometra” i „najbliższa” również przekazuj przez modify_day_plan, by ponowić próbę dodania miejsca z nowymi warunkami. ${guidance}`;
     }
-    return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${profile.originDistrict}", wiek=${profile.age}, z_dziecmi=${profile.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", transport=${profile.transportMode}, ma_bilet=${profile.hasTransitPass}, znizka_pct=${profile.transitDiscountPct}, bez_przesiadek=${profile.avoidTransfers}, bez_barier=${profile.accessibilityNeeded}, pod_dachem=${profile.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Przy resecie użyj modify_day_plan z instruction „Wyczyść filtry notesu” i przekaż wynik. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Prośbę o coś blisko, dalej lub promień w kilometrach zachowaj w polu interests. ${guidance}`;
+    return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${profile.originDistrict}", wiek=${profile.age}, z_dziecmi=${profile.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", distance_preference=${formState.distancePreference}, max_distance_km=${formState.maxDistanceKm ?? "bez limitu"}, transport=${profile.transportMode}, ma_bilet=${profile.hasTransitPass}, znizka_pct=${profile.transitDiscountPct}, bez_przesiadek=${profile.avoidTransfers}, bez_barier=${profile.accessibilityNeeded}, pod_dachem=${profile.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Przy resecie użyj modify_day_plan z instruction „Wyczyść filtry notesu” i przekaż wynik. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Odległość przekaż przez modify_day_plan w instruction (np. „Blisko mnie”, „Dalej od startu”, „Dowolna odległość”) lub max_distance_km. W polu interests wpisuj tylko zainteresowania. ${guidance}`;
   }, [activePlan, activeTab, formState, language, profile, screen]);
 
   const buildGeneratePayload = useCallback((): PlanGenerateRequest => {
@@ -398,6 +404,7 @@ function DeskApplicationContent() {
       accessibility_needed: profile.accessibilityNeeded,
       indoor_only: profile.indoorOnly,
       distance_preference: formState.distancePreference,
+      max_distance_km: formState.maxDistanceKm,
     };
   }, [formState, profile, userMode]);
 

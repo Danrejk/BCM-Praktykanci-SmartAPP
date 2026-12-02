@@ -22,6 +22,31 @@ def example_event(event_id, start, end=None, price=None):
     )
 
 
+def test_generate_plan_applies_explicit_radius_with_separate_interests(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    with TestClient(app) as client:
+        db.upsert_events([
+            example_event("close", "13:00", "13:30", 0).model_copy(update={"is_indoor": True}),
+            example_event("far", "14:00", "14:30", 0).model_copy(update={"is_indoor": True, "lng": 18.64}),
+        ])
+        response = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz", "origin_lat": 54.38, "origin_lng": 18.61,
+            "transport_mode": "walk", "interests": "warsztaty", "distance_preference": "closer",
+            "max_distance_km": 0.8,
+        })
+        assert response.status_code == 200
+        plan = response.json()
+        assert [item["event"]["id"] for item in plan["items"]] == ["close"]
+        state = db.get_plan(plan["plan_id"])
+        assert state.request.interests == "warsztaty"
+        assert state.modifiers.max_distance_km == 0.8
+
+
 def test_plan_date_changes_even_when_the_selected_day_has_no_events(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
 

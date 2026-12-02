@@ -84,6 +84,7 @@ export interface PlanGenerateRequest {
   accessibility_needed?: boolean;
   indoor_only?: boolean;
   distance_preference?: DistancePreference;
+  max_distance_km?: number | null;
 }
 
 export interface PlanModifyRequest {

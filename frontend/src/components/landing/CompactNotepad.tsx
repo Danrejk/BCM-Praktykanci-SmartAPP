@@ -28,6 +28,7 @@ export interface NotepadFormState {
   selectedCategories: string[];
   customInterest: string;
   distancePreference: DistancePreference;
+  maxDistanceKm?: number;
 }
 
 export const INTEREST_CATEGORIES = [
@@ -629,7 +630,7 @@ export function CompactNotepad({
         </section>
 
         {/* Section 4: Distance Preference (Closer / Anywhere / Farther) */}
-        <section className={compactMode ? "py-3" : "start-notepad-section"}>
+        <section className={`${compactMode ? "py-3" : "start-notepad-section"} ${sectionHighlightClass(isFieldHighlighted("distance"))}`}>
           <div className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-2">
             <Compass
               className="h-3.5 w-3.5 text-desk-accent shrink-0"
@@ -660,6 +661,7 @@ export function CompactNotepad({
                     onChange((prev) => ({
                       ...prev,
                       distancePreference: option.value,
+                      maxDistanceKm: undefined,
                     }))
                   }
                   className={`px-2 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
@@ -679,6 +681,9 @@ export function CompactNotepad({
               );
             })}
           </div>
+          {formState.maxDistanceKm !== undefined && (
+            <p className="mt-1 text-xs text-desk-inkMuted">≤ {formState.maxDistanceKm} km</p>
+          )}
         </section>
       </div>
 

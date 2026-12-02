@@ -92,6 +92,7 @@ class PlanGenerateRequest(BaseModel):
     accessibility_needed: bool = False
     indoor_only: bool = False
     distance_preference: DistancePreference = "any"
+    max_distance_km: float | None = None
 
 
 class PlanModifiers(BaseModel):

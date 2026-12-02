@@ -19,6 +19,7 @@ import { parseSpokenPlanDate } from "../utils/dateUtils";
 import { stripAccents } from "../utils/gdanskDistricts";
 import { detectPlanTabSwitchCommand } from "../utils/planTabCommand";
 import { readSpokenAge } from "../utils/spokenAge";
+import { distanceForRadius, extractNotepadDistance, type NotepadDistance } from "../utils/spokenDistance";
 import {
   isSpokenExhibitionRequest, isSpokenPlaceAddition, isSpokenPlaceRequest, refersToAfterWalk,
 } from "../utils/spokenPlaces";
@@ -50,6 +51,7 @@ export interface NotepadVoiceDraft {
   end_time?: string;
   max_budget?: number | null;
   interests?: string;
+  distance?: NotepadDistance;
   avoid_transfers?: boolean;
   accessibility_needed?: boolean;
   indoor_only?: boolean;
@@ -131,6 +133,28 @@ function dateFromTool(utterance: string, value: unknown, instruction = ""): stri
   return parseSpokenPlanDate(utterance) ??
     (typeof value === "string" ? parseSpokenPlanDate(value, undefined, true) : undefined) ??
     parseSpokenPlanDate(instruction);
+}
+
+function distanceFromTool(params: Record<string, unknown>, utterance: string, interests = "") {
+  const spoken = extractNotepadDistance(utterance);
+  const draft = extractNotepadDistance(interests);
+  const preference = params.distance_preference;
+  const maxKm = normalizeNumberParam(params.max_distance_km);
+  let structured: NotepadDistance | undefined;
+  if (preference === "closer" || preference === "farther" || preference === "any") {
+    structured = { preference };
+  } else if (normalizeBoolParam(params.farther) === true) {
+    structured = { preference: "farther" };
+  } else if (normalizeBoolParam(params.closer) === true) {
+    structured = { preference: "closer" };
+  }
+  if (maxKm !== undefined && maxKm >= 0) {
+    structured = structured ? { ...structured, maxKm } : distanceForRadius(maxKm);
+  }
+  return {
+    distance: spoken.distance ?? draft.distance ?? structured,
+    interests: spoken.distance && !spoken.interests ? undefined : draft.interests.trim() || undefined,
+  };
 }
 
 function isNotepadResetCommand(message: string): boolean {
@@ -345,12 +369,24 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     if (!update) return;
     const date = parseSpokenPlanDate(message);
     const age = readSpokenAge(message);
-    const interests = isSpokenPlaceRequest(message) ? message : undefined;
-    if (date) {
-      flushSync(() => update({ date, age, interests }));
+    const parsed = extractNotepadDistance(message);
+    const interests = isSpokenPlaceRequest(parsed.interests) ? parsed.interests : undefined;
+    if (date || parsed.distance) {
+      flushSync(() => update({ date, age, interests, distance: parsed.distance }));
     } else if (age !== undefined || interests !== undefined) {
       update({ age, interests });
     }
+  }, []);
+
+  const updateNotepadFromTool = useCallback((params: Record<string, unknown>, draft: NotepadVoiceDraft) => {
+    const parsed = distanceFromTool(params, lastUserMessageRef.current, draft.interests);
+    const update = optionsRef.current.onNotepadDraftUpdated;
+    if (parsed.distance) {
+      flushSync(() => update?.({ ...draft, ...parsed }));
+    } else {
+      update?.({ ...draft, ...parsed });
+    }
+    return parsed;
   }, []);
 
   const conversation = useConversation({
@@ -567,10 +603,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               indoor_only: indoorOnly,
               accessibility_needed: accessibilityNeeded,
             };
-            optionsRef.current.onNotepadDraftUpdated?.(draft);
+            const applied = updateNotepadFromTool(params, draft);
             pushAction(
               "search_events",
-              `Wpisano do notesu: ${[district, date, startTime && endTime ? `${startTime}–${endTime}` : startTime, combinedInterests].filter(Boolean).join(", ") || "kryteria"}`
+              `Wpisano do notesu: ${[district, date, startTime && endTime ? `${startTime}–${endTime}` : startTime, applied.interests].filter(Boolean).join(", ") || (applied.distance ? "odległość od startu" : "kryteria")}`
             );
             const result = "Wpisałem podane kryteria do notesu. Użyj submit_notepad, jeśli użytkownik poprosi o uruchomienie planowania.";
             pushDebug("tool_result", "search_events (notepad)", result);
@@ -656,10 +692,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               accessibility_needed: accessibilityNeeded,
               indoor_only: indoorOnly,
             };
-            optionsRef.current.onNotepadDraftUpdated?.(draft);
+            const applied = updateNotepadFromTool(params, draft);
             pushAction(
               "build_day_plan",
-              `Wypełniono notes: ${[originDistrict, startTime && endTime ? `${startTime}–${endTime}` : startTime, maxBudget !== undefined ? `${maxBudget} zł` : undefined, interests].filter(Boolean).join(", ") || "parametry"}`
+              `Wypełniono notes: ${[originDistrict, startTime && endTime ? `${startTime}–${endTime}` : startTime, maxBudget !== undefined ? `${maxBudget} zł` : undefined, applied.interests].filter(Boolean).join(", ") || (applied.distance ? "odległość od startu" : "parametry")}`
             );
             const result = "Wpisałem ustawienia do notesu. Przycisk „Zaplanuj swój dzień” lub narzędzie submit_notepad uruchamia planowanie.";
             pushDebug("tool_result", "build_day_plan (notepad)", result);
@@ -750,7 +786,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               parseSpokenPlanDate(toolInstruction, undefined, true) ||
               parseSpokenPlanDate(`${toolInstruction} ${date}`, undefined, true)
             );
-            optionsRef.current.onNotepadDraftUpdated?.({
+            updateNotepadFromTool(params, {
               origin_district: originDistrict,
               date,
               start_time: startTime,
