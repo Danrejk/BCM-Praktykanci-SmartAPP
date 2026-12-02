@@ -16,7 +16,7 @@ import type {
 import type { UiLanguage } from "../i18n/translations";
 import { stripAccents } from "../utils/gdanskDistricts";
 import { readSpokenAge } from "../utils/spokenAge";
-import { isSpokenPlaceRequest } from "../utils/spokenPlaces";
+import { isSpokenPlaceAddition, isSpokenPlaceRequest } from "../utils/spokenPlaces";
 import {
   detectUiLanguageCommand,
   resolveUiLanguageParam,
@@ -396,8 +396,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.category === "string"
               ? params.category.trim() || undefined
               : undefined;
-          const placeQuery = [lastUserMessageRef.current, query, category]
-            .find((text) => text && isSpokenPlaceRequest(text));
+          const userUtterance = lastUserMessageRef.current;
+          const addingPlace = isSpokenPlaceAddition(userUtterance);
+          const placeQuery = addingPlace ? userUtterance :
+            [userUtterance, query, category].find((text) => text && isSpokenPlaceRequest(text));
           if (placeQuery && optionsRef.current.interactionStage !== "notepad") {
             const planId = optionsRef.current.activePlanId || lastPlanIdRef.current;
             if (!planId) return "Utwórz plan, żebym mógł wyszukać miejsca od Twojego punktu startu.";
@@ -405,7 +407,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                plan_id: planId, preview: true, instruction: placeQuery,
+                plan_id: planId, preview: !addingPlace, instruction: placeQuery,
+                user_utterance: userUtterance || undefined,
                 start_time: startTime, end_time: endTime,
                 max_budget: freeOnly ? 0 : maxBudget, indoor_only: indoorOnly,
                 accessibility_needed: accessibilityNeeded,
@@ -413,6 +416,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             });
             if (!response.ok) return "Nie udało się sprawdzić stałych miejsc.";
             const proposal: DayPlanResponse = await response.json();
+            if (addingPlace) optionsRef.current.onPlanUpdated?.(proposal);
             return proposal.voice_summary;
           }
 
@@ -576,6 +580,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           const closer = normalizeBoolParam(params.closer);
           const cheaper = normalizeBoolParam(params.cheaper);
           const differentPlan = normalizeBoolParam(params.different_plan);
+          const transportMode = (["transit", "walk", "bike", "car"] as const)
+            .find((mode) => mode === params.transport_mode);
           const date =
             typeof params.date === "string"
               ? params.date.trim() || undefined
@@ -632,6 +638,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               origin_district: originDistrict,
               date,
               different_plan: differentPlan,
+              transport_mode: transportMode,
               closer,
               cheaper,
               max_budget: maxBudget,
@@ -643,6 +650,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               accessibility_needed: accessibilityNeeded,
               remove_item_order: removeItemOrder,
               instruction,
+              user_utterance: lastUserMessageRef.current || undefined,
             }),
           });
           if (!res.ok) {

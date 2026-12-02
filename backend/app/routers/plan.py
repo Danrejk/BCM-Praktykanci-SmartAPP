@@ -5,16 +5,20 @@ from fastapi import APIRouter, HTTPException
 from starlette.concurrency import run_in_threadpool
 
 from app import db
-from app.schemas import DayPlanResponse, PlanGenerateRequest, PlanModifiers, PlanModifyRequest
+from app.schemas import DayPlanResponse, PlaceAddition, PlanGenerateRequest, PlanModifiers, PlanModifyRequest
 from app.services.data.embeddings import EventPreferences
-from app.services.event_catalog import local_window, normalized
+from app.services.event_catalog import local_window, normalized, validate_nonnegative
 from app.services.external.intent_service import (
     NEARBY_RADIUS_KM,
+    ignores_budget,
+    ignores_distance,
     parse_distance_preference,
     parse_modify_instruction,
+    parse_plan_rules,
+    parse_transport_mode,
 )
-from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent
-from app.services.planner import build_plan, reroute_plan
+from app.services.place_itinerary import addition_anchor, events_only_intent, place_addition_intent, place_intent, places_only_intent
+from app.services.planner import add_place_to_plan, build_plan, change_plan_transport, reroute_plan
 
 router = APIRouter(prefix="/api/plan", tags=["plan"])
 REQUEST_FILTERS = {
@@ -37,6 +41,50 @@ START_CHANGE = re.compile(
 PREFERENCE_CHANGE = re.compile(
     r"\b(?:mam ochote na|interesuje mnie|wole|zamiast tego|zmien temat na)\b"
 )
+MENTIONS_BUDGET = re.compile(r"\b(?:budzet\w*|zl(?:ot\w*)?|darmow\w*|bezplat\w*)\b")
+REPLAN_FILTERS = {
+    "date", "start_time", "end_time", "max_budget", "max_distance_km",
+    "indoor_only", "accessibility_needed", "cheaper", "closer", "different_plan",
+}
+
+
+async def _apply_place_addition(
+    state: db.PlanState, request: PlanModifyRequest, addition: PlaceAddition,
+    clear_budget: bool, explicit_budget: bool,
+) -> DayPlanResponse:
+    active_request = state.request
+    if clear_budget or explicit_budget:
+        active_request = active_request.model_copy(update={"max_budget": None if clear_budget else request.max_budget})
+    validate_nonnegative(active_request.max_budget, "Budżet")
+    validate_nonnegative(addition.max_distance_km, "Promień")
+    result = await add_place_to_plan(active_request, state.response, addition, state.excluded_event_ids)
+    if isinstance(result, str):
+        response = state.response.model_copy(update={
+            "modification_applied": False,
+            "voice_summary": f"{result} Zachowałem dotychczasowe punkty.",
+            "max_budget": active_request.max_budget,
+        })
+        if request.preview:
+            return response
+        updated = state.model_copy(update={
+            "request": active_request, "pending_place_addition": addition,
+            "response": state.response.model_copy(update={"max_budget": active_request.max_budget}),
+        })
+    else:
+        response = result
+        if request.preview:
+            previous_ids = {item.event.id for item in state.response.items}
+            visit = next(item for item in result.items if item.event.id not in previous_ids)
+            return response.model_copy(update={
+                "modification_applied": False,
+                "voice_summary": f"Pasuje {visit.event.venue_name} od {visit.scheduled_start} do {visit.scheduled_end_est}.",
+            })
+        updated = state.model_copy(update={
+            "request": active_request, "response": response, "pending_place_addition": None,
+        })
+    if not await run_in_threadpool(db.replace_plan, updated):
+        raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
+    return response
 
 
 @router.post("", response_model=DayPlanResponse)
@@ -61,11 +109,59 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
 
+    utterance = request.user_utterance or ""
+    instruction = request.instruction or ""
+    addition_intent = place_addition_intent(utterance) or place_addition_intent(instruction)
+    clear_budget = ignores_budget(utterance) or ignores_budget(instruction)
+    clear_distance = ignores_distance(utterance) or ignores_distance(instruction)
+    explicit_budget = "max_budget" in request.model_fields_set and (
+        not utterance or bool(MENTIONS_BUDGET.search(normalized(utterance)))
+    )
+    parsed_distance = parse_distance_preference(utterance or instruction)
+    radius = parsed_distance[1] if parsed_distance is not None else (request.max_distance_km if not utterance else None)
+    pending = state.pending_place_addition
+    retrying_addition = pending is not None and (
+        clear_budget or clear_distance or radius is not None or explicit_budget
+    )
     start_change = START_CHANGE.fullmatch((request.instruction or "").strip())
     origin = request.origin_district if request.origin_district is not None else (
         start_change["address"] if start_change else None
     )
-    if origin is not None:
+    origin_changed = origin is not None and normalized(origin) not in {
+        normalized(state.request.origin_district), normalized(state.response.origin_district),
+    }
+    transport_text = utterance or instruction
+    spoken_mode = parse_transport_mode(transport_text)
+    mode = spoken_mode or request.transport_mode
+    if mode and state.response.items and not (addition_intent or retrying_addition or start_change):
+        transport_rules = parse_plan_rules(transport_text)
+        route_filters = transport_rules.model_dump(exclude_defaults=True)
+        if not spoken_mode:
+            route_filters.update(request.model_dump(exclude_defaults=True, exclude_none=True))
+        other_filters = any(
+            name in REPLAN_FILTERS and value != getattr(state.request, name, getattr(state.modifiers, name, None))
+            for name, value in route_filters.items()
+        )
+        if not (other_filters or origin_changed or request.remove_item_order is not None or request.exclude_event_ids):
+            route_updates: dict[str, object] = {"transport_mode": mode}
+            if request.avoid_transfers is not None:
+                route_updates["avoid_transfers"] = request.avoid_transfers
+            elif transport_rules.avoid_transfers is not None:
+                route_updates["avoid_transfers"] = transport_rules.avoid_transfers
+            active_request = state.request.model_copy(update=route_updates)
+            response = await change_plan_transport(active_request, state.response, mode, preview=request.preview)
+            if isinstance(response, str):
+                return state.response.model_copy(update={
+                    "modification_applied": False,
+                    "voice_summary": f"{response} Zachowałem dotychczasową trasę i punkty.",
+                })
+            if not request.preview and not await run_in_threadpool(db.replace_plan, state.model_copy(update={
+                "request": active_request, "response": response,
+            })):
+                raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
+            return response
+
+    if origin is not None and not (addition_intent or retrying_addition):
         active_request = state.request.model_copy(update={
             "origin_district": origin, "origin_lat": None, "origin_lng": None,
         })
@@ -80,6 +176,27 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
         if not await run_in_threadpool(db.replace_plan, updated):
             raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
         return response
+
+    if addition_intent or retrying_addition:
+        if addition_intent:
+            kind, reference = addition_intent
+            anchor = addition_anchor(state.response.items, reference)
+            if anchor is None:
+                return state.response.model_copy(update={
+                    "modification_applied": False,
+                    "voice_summary": "Wskaż punkt planu, po którym mam dodać wizytę.",
+                })
+            following = next((item for item in state.response.items if item.order == anchor.order + 1), None)
+            if following and following.place_kind == kind:
+                return state.response.model_copy(update={
+                    "modification_applied": False,
+                    "voice_summary": f"Po punkcie {anchor.event.venue_name} masz już zaplanowaną wizytę: {following.event.venue_name}.",
+                })
+            pending = PlaceAddition(kind=kind, after_event_id=anchor.event.id)
+        if pending is not None:
+            if clear_distance or radius is not None:
+                pending = pending.model_copy(update={"max_distance_km": None if clear_distance else radius})
+            return await _apply_place_addition(state, request, pending, clear_budget, explicit_budget)
 
     asks_for_place = bool(place_intent(request.instruction)) or places_only_intent(request.instruction)
     asks_for_events = events_only_intent(request.instruction)
@@ -113,11 +230,13 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if parsed.max_distance_km is not None:
         changes["closer"] = parsed.closer
     explicit = request.model_dump(
-        exclude={"plan_id", "preview", "instruction", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
+        exclude={"plan_id", "preview", "instruction", "user_utterance", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
     )
     if "different_plan" not in request.model_fields_set:
         explicit.pop("different_plan", None)
     changes.update(explicit)
+    if clear_budget:
+        changes["max_budget"] = None
     date_changed = "date" in changes and changes["date"] != state.request.date
     different_plan = changes.pop("different_plan", False)
     if changes.get("closer") and "max_distance_km" not in changes:
@@ -157,6 +276,16 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
 
     filters = {name: value for name, value in changes.items() if name in REQUEST_FILTERS}
     active_request = state.request.model_copy(update=filters)
+    if clear_budget and changes.keys() == {"max_budget"} and not different_plan and excluded == set(state.excluded_event_ids):
+        response = state.response.model_copy(update={
+            "max_budget": None, "modification_applied": not request.preview,
+            "voice_summary": "Zdjąłem limit budżetu." if not request.preview else "Możesz zdjąć limit budżetu.",
+        })
+        if not request.preview and not await run_in_threadpool(db.replace_plan, state.model_copy(update={
+            "request": active_request, "response": response,
+        })):
+            raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
+        return response
     modifiers = state.modifiers.model_copy(update=changes)
     response = await build_plan(request.plan_id, active_request, modifiers, sorted(excluded))
     if request.preview:
@@ -206,6 +335,9 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     updated = state.model_copy(update={
         "request": active_request, "response": response, "modifiers": modifiers,
         "excluded_event_ids": sorted(excluded),
+        "pending_place_addition": pending if pending and any(
+            item.event.id == pending.after_event_id for item in response.items
+        ) else None,
     })
     if not await run_in_threadpool(db.replace_plan, updated):
         raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
@@ -217,4 +349,4 @@ def get_plan(plan_id: str) -> DayPlanResponse:
     state = db.get_plan(plan_id)
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
-    return db.refresh_plan_images(state.response)
+    return db.refresh_plan_images(state.response.model_copy(update={"max_budget": state.request.max_budget}))

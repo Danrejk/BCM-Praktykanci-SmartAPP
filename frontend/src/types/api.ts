@@ -177,6 +177,7 @@ export interface DayPlanResponse {
   transport_mode?: TransportMode;
   transport_advisory?: string | null;
   suggested_mode?: TransportMode | null;
+  max_budget?: number | null;
   total_cost_pln: number | null;
   known_cost_sum_pln: number;
   has_unknown_prices: boolean;

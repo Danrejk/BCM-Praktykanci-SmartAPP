@@ -89,6 +89,9 @@ def build_voice_summary(
             leg = item.transit_from_prev
             if leg.mode == "walk":
                 transit_str = f"dojście pieszo {leg.duration_min} min; "
+            elif leg.mode in ("bike", "car"):
+                mode_label = "rowerem" if leg.mode == "bike" else "autem"
+                transit_str = f"dojazd {mode_label} {leg.duration_min} min; "
             else:
                 stops_hint = (
                     f" ({leg.from_stop} -> {leg.to_stop})"

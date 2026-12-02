@@ -235,7 +235,7 @@ function DeskApplicationContent() {
       return;
     }
     setActivePlan(plan);
-    setModificationNotice(null);
+    setModificationNotice(plan.modification_applied === false ? plan.voice_summary : null);
     setScreen("workspace");
   }, [t.emptyPlanDescription]);
 
@@ -248,7 +248,9 @@ function DeskApplicationContent() {
   }, []);
 
   const contextSnapshot = useMemo(() => {
-    const budgetVal = sliderToMaxBudget(formState.budgetSlider);
+    const budgetVal = screen === "workspace" && activePlan?.max_budget !== undefined
+      ? activePlan.max_budget
+      : sliderToMaxBudget(formState.budgetSlider);
     const budgetStr = budgetVal === null ? "bez limitu" : `${budgetVal} zł`;
     const interestsStr = buildInterestsQuery(formState) ?? "brak";
     const guidance =
@@ -260,7 +262,7 @@ function DeskApplicationContent() {
             `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
         )
         .join("; ");
-      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, język=${language}, data=${activePlan.date}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Gdy prosi o ułożenie lub zmianę planu albo chce dodać miejsce, od razu użyj modify_day_plan i przekaż w instruction typ lub nazwę miejsca oraz warunki rozmówcy. Prośby o coś blisko lub dalej też przekazuj przez modify_day_plan. Korzystaj z podsumowania narzędzia. ${guidance}`;
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, język=${language}, data=${activePlan.date}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Przy dodawaniu miejsca użyj modify_day_plan i opisz, po którym punkcie je wstawić (np. „Dodaj kawiarnię po parku”). Polecenia „olej budżet”, „w promieniu kilometra” i „najbliższa” również przekazuj przez modify_day_plan, by ponowić próbę dodania miejsca z nowymi warunkami. Przekaż wynik narzędzia bez dopowiadania przyczyn. ${guidance}`;
     }
     return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${formState.originDistrict}", wiek=${formState.age}, z_dziecmi=${formState.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Prośbę o coś blisko, dalej lub promień w kilometrach zachowaj w polu interests. ${guidance}`;
   }, [activePlan, formState, language, screen]);
@@ -372,6 +374,9 @@ function DeskApplicationContent() {
           ...mods,
         });
         if (updated.modification_applied === false) {
+          if (updated.max_budget !== undefined && updated.max_budget !== activePlan.max_budget) {
+            setActivePlan(updated);
+          }
           setModificationNotice(updated.voice_summary);
           return false;
         }

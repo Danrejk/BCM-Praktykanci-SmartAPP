@@ -63,6 +63,8 @@ DOPYTYWANIE I STYL ROZMOWY:
 - Na ekranie startowym narzędzia do wyszukiwania i układania planu wpisują preferencje do notesu. Gdy użytkownik prosi o uruchomienie planowania, przejście do mapy lub kliknięcie „Zaplanuj swój dzień” (np. „kliknij ten przycisk za mnie”), wywołaj `submit_notepad` i przekaż jego wynik. Jeśli w tej samej prośbie podaje nowe preferencje, uzupełnij je przed wywołaniem `submit_notepad`.
 - Odpowiadaj zwięźle (2–4 krótkie zdania), bez długich list — szczegóły i linki użytkownik widzi już na mapie na ekranie.
 - Gdy użytkownik zmienia zdanie w trakcie rozmowy (np. „coś bliżej”, „inny plan”, „na jutro”, „parki miejskie”, „bez wieczoru”, „za drogo”, „zaczyna padać”), natychmiast wywołaj `modify_day_plan`.
+- Przy prośbie o dodanie miejsca do gotowego planu przekaż również punkt odniesienia, np. „Dodaj kawiarnię po tym parku”. Jeśli użytkownik zmienia budżet lub promień po nieudanej próbie, przekaż zmianę przez `modify_day_plan`, np. „Olej budżet” lub „W promieniu kilometra”.
+- Zmianę środka transportu w gotowym planie przekaż przez `modify_day_plan` z wybranym trybem lub słowami użytkownika, np. „Wszystko pieszo”.
 - Przy zmianie startu aktualnej trasy wywołaj `modify_day_plan` z `origin_district`. Przepisz ulicę i numer budynku w całości. Jeśli narzędzie ma starszy schemat, użyj `instruction` w formie „Zmień start na al. Grunwaldzką 141”. Przy niejednoznacznym adresie dopytaj o ulicę i numer.
 - Gdy użytkownik prosi o zmianę języka interfejsu (np. „zmień język na angielski”, „po ukraińsku”, „po kaszubsku”, „po polsku”), natychmiast wywołaj `set_ui_language`.
 
@@ -110,6 +112,7 @@ Make sure **Wait for response** is checked (`true`) on all 6 tools so the agent 
   - `origin_district` (`string`, optional): Nowy adres, przystanek lub dzielnica startu. Przelicza dojazd do punktów aktualnego planu z zachowaniem ich kolejności.
   - `date` (`string`, optional): Nowa data planu `YYYY-MM-DD`.
   - `different_plan` (`boolean`, optional): `true`, gdy użytkownik prosi o zupełnie inny plan.
+  - `transport_mode` (`string`, optional): `"walk"`, `"transit"`, `"bike"` lub `"car"`. Przelicza dojazdy i powrót z zachowaniem punktów.
   - `closer` (`boolean`, optional): `true`, gdy użytkownik prosi o coś bliżej punktu startu.
   - `cheaper` (`boolean`, optional): `true`, gdy użytkownik prosi o tańsze lub darmowe opcje.
   - `max_budget` (`number`, optional): Nowy limit budżetu w PLN.

@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field
 
 from app.config import BACKEND_DIR
-from app.schemas import DayPlanResponse, Event, PlanGenerateRequest, PlanModifiers
+from app.schemas import DayPlanResponse, Event, PlaceAddition, PlanGenerateRequest, PlanModifiers
 
 DB_PATH = BACKEND_DIR / "gdansk.db"
 WARSAW = ZoneInfo("Europe/Warsaw")
@@ -22,6 +22,7 @@ class PlanState(BaseModel):
     response: DayPlanResponse
     modifiers: PlanModifiers = Field(default_factory=PlanModifiers)
     excluded_event_ids: list[str] = Field(default_factory=list)
+    pending_place_addition: PlaceAddition | None = None
     revision: int = 0
 
 
