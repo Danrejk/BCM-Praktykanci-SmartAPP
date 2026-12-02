@@ -102,3 +102,14 @@ Otwórz w przeglądarce: **`http://localhost:5173`**.
 
 - **Backend (Python):** `FastAPI`, `Uvicorn`, `Pydantic` / `pydantic-settings`, `httpx`, `BeautifulSoup4` + `lxml` (scrapery), `FastEmbed` (lokalne wielojęzyczne embeddingi `intfloat/multilingual-e5-small`), `SQLite` (baza danych), `pytest`.
 - **Frontend (TypeScript):** `React 18`, `Vite`, `Tailwind CSS`, `Leaflet` + `react-leaflet` (mapa), `@elevenlabs/react` (asystent głosowy WebRTC), `lucide-react` (ikony), `Vitest` + `@testing-library/react`.
+
+
+---
+
+## Prezentacja (Pitch Deck)
+
+```bash
+cd presentation && python3 -m http.server 8080
+```
+
+Otwórz w przeglądarce: **`http://localhost:8080`** (`F` = pełny ekran, strzałki/spacja = zmiana slajdów).
