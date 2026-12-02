@@ -653,6 +653,10 @@
 
       Reveal.initialize({
         hash: true,
+        keyboard: {
+          // Zostaw przełączanie podglądu pod domyślnym klawiszem O.
+          27: () => {},
+        },
         transition: "fade",
         transitionSpeed: "fast",
         controls: false,
