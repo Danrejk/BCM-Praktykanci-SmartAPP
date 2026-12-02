@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gdańsk na dziś — Pitch Deck</title>
+    <link rel="icon" type="image/svg+xml" href="../frontend/public/logo.svg" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css"
+    />
+    <style>
+      :root {
+        --desk-wood: #4e3322;
+        --desk-wood-dark: #2b1a10;
+        --desk-paper: #fcf8ee;
+        --desk-paper-aged: #f3ead6;
+        --desk-ink: #1e232a;
+        --desk-ink-muted: #525866;
+        --desk-accent: #9e2a1c;
+        --desk-stamp: #1d4d73;
+        --desk-brass: #b5842f;
+        --desk-border: #d5c5a5;
+        --shadow-paper: 0 18px 46px rgba(15, 8, 3, 0.55),
+          0 4px 12px rgba(15, 8, 3, 0.3);
+      }
+
+      html,
+      body {
+        background: radial-gradient(
+            ellipse at center,
+            #4e3322 0%,
+            #332015 58%,
+            #1e120b 100%
+          );
+        color: var(--desk-ink);
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto,
+          sans-serif;
+      }
+
+      .reveal {
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto,
+          sans-serif;
+      }
+
+      .reveal .slides section {
+        height: 100%;
+        display: flex !important;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 18px 28px;
+        box-sizing: border-box;
+      }
+
+      /* Paper Sheet Card */
+      .desk-sheet {
+        width: 100%;
+        max-width: 1140px;
+        height: 640px;
+        background: var(--desk-paper);
+        border: 2px solid var(--desk-border);
+        border-radius: 14px;
+        box-shadow: var(--shadow-paper);
+        display: flex;
+        flex-direction: column;
+        padding: 22px 26px;
+        box-sizing: border-box;
+        position: relative;
+        overflow: hidden;
+      }
+
+      /* Subtle ruled paper top bar */
+      .sheet-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 2px solid var(--desk-border);
+        padding-bottom: 12px;
+        margin-bottom: 16px;
+        flex-shrink: 0;
+      }
+
+      .sheet-title-group {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        text-align: left;
+      }
+
+      .step-badge {
+        width: 34px;
+        height: 34px;
+        border-radius: 9999px;
+        background: var(--desk-accent);
+        color: #fff;
+        font-weight: 800;
+        font-size: 16px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-shadow: 0 2px 6px rgba(158, 42, 28, 0.35);
+      }
+
+      .sheet-title {
+        font-family: Georgia, Cambria, "Times New Roman", serif;
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--desk-ink);
+        margin: 0;
+        line-height: 1.15;
+      }
+
+      .stamp-tag {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--desk-stamp);
+        background: var(--desk-paper-aged);
+        border: 1.5px dashed var(--desk-stamp);
+        border-radius: 6px;
+        padding: 5px 10px;
+        flex-shrink: 0;
+      }
+
+      /* Media / Video Placeholder Frame */
+      .media-stage {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        border-radius: 10px;
+        border: 2px dashed var(--desk-border);
+        background: var(--desk-paper-aged);
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .media-stage video,
+      .media-stage img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+        position: relative;
+        z-index: 2;
+        background: #140d08;
+      }
+
+      .placeholder-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 24px;
+        text-align: center;
+        z-index: 1;
+      }
+
+      .placeholder-icon {
+        width: 54px;
+        height: 54px;
+        border-radius: 9999px;
+        background: rgba(158, 42, 28, 0.1);
+        border: 2px solid var(--desk-accent);
+        color: var(--desk-accent);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+      }
+
+      .placeholder-label {
+        font-family: Georgia, serif;
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--desk-ink);
+      }
+
+      .placeholder-file {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--desk-stamp);
+        background: #fff;
+        border: 1px solid var(--desk-border);
+        padding: 4px 10px;
+        border-radius: 6px;
+      }
+
+      .placeholder-hint {
+        font-size: 14px;
+        color: var(--desk-ink-muted);
+        max-width: 620px;
+        line-height: 1.4;
+      }
+
+      /* Split stage for Slide 8 (A11y + 4 Languages) */
+      .split-stage {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        width: 100%;
+      }
+
+      .split-stage .media-stage {
+        height: 100%;
+      }
+
+      /* Reveal controls styling to match desk */
+      .reveal .controls {
+        color: var(--desk-paper-aged);
+      }
+      .reveal .progress {
+        background: rgba(252, 248, 238, 0.15);
+        color: var(--desk-accent);
+        height: 4px;
+      }
+      .reveal .slide-number {
+        background: rgba(43, 26, 16, 0.85);
+        color: var(--desk-paper);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--desk-brass);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+        <!-- SLIDE 1: Chaos zakładek -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">1</span>
+                <h2 class="sheet-title">Chaos zakładek</h2>
+              </div>
+              <span class="stamp-tag">Problem</span>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/01-chaos.mp4"
+                autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-icon">▶</div>
+                <div class="placeholder-label">Kolaż / GIF: 10 otwartych kart</div>
+                <div class="placeholder-file">presentation/media/01-chaos.mp4</div>
+                <div class="placeholder-hint">
+                  Trójmiasto.pl, Gdańsk.pl, WiMBP, NCK, rozkład ZTM i pogoda naraz.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 2: Gdańskie Biurko -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">2</span>
+                <h2 class="sheet-title">Gdańskie Biurko</h2>
+              </div>
+              <span class="stamp-tag">Rozwiązanie</span>
+            </div>
+            <div class="media-stage">
+              <img
+                src="media/02-desk-hero.png"
+                alt="Gdańskie Biurko"
+                onerror="this.style.display='none'"
+              />
+              <div class="placeholder-overlay">
+                <div class="placeholder-icon">🖼</div>
+                <div class="placeholder-label">Hero Screen: Ekran startowy</div>
+                <div class="placeholder-file">presentation/media/02-desk-hero.png</div>
+                <div class="placeholder-hint">
+                  Pełny widok 1920×1080: drewniany blat, notes z klipsem, telefon z tarczą i pogoda.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 3: Telefon + Złote Pola (również most do Live Demo) -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">3</span>
+                <h2 class="sheet-title">Podnieś słuchawkę</h2>
+              </div>
+              <span class="stamp-tag">ElevenLabs C2</span>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/03-voice-notepad.mp4"
+                autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-icon">▶</div>
+                <div class="placeholder-label">GIF / Wideo: Głos wypełnia notes na złoto</div>
+                <div class="placeholder-file">presentation/media/03-voice-notepad.mp4</div>
+                <div class="placeholder-hint">
+                  Podniesiona słuchawka, napisy na żywo (Live Captions) i automatyczne podświetlanie pól w notesie.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 4: Oś czasu i Pocztówki -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">4</span>
+                <h2 class="sheet-title">Oś czasu z pocztówkami</h2>
+              </div>
+              <span class="stamp-tag">Plan dnia C1</span>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/04-postcard-timeline.mp4"
+                autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-icon">▶</div>
+                <div class="placeholder-label">GIF / Wideo: Scroll kolumny pocztówek</div>
+                <div class="placeholder-file">presentation/media/04-postcard-timeline.mp4</div>
+                <div class="placeholder-hint">
+                  Od punktu S przez łączniki ZTM i przerwy na kawę po pocztówki ze znaczkami i sumą kosztów.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 5: Obrót 3D + Prawdziwe źródła -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">5</span>
+                <h2 class="sheet-title">Obrót 3D i prawdziwe źródła</h2>
+              </div>
+              <span class="stamp-tag">0% Halucynacji</span>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/05-postcard-flip.mp4"
+                autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-icon">▶</div>
+                <div class="placeholder-label">GIF / Wideo: Animacja 3D Flip pocztówki</div>
+                <div class="placeholder-file">presentation/media/05-postcard-flip.mp4</div>
+                <div class="placeholder-hint">
+                  Awers → Rewers: zdjęcie, matryca dostępności 2×2, uczciwe „brak danych” i link do źródła.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 6: Mapa ZTM i 4 tryby transportu -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">6</span>
+                <h2 class="sheet-title">ZTM Gdańsk i 4 tryby transportu</h2>
+              </div>
+              <span class="stamp-tag">Mapa &amp; Doradca</span>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/06-map-transport.mp4"
+                autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-icon">▶</div>
+                <div class="placeholder-label">GIF / Wideo: Mapa ZTM + Pieszo / Rower / Auto</div>
+                <div class="placeholder-file">presentation/media/06-map-transport.mp4</div>
+                <div class="placeholder-hint">
+                  Popup z linią tramwajową/autobusową, przełączenie trybów i żółty pasek doradczy.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 7: Pogoda i Spinacz Planu B -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">7</span>
+                <h2 class="sheet-title">Plan B i spinacz na deszcz</h2>
+              </div>
+              <span class="stamp-tag">Pogoda C4</span>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/07-plan-b-rain.mp4"
+                autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-icon">▶</div>
+                <div class="placeholder-label">GIF / Wideo: Spinacz na pocztówce + Plan A / B</div>
+                <div class="placeholder-file">presentation/media/07-plan-b-rain.mp4</div>
+                <div class="placeholder-hint">
+                  Kliknięcie spinacza „Plan B na deszcz” oraz przełączenie zakładek segregatora Plan A ☀️ ↔ Plan B 🌧️.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 8: Dostępność C3 + 4 Języki (połączone 8 & 9) -> Live Demo -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">8</span>
+                <h2 class="sheet-title">Dostępność i 4 języki</h2>
+              </div>
+              <span class="stamp-tag">C3 + PL · EN · UA · CSB</span>
+            </div>
+            <div class="split-stage">
+              <div class="media-stage">
+                <video
+                  src="media/08-accessibility.mp4"
+                  autoplay
+                  loop
+                  muted
+                  playsinline
+                  onerror="this.style.display='none'"
+                ></video>
+                <div class="placeholder-overlay">
+                  <div class="placeholder-icon">▶</div>
+                  <div class="placeholder-label">Duży tekst &amp; Wysoki kontrast</div>
+                  <div class="placeholder-file">presentation/media/08-accessibility.mp4</div>
+                  <div class="placeholder-hint">
+                    Przełączenie trybu AAA oraz filtry: bez schodów, bez przesiadek.
+                  </div>
+                </div>
+              </div>
+              <div class="media-stage">
+                <video
+                  src="media/09-languages.mp4"
+                  autoplay
+                  loop
+                  muted
+                  playsinline
+                  onerror="this.style.display='none'"
+                ></video>
+                <div class="placeholder-overlay">
+                  <div class="placeholder-icon">▶</div>
+                  <div class="placeholder-label">PL · EN · UA · Kaszëbsczi</div>
+                  <div class="placeholder-file">presentation/media/09-languages.mp4</div>
+                  <div class="placeholder-hint">
+                    Szybkie przełączenie 4 języków interfejsu i głosu.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+    <script>
+      Reveal.initialize({
+        hash: true,
+        slideNumber: "c/t",
+        transition: "fade",
+        transitionSpeed: "fast",
+        controls: true,
+        progress: true,
+        center: false,
+        width: 1280,
+        height: 720,
+        margin: 0.04,
+      });
+    </script>
+  </body>
+</html>
