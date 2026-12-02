@@ -531,35 +531,13 @@ export function CordedPhone({
         }}
         className="start-phone-art-button py-1"
       >
-        <svg
-          viewBox="0 0 280 152"
-          className="start-phone-illustration w-60 h-32"
+        <img
+          src={isConnected ? "/images/phoneguy-talk.png" : "/images/phoneguy-default.png"}
+          alt=""
+          draggable={false}
+          className="start-phone-illustration h-60 w-60 max-w-full object-contain"
           aria-hidden="true"
-        >
-          <g transform="scale(1 0.76)">
-          {/* Solid-bodied 1930s rotary telephone with a ten-hole dial. */}
-          <path d="M38 139 C20 143 8 153 15 163 C21 171 38 162 47 153 C57 143 70 149 65 159 C61 166 48 165 44 156 C41 149 54 142 44 137" fill="none" stroke={highContrast ? "#fff" : "#4a2d20"} strokeWidth="6" strokeLinecap="round" />
-          <path d="M176 136 C203 137 216 146 222 165 C225 174 218 181 207 181 H162 C151 181 146 174 151 165 C158 148 164 138 176 136Z" fill={highContrast ? "#fff" : "#4a2d20"} />
-          <path d="M224 136 C251 137 264 146 270 165 C273 174 266 181 255 181 H210 C199 181 194 174 199 165 C206 148 212 138 224 136Z" fill={highContrast ? "#fff" : "#4a2d20"} />
-          <path d="M210 169 C238 174 252 184 248 188 C242 194 218 190 194 180 C172 171 162 163 167 159 C172 155 189 163 210 169Z" fill={highContrast ? "#fff" : "#633327"} />
-          <path d="M34 104 Q38 83 63 77 L217 77 Q242 83 246 104 L254 142 Q255 156 238 160 Q140 180 42 160 Q25 156 26 142Z" fill={highContrast ? "#fff" : "#762d2d"} stroke={highContrast ? "#000" : "#4a2d20"} strokeWidth="4" />
-          <path d="M53 119 Q58 111 71 109 H208 Q221 111 226 119 L231 139 Q232 145 223 147 Q140 163 57 147 Q48 145 49 139Z" fill={highContrast ? "#fff" : "#9e3e32"} />
-          <circle cx="140" cy="131" r="29" fill={highContrast ? "#fff" : "#d2b579"} stroke={highContrast ? "#000" : "#4a2d20"} strokeWidth="4" />
-          <circle cx="140" cy="131" r="12" fill={highContrast ? "#000" : "#762d2d"} />
-          {Array.from({ length: 10 }, (_, index) => {
-            const angle = (index / 10) * Math.PI * 2 - Math.PI / 2;
-            const cx = 140 + Math.cos(angle) * 20;
-            const cy = 131 + Math.sin(angle) * 20;
-            return <circle key={index} cx={cx} cy={cy} r="3" fill={highContrast ? "#000" : "#4a2d20"} />;
-          })}
-          <rect x="82" y="65" width="13" height="18" rx="4" fill={highContrast ? "#fff" : "#b5842f"} />
-          <rect x="185" y="65" width="13" height="18" rx="4" fill={highContrast ? "#fff" : "#b5842f"} />
-          <g transform={isConnected ? "translate(0,-18)" : undefined}>
-            <path d="M64 70 Q54 66 54 54 L54 46 Q54 36 66 33 Q140 18 214 33 Q226 36 226 46 L226 54 Q226 66 216 70 L199 74 Q188 76 183 64 L179 55 H101 L97 64 Q92 76 81 74Z" fill={highContrast ? "#fff" : "#54212b"} stroke={highContrast ? "#000" : "#40251b"} strokeWidth="4" />
-            <path d="M55 45 Q60 28 78 28 H202 Q220 28 225 45 L221 57 Q217 67 204 64 L190 59 Q182 56 181 48 H99 Q98 56 90 59 L76 64 Q63 67 59 57Z" fill={highContrast ? "#fff" : "#71302f"} />
-          </g>
-          </g>
-        </svg>
+        />
       </button>
 
       {/* Desk Controls */}
@@ -658,71 +636,13 @@ export function CordedPhone({
   );
 }
 export function WorkspaceHandset({ isConnected }: { isConnected: boolean }) {
-  const { highContrast } = useUiPreferences();
   return (
-    <svg
-      viewBox="0 0 140 88"
-      className="h-20 w-28 shrink-0 drop-shadow-md"
-      stroke={highContrast ? "#ffffff" : "#c99b65"}
-      strokeWidth="1.5"
+    <img
+      src={isConnected ? "/images/phoneguy-talk.png" : "/images/phoneguy-default.png"}
+      alt=""
+      draggable={false}
       aria-hidden="true"
-    >
-      {/* Cradle Base */}
-      <rect
-        x="28"
-        y="46"
-        width="84"
-        height="24"
-        rx="6"
-        fill={highContrast ? "#000000" : "#2b1d16"}
-      />
-      <rect
-        x="38"
-        y="38"
-        width="14"
-        height="10"
-        rx="2"
-        fill={highContrast ? "#000000" : "#8b6935"}
-      />
-      <rect
-        x="88"
-        y="38"
-        width="14"
-        height="10"
-        rx="2"
-        fill={highContrast ? "#000000" : "#8b6935"}
-      />
-
-      {/* Handset (lifted when connected) */}
-      <g
-        transform={
-          isConnected
-            ? "translate(0, -12) rotate(-7 70 28)"
-            : "translate(0, 0)"
-        }
-      >
-        <path
-          d="M24 28 C24 14, 116 14, 116 28 L108 38 C100 34, 92 34, 88 28 L52 28 C48 34, 40 34, 32 38 Z"
-          fill={
-            isConnected
-              ? highContrast
-                ? "#991b1b"
-                : "#9e2a1c"
-              : highContrast
-                ? "#1e293b"
-                : "#3d261c"
-          }
-        />
-      </g>
-
-      {/* Coiled Spring Cord reaching bottom edge */}
-      <path
-        d="M70 70 C56 72, 84 75, 68 78 C54 81, 86 84, 70 87"
-        stroke={highContrast ? "#ffffff" : "#c99b65"}
-        strokeWidth="3.2"
-        fill="none"
-        strokeLinecap="round"
-      />
-    </svg>
+      className="h-20 w-28 shrink-0 object-contain"
+    />
   );
 }
