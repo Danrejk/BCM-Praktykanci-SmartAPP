@@ -1,4 +1,4 @@
-# Prezentacja (Reveal.js) — Gdańsk na dziś
+# Prezentacja (Reveal.js) — Przywitaj Gdańsk!
 
 Lekki, lokalny deck HTML/Reveal.js w stylistyce **Gdańskiego Biurka** (z teksturą podłogi `assets/floor-dark.jpg` z aplikacji), przygotowany pod 4-minutowy pitch przed 3-minutowym Live Demo.
 

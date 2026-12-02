@@ -1,4 +1,4 @@
-"""Shared frozen Pydantic data contracts for SmartApp: Gdańsk na dziś.
+"""Shared frozen Pydantic data contracts for Przywitaj Gdańsk!.
 
 IMPORTANT ANTI-HALLUCINATION RULE (task-desc.md):
 Never populate missing prices, end times, or accessibility fields with guessed values.

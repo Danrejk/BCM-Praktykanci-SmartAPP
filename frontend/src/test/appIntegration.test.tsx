@@ -173,7 +173,7 @@ function createSamplePlanResponse(planId = "plan-gdansk-1"): DayPlanResponse {
   };
 }
 
-describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
+describe("Przywitaj Gdańsk! — Full Desk UI Integration", () => {
   beforeEach(() => {
     window.localStorage.clear();
     latestConversationConfig = null;

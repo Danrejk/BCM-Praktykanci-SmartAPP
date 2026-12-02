@@ -1,4 +1,4 @@
-"""FastAPI entrypoint for SmartApp: Gdańsk na dziś."""
+"""FastAPI entrypoint for Przywitaj Gdańsk!."""
 
 import asyncio
 import os
@@ -44,7 +44,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="SmartApp: Gdańsk na dziś API",
+    title="Przywitaj Gdańsk! API",
     version="0.1.0",
     description="Daily activity & full-day itinerary assistant for Gdańsk residents.",
     lifespan=lifespan,
