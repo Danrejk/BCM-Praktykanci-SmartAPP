@@ -1,6 +1,6 @@
 # Prezentacja (Reveal.js) — Gdańsk na dziś
 
-Lekki, lokalny deck HTML/Reveal.js w stylistyce **Gdańskiego Biurka** (z teksturami drewnianego blatu i podłogi z aplikacji: `assets/dark-wood-top.jpg` oraz `assets/floor-dark.jpg`), przygotowany pod 4-minutowy pitch przed 3-minutowym Live Demo.
+Lekki, lokalny deck HTML/Reveal.js w stylistyce **Gdańskiego Biurka** (z teksturą podłogi `assets/floor-dark.jpg` z aplikacji), przygotowany pod 4-minutowy pitch przed 3-minutowym Live Demo.
 
 ## Jak uruchomić
 
@@ -14,14 +14,14 @@ Otwórz w przeglądarce: `http://localhost:8080`
 - `←` / `→` lub `Spacja` — następny / poprzedni slajd
 - `O` — podgląd wszystkich slajdów
 
-## Podpięte nagrania (`presentation/media/`)
+## Slajdy i nagrania (`presentation/media/`)
 
-1. `01-chaos.png` — Chaos otwartych kart z wydarzeniami, ZTM i pogodą
-2. `02-desk-hero.mp4` — Ekran startowy (`StartDeskView`)
-3. `03-voice-notepad.mp4` — Podniesienie słuchawki + złote podświetlanie pól w notesie
-4. `04-postcard-timeline.mp4` — Scroll osi czasu z pocztówkami i łącznikami ZTM
-5. `05-postcard-flip.mp4` — Obrót 3D pocztówki (awers → rewers, matryca, link do źródła)
-6. `06-map-transport.mp4` — Mapa ZTM + przełączanie Pieszo / Rower / Auto + baner doradczy
-7. `07-plan-b-rain.mp4` — Spinacz „Plan B na deszcz” + zakładki Plan A / Plan B
-8. `08-accessibility.mp4` — Duży tekst + Wysoki kontrast + filtry barier
-9. `09-languages.mp4` — Przełącznik `PL | EN | UA | CSB` (Kaszëbsczi)
+1. **Chaos zakładek** — placeholder na `01-chaos.png`
+2. **Gdańskie Biurko** — `02-desk-hero.mp4`
+3. **Podnieś słuchawkę** — `03-voice-notepad.mp4`
+4. **Oś czasu z pocztówkami** — `04-postcard-timeline.mp4`
+5. **Pocztówki miejsc** — `05-postcard-flip.mp4`
+6. **ZTM Gdańsk i 4 tryby transportu** — `06-map-transport.mp4`
+7. **Plan B i spinacz na deszcz** — `07-plan-b-rain.mp4`
+8. **Dostępność i 4 języki** — `08-accessibility.mp4`
+9. **Komendy głosowe na mapie** — `09-voice-modify.mp4`
