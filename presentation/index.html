@@ -118,7 +118,7 @@
 
       .sheet-title {
         font-family: Georgia, Cambria, "Times New Roman", serif;
-        font-size: 24px;
+        font-size: 36px;
         font-weight: 700;
         color: var(--desk-ink);
         margin: 0;
@@ -130,7 +130,7 @@
         width: auto;
         height: auto;
         max-width: 100%;
-        max-height: 625px;
+        max-height: 605px;
         min-width: 560px;
         min-height: 320px;
         border-radius: 8px;
@@ -148,7 +148,7 @@
         width: auto;
         height: auto;
         max-width: 100%;
-        max-height: 625px;
+        max-height: 605px;
         display: block;
         position: relative;
         z-index: 2;
@@ -261,7 +261,7 @@
 
       .title-main {
         font-family: Georgia, Cambria, "Times New Roman", serif;
-        font-size: 56px;
+        font-size: 68px;
         font-weight: 700;
         color: var(--desk-ink);
         margin: 0;
@@ -277,22 +277,64 @@
         margin: 0;
       }
 
-      .reveal .controls {
-        color: var(--desk-paper-aged);
-      }
       .reveal .progress {
         background: rgba(252, 248, 238, 0.15);
         color: var(--desk-accent);
         height: 4px;
       }
-      .reveal .slide-number {
-        background: rgba(13, 6, 3, 0.88);
+      .slide-navigation {
+        position: absolute;
+        z-index: 20;
+        right: 12px;
+        bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        background: #21130c;
         color: var(--desk-paper);
-        font-family: "JetBrains Mono", monospace;
-        font-size: 12px;
-        padding: 4px 8px;
-        border-radius: 6px;
+        border-radius: 10px;
         border: 1px solid var(--desk-brass);
+      }
+
+      .slide-navigation[hidden] {
+        display: none;
+      }
+
+      .slide-navigation button {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        background: transparent;
+        color: inherit;
+        border: 0;
+        border-radius: 6px;
+        font: 24px/1 system-ui, sans-serif;
+        cursor: pointer;
+      }
+
+      .slide-navigation button:hover:not(:disabled) {
+        background: var(--desk-paper-aged);
+        color: var(--desk-ink);
+      }
+
+      .slide-navigation button:focus-visible {
+        outline: 2px solid var(--desk-paper);
+        outline-offset: -2px;
+      }
+
+      .slide-navigation button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      .slide-count {
+        min-width: 6ch;
+        text-align: center;
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
       }
     </style>
   </head>
@@ -333,7 +375,7 @@
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <span class="step-badge">1</span>
-                <h2 class="sheet-title">Chaos zakładek</h2>
+                <h2 class="sheet-title">Problem: Jedno miasto, wiele zakładek</h2>
               </div>
             </div>
             <div class="media-stage">
@@ -359,7 +401,7 @@
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <span class="step-badge">2</span>
-                <h2 class="sheet-title">Gdańskie Biurko</h2>
+                <h2 class="sheet-title">Gdańsk na jednym Biurku</h2>
               </div>
             </div>
             <div class="media-stage">
@@ -382,7 +424,7 @@
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <span class="step-badge">3</span>
-                <h2 class="sheet-title">Podnieś słuchawkę</h2>
+                <h2 class="sheet-title">Hej, Gdańsk</h2>
               </div>
             </div>
             <div class="media-stage">
@@ -408,7 +450,7 @@
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <span class="step-badge">4</span>
-                <h2 class="sheet-title">Oś czasu z pocztówkami</h2>
+                <h2 class="sheet-title">Twój dzień, krok po kroku</h2>
               </div>
             </div>
             <div class="media-stage">
@@ -486,7 +528,7 @@
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <span class="step-badge">7</span>
-                <h2 class="sheet-title">Plan B i spinacz na deszcz</h2>
+                <h2 class="sheet-title">Deszcz nie pokrzyżuje Ci planów</h2>
               </div>
             </div>
             <div class="media-stage">
@@ -512,7 +554,7 @@
             <div class="sheet-header">
               <div class="sheet-title-group">
                 <span class="step-badge">8</span>
-                <h2 class="sheet-title">Dostępność i 4 języki</h2>
+                <h2 class="sheet-title">Gdańsk dla każdego</h2>
               </div>
             </div>
             <div class="media-stage">
@@ -585,21 +627,44 @@
           </div>
         </section>
       </div>
+      <nav class="slide-navigation" aria-label="Nawigacja slajdów" hidden>
+        <button type="button" aria-label="Poprzedni slajd">←</button>
+        <span class="slide-count" role="status"></span>
+        <button type="button" aria-label="Następny slajd">→</button>
+      </nav>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
     <script>
+      const navigation = document.querySelector(".slide-navigation");
+      const [previousButton, nextButton] = navigation.querySelectorAll("button");
+      const slideCount = navigation.querySelector(".slide-count");
+
+      function updateNavigation() {
+        const current = Reveal.getSlidePastCount() + 1;
+        const total = Reveal.getTotalSlides();
+        slideCount.textContent = `${current} / ${total}`;
+        previousButton.disabled = current === 1;
+        nextButton.disabled = current === total;
+      }
+
+      previousButton.addEventListener("click", () => Reveal.prev());
+      nextButton.addEventListener("click", () => Reveal.next());
+
       Reveal.initialize({
         hash: true,
-        slideNumber: "c/t",
         transition: "fade",
         transitionSpeed: "fast",
-        controls: true,
+        controls: false,
         progress: true,
         center: false,
         width: 1280,
         height: 720,
         margin: 0.04,
+      }).then(() => {
+        updateNavigation();
+        navigation.hidden = false;
+        Reveal.on("slidechanged", updateNavigation);
       });
     </script>
   </body>
