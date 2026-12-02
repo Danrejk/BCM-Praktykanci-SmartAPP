@@ -1,4 +1,4 @@
-# SmartApp: Gdańsk na dziś
+# Przywitaj Gdańsk
 
 Cyfrowy pomocnik mieszkańca Gdańska, który odpowiada na pytanie: **„Mam trochę wolnego czasu. Co ciekawego mogę dziś zrobić w Gdańsku?”** — w kilka sekund, pisemnie lub przez rozmowę głosową.
 
@@ -22,7 +22,7 @@ Wszystkie propozycje pochodzą wyłącznie z prawdziwych, zweryfikowanych źród
 ## Jak uruchomić projekt
 
 Wymagane: **Python 3.11+** oraz **Node.js 18+**.  
-*(Baza wydarzeń `backend/gdansk.db` i miejsc `backend/places.db` są już w repozytorium — aplikacja działa od razu. Klucze w `.env` są potrzebne wyłącznie do asystenta głosowego ElevenLabs.)*
+*(Bazy `backend/gdansk.db` i `backend/places.db` tworzą się i uzupełniają automatycznie w tle przy pierwszym starcie backendu — pierwsze uruchomienie wymaga dostępu do internetu, m.in. do pobrania wydarzeń, miejsc OSM i modelu `fastembed`. Klucze w `.env` są potrzebne wyłącznie do asystenta głosowego ElevenLabs.)*
 
 ### 1. Zmienne środowiskowe
 ```bash
@@ -33,7 +33,7 @@ Dla działania asystenta głosowego uzupełnij w `.env` wartości `ELEVENLABS_AP
 ### 2. Backend (port `8000`)
 ```bash
 cd backend
-python -m venv .venv
+python3 -m venv .venv                # Windows: python -m venv .venv
 source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
@@ -49,7 +49,7 @@ npm run dev
 
 Otwórz w przeglądarce: **`http://localhost:5173`**.
 
-*(Opcjonalnie: odświeżenie bazy wydarzeń — `cd backend && .venv/bin/python -m app.services.data.ingest --days 7`; testy — `cd backend && .venv/bin/pytest -q` oraz `cd frontend && npm test -- --run`.)*
+*(Opcjonalnie: ręczne odświeżenie bazy wydarzeń — `cd backend && .venv/bin/python -m app.services.data.ingest --days 7`; testy — `cd backend && .venv/bin/pytest -q` oraz `cd frontend && npm test`.)*
 
 ---
 
