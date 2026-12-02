@@ -9,6 +9,7 @@ import {
   MicOff,
   PhoneCall,
   PhoneOff,
+  Stamp,
   Wrench,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
@@ -27,6 +28,8 @@ export interface CordedPhoneProps {
   onSetMicMuted?: (muted: boolean) => void;
   onTogglePushToTalk?: (enabled: boolean) => void;
   onOpenDevTools?: () => void;
+  canSubmitPlan?: boolean;
+  isPlanSubmitting?: boolean;
   onStart: () => void;
   onStop: () => void;
 }
@@ -44,6 +47,8 @@ export function CordedPhone({
   onSetMicMuted,
   onTogglePushToTalk,
   onOpenDevTools,
+  canSubmitPlan = true,
+  isPlanSubmitting = false,
   onStart,
   onStop,
 }: CordedPhoneProps) {
@@ -400,18 +405,18 @@ export function CordedPhone({
   return (
     <aside
       aria-label={t.phoneTitleStart}
-      className="w-[22rem] max-w-full shrink-0 flex flex-col items-center gap-3 relative"
+      className="start-phone-shell w-[22rem] max-w-full shrink-0 flex flex-col items-center gap-3 relative"
     >
       {/* Speech Bubble ("Dymek") pointing down to the telephone */}
       <div
-        className={`w-full relative rounded-2xl border p-4 before:content-[''] before:absolute before:-bottom-2 before:left-1/2 before:-translate-x-1/2 before:h-4 before:w-4 before:rotate-45 before:border-b before:border-r before:border-inherit before:bg-inherit ${
+        className={`start-phone-bubble w-full relative rounded-sm border p-4 before:content-[''] before:absolute before:-bottom-2 before:left-10 before:h-4 before:w-4 before:rotate-45 before:border-b before:border-r before:border-inherit before:bg-inherit ${
           highContrast
             ? "bg-white text-black border-2 border-black"
             : "bg-desk-paper text-desk-ink border-desk-border shadow-paper"
         }`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <div
+        {(showLiveCaptions || onOpenDevTools) && <div className="flex items-center justify-between gap-2">
+          {showLiveCaptions && <div
             className="flex items-center gap-2 text-xs font-semibold text-desk-ink min-w-0"
             aria-live="polite"
           >
@@ -427,9 +432,9 @@ export function CordedPhone({
               <PhoneCall className="h-3.5 w-3.5 text-desk-accent shrink-0" aria-hidden="true" />
             )}
             <span className="truncate">
-              {isConnected || isConnecting ? statusText : t.phoneTitleStart}
+              {statusText}
             </span>
-          </div>
+          </div>}
 
           {onOpenDevTools && (
             <button
@@ -442,7 +447,7 @@ export function CordedPhone({
               <Wrench className="h-3 w-3" aria-hidden="true" />
             </button>
           )}
-        </div>
+        </div>}
 
         {isConnected && (
           <div
@@ -509,103 +514,53 @@ export function CordedPhone({
           </div>
         ) : (
           <p className="mt-1.5 text-xs text-desk-inkMuted leading-snug">
-            {t.phoneSubtitleStart}
+            {t.workspaceConversationEmpty}
           </p>
         )}
       </div>
 
       {/* Classic Desk Telephone sitting directly on the dark wooden desk */}
-      <div
+      <button
+        type="button"
+        aria-label={isConnected ? t.phoneHangUp : t.phonePickUp}
+        aria-pressed={isConnected}
+        disabled={isConnecting}
         onClick={() => {
-          if (!isConnecting) {
-            if (isConnected) onStop();
-            else onStart();
-          }
+          if (isConnected) onStop();
+          else onStart();
         }}
-        className="cursor-pointer transition-transform hover:scale-[1.03] active:scale-[0.98] py-1"
-        aria-hidden="true"
+        className="start-phone-art-button py-1"
       >
         <svg
-          viewBox="0 0 260 150"
-          className="w-60 h-32 drop-shadow-[0_14px_22px_rgba(0,0,0,0.75)]"
+          viewBox="0 0 280 152"
+          className="start-phone-illustration w-60 h-32"
           aria-hidden="true"
         >
-          {/* Coiled Spring Cable looping off left side toward Notepad */}
-          <path
-            d="M52 104 C36 104, 30 124, 20 116 C10 108, 28 92, 16 88 C4 84, 18 68, 6 68"
-            stroke={highContrast ? "#ffffff" : "#c99b65"}
-            strokeWidth="4.2"
-            fill="none"
-            strokeLinecap="round"
-          />
-
-          {/* Brass Cradle Prongs */}
-          <rect
-            x="78"
-            y="56"
-            width="16"
-            height="18"
-            rx="3"
-            fill={highContrast ? "#ffffff" : "#b5842f"}
-          />
-          <rect
-            x="166"
-            y="56"
-            width="16"
-            height="18"
-            rx="3"
-            fill={highContrast ? "#ffffff" : "#b5842f"}
-          />
-
-          {/* Classic Trapezoid Telephone Body */}
-          <path
-            d="M66 72 L194 72 L208 116 C209 120, 206 124, 200 124 L60 124 C54 124, 51 120, 52 116 Z"
-            fill={highContrast ? "#0f172a" : "#2c1b13"}
-            stroke={highContrast ? "#ffffff" : "#c99b65"}
-            strokeWidth="1.6"
-          />
-
-          {/* Rotary Dial Face */}
-          <circle
-            cx="130"
-            cy="98"
-            r="20"
-            fill={highContrast ? "#ffffff" : "#f6ecda"}
-            stroke={highContrast ? "#000000" : "#b5842f"}
-            strokeWidth="2.5"
-          />
-          <circle
-            cx="130"
-            cy="98"
-            r="7"
-            fill={highContrast ? "#000000" : "#9e2a1c"}
-          />
-
-          {/* Handset (lifts dynamically when connected) */}
-          <g
-            transform={
-              isConnected
-                ? "translate(0, -18) rotate(-6 130 42)"
-                : "translate(0, 0)"
-            }
-          >
-            <path
-              d="M46 46 C46 22, 214 22, 214 46 L198 62 C184 58, 174 54, 168 44 L92 44 C86 54, 76 58, 62 62 Z"
-              fill={
-                isConnected
-                  ? highContrast
-                    ? "#991b1b"
-                    : "#9e2a1c"
-                  : highContrast
-                    ? "#1e293b"
-                    : "#43291d"
-              }
-              stroke={highContrast ? "#ffffff" : "#c99b65"}
-              strokeWidth="1.4"
-            />
+          <g transform="scale(1 0.76)">
+          {/* Solid-bodied 1930s rotary telephone with a ten-hole dial. */}
+          <path d="M38 139 C20 143 8 153 15 163 C21 171 38 162 47 153 C57 143 70 149 65 159 C61 166 48 165 44 156 C41 149 54 142 44 137" fill="none" stroke={highContrast ? "#fff" : "#4a2d20"} strokeWidth="6" strokeLinecap="round" />
+          <path d="M176 136 C203 137 216 146 222 165 C225 174 218 181 207 181 H162 C151 181 146 174 151 165 C158 148 164 138 176 136Z" fill={highContrast ? "#fff" : "#4a2d20"} />
+          <path d="M224 136 C251 137 264 146 270 165 C273 174 266 181 255 181 H210 C199 181 194 174 199 165 C206 148 212 138 224 136Z" fill={highContrast ? "#fff" : "#4a2d20"} />
+          <path d="M210 169 C238 174 252 184 248 188 C242 194 218 190 194 180 C172 171 162 163 167 159 C172 155 189 163 210 169Z" fill={highContrast ? "#fff" : "#633327"} />
+          <path d="M34 104 Q38 83 63 77 L217 77 Q242 83 246 104 L254 142 Q255 156 238 160 Q140 180 42 160 Q25 156 26 142Z" fill={highContrast ? "#fff" : "#762d2d"} stroke={highContrast ? "#000" : "#4a2d20"} strokeWidth="4" />
+          <path d="M53 119 Q58 111 71 109 H208 Q221 111 226 119 L231 139 Q232 145 223 147 Q140 163 57 147 Q48 145 49 139Z" fill={highContrast ? "#fff" : "#9e3e32"} />
+          <circle cx="140" cy="131" r="29" fill={highContrast ? "#fff" : "#d2b579"} stroke={highContrast ? "#000" : "#4a2d20"} strokeWidth="4" />
+          <circle cx="140" cy="131" r="12" fill={highContrast ? "#000" : "#762d2d"} />
+          {Array.from({ length: 10 }, (_, index) => {
+            const angle = (index / 10) * Math.PI * 2 - Math.PI / 2;
+            const cx = 140 + Math.cos(angle) * 20;
+            const cy = 131 + Math.sin(angle) * 20;
+            return <circle key={index} cx={cx} cy={cy} r="3" fill={highContrast ? "#000" : "#4a2d20"} />;
+          })}
+          <rect x="82" y="65" width="13" height="18" rx="4" fill={highContrast ? "#fff" : "#b5842f"} />
+          <rect x="185" y="65" width="13" height="18" rx="4" fill={highContrast ? "#fff" : "#b5842f"} />
+          <g transform={isConnected ? "translate(0,-18)" : undefined}>
+            <path d="M64 70 Q54 66 54 54 L54 46 Q54 36 66 33 Q140 18 214 33 Q226 36 226 46 L226 54 Q226 66 216 70 L199 74 Q188 76 183 64 L179 55 H101 L97 64 Q92 76 81 74Z" fill={highContrast ? "#fff" : "#54212b"} stroke={highContrast ? "#000" : "#40251b"} strokeWidth="4" />
+            <path d="M55 45 Q60 28 78 28 H202 Q220 28 225 45 L221 57 Q217 67 204 64 L190 59 Q182 56 181 48 H99 Q98 56 90 59 L76 64 Q63 67 59 57Z" fill={highContrast ? "#fff" : "#71302f"} />
+          </g>
           </g>
         </svg>
-      </div>
+      </button>
 
       {/* Desk Controls */}
       <div className="w-full space-y-2">
@@ -690,26 +645,13 @@ export function CordedPhone({
         )}
 
         <button
-          type="button"
-          disabled={isConnecting}
-          onClick={isConnected ? onStop : onStart}
-          className={`w-full py-3 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-md ${
-            isConnected
-              ? "bg-slate-800 hover:bg-slate-900 text-white border border-slate-600"
-              : "bg-desk-accent hover:bg-desk-accentHover text-white"
-          } disabled:opacity-60`}
+          type="submit"
+          form="start-notepad-form"
+          disabled={!canSubmitPlan || isPlanSubmitting}
+          className="start-phone-call w-full py-3 px-4 rounded-sm font-semibold text-sm flex items-center justify-center gap-2 transition-colors border bg-desk-accent hover:bg-desk-accentHover text-white disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          {isConnected ? (
-            <>
-              <PhoneOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.phoneHangUp}</span>
-            </>
-          ) : (
-            <>
-              <PhoneCall className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{t.phonePickUp}</span>
-            </>
-          )}
+          <Stamp className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{isPlanSubmitting ? t.submitPlanBusy : t.submitPlanButton}</span>
         </button>
       </div>
     </aside>
