@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
 import {
-  BUDGET_UNLIMITED_STEP,
   buildInterestsQuery,
   INTEREST_CATEGORIES,
   isTimeWindowValid,
@@ -74,7 +73,7 @@ function DeskApplicationContent() {
     date: getWarsawTodayIso(),
     startTime: "12:00",
     endTime: "20:00",
-    budgetSlider: BUDGET_UNLIMITED_STEP,
+    budgetSlider: 100,
     selectedCategories: [],
     customInterest: "",
     distancePreference: "any",
