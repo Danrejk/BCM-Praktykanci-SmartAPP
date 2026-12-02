@@ -217,7 +217,7 @@ export function CompactNotepad({
   const sectionHighlightClass = (highlighted: boolean) =>
     highlighted
       ? highContrast
-        ? "rounded-md bg-amber-50 border-2 border-blue-700 px-2.5 py-2 -mx-2.5"
+        ? `rounded-md bg-amber-50 border-2 ${compactMode ? "border-blue-700" : "border-black"} px-2.5 py-2 -mx-2.5`
         : "rounded-md bg-amber-50/85 ring-2 ring-amber-400/55 px-2.5 py-2 -mx-2.5"
       : "";
 
@@ -226,7 +226,7 @@ export function CompactNotepad({
       className={`flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors ${
         isProfileHighlighted
           ? highContrast
-            ? "bg-amber-50 border-2 border-blue-700"
+            ? `bg-amber-50 border-2 ${compactMode ? "border-blue-700" : "border-black"}`
             : "bg-amber-50/90 ring-2 ring-amber-400/60"
           : highContrast
             ? "bg-slate-100 border border-black"
@@ -251,7 +251,9 @@ export function CompactNotepad({
           className={`shrink-0 px-2 py-0.5 rounded text-xs font-semibold border transition-colors ${
             highContrast
               ? "bg-white text-black border-black hover:bg-slate-200"
-              : "bg-desk-paper text-desk-stamp border-desk-border hover:bg-white"
+              : compactMode
+                ? "bg-desk-paper text-desk-stamp border-desk-border hover:bg-white"
+                : "bg-desk-paper text-desk-accent border-desk-border hover:bg-white"
           }`}
         >
           {t.profileEditButton}
@@ -261,18 +263,23 @@ export function CompactNotepad({
   );
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className={`${
-        compactMode
-          ? "w-full p-3.5"
-          : "w-[32rem] max-w-full max-h-full overflow-y-auto desk-scroll p-5"
-      } rounded-xl notepad-ruled border ${
-        highContrast
-          ? "border-2 border-black bg-white text-black"
-          : "border-desk-border shadow-paper relative"
-      }`}
-    >
+    <div className={compactMode ? "contents" : "start-notepad-frame"}>
+      {!compactMode && (
+        <div className="start-notepad-spiral" aria-hidden="true">
+          {Array.from({ length: 9 }, (_, index) => <span key={index} />)}
+        </div>
+      )}
+      <form
+        id={!compactMode ? "start-notepad-form" : undefined}
+        onSubmit={handleSubmit}
+        className={`${compactMode ? "w-full p-3.5" : "start-notepad-body min-w-0 min-h-0 flex-1 overflow-y-auto desk-scroll p-5"} ${
+          compactMode ? "rounded-xl notepad-ruled border" : ""
+        } ${
+          highContrast
+            ? "border-2 border-black bg-white text-black"
+            : "border-desk-border shadow-paper relative"
+        }`}
+      >
       {/* Header + Integrated Profile Strip */}
       {!compactMode ? (
         <div className="border-b-2 border-desk-border pb-3 mb-3 space-y-2.5">
@@ -318,10 +325,10 @@ export function CompactNotepad({
         </div>
       )}
 
-      <div className="divide-y divide-desk-border/70">
+      <div className={compactMode ? "divide-y divide-desk-border/70" : "start-notepad-grid"}>
         {/* Section 1: When? (Date + Time of Day Presets + Exact Hours From-To underneath) */}
         <section
-          className={`pb-3.5 space-y-2 transition-colors ${sectionHighlightClass(
+          className={`${compactMode ? "pb-3.5 space-y-2 transition-colors" : "start-notepad-section"} ${sectionHighlightClass(
             isFieldHighlighted("date") || isFieldHighlighted("hours")
           )}`}
         >
@@ -333,8 +340,9 @@ export function CompactNotepad({
             <span>{t.fieldWhenLabel}</span>
           </h2>
 
+          <div className={!compactMode ? "start-time-date-grid" : "contents"}>
           {/* Row 1: Day Presets + Date Picker */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className={compactMode ? "flex flex-wrap items-center gap-1.5" : "start-date-choices"}>
             {datePresets.map((preset) => {
               const active = formState.date === preset.value;
               return (
@@ -349,7 +357,9 @@ export function CompactNotepad({
                     active
                       ? highContrast
                         ? "bg-amber-300 text-black border-2 border-black font-bold"
-                        : "bg-desk-stamp text-white border-desk-stamp"
+                        : compactMode
+                          ? "bg-desk-stamp text-white border-desk-stamp"
+                          : "bg-desk-accent text-white border-desk-accent"
                       : highContrast
                         ? "bg-white text-black border-black hover:bg-slate-100"
                         : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
@@ -415,6 +425,7 @@ export function CompactNotepad({
               />
             </div>
           </div>
+          <div className={!compactMode ? "start-time-options" : undefined}>
 
           {/* Row 2: Time of Day Presets ("Pora") */}
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -441,7 +452,9 @@ export function CompactNotepad({
                     active
                       ? highContrast
                         ? "bg-amber-300 text-black border-2 border-black font-bold"
-                        : "bg-desk-stamp text-white border-desk-stamp"
+                        : compactMode
+                          ? "bg-desk-stamp text-white border-desk-stamp"
+                          : "bg-desk-accent text-white border-desk-accent"
                       : highContrast
                         ? "bg-white text-black border-black hover:bg-slate-100"
                         : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
@@ -454,9 +467,9 @@ export function CompactNotepad({
           </div>
 
           {/* Row 3: Exact Hours ("Od – Do", strictly 24h HH:MM) directly under "Pora" */}
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-desk-inkMuted">
-              <span>{t.hoursFrom}</span>
+          <div className={compactMode ? "flex flex-wrap items-center gap-2 pt-0.5" : "start-hours-row"}>
+            <label className={compactMode ? "inline-flex items-center gap-1.5 text-xs font-medium text-desk-inkMuted" : "min-w-0"}>
+              {compactMode && <span>{t.hoursFrom}</span>}
               <input
                 aria-label={t.hoursFrom}
                 type="text"
@@ -470,7 +483,7 @@ export function CompactNotepad({
                     startTime: e.target.value,
                   }))
                 }
-                className={`w-[5.25rem] text-center rounded px-2 py-1 text-sm font-mono border ${
+                className={`${compactMode ? "w-[5.25rem]" : "w-full min-w-0"} text-center rounded px-2 py-1 text-sm font-mono border ${
                   highContrast
                     ? "bg-white text-black border-2 border-black"
                     : "bg-white/85 text-desk-ink border-desk-border"
@@ -480,8 +493,8 @@ export function CompactNotepad({
 
             <span className="text-desk-inkMuted font-bold">–</span>
 
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-desk-inkMuted">
-              <span>{t.hoursTo}</span>
+            <label className={compactMode ? "inline-flex items-center gap-1.5 text-xs font-medium text-desk-inkMuted" : "min-w-0"}>
+              {compactMode && <span>{t.hoursTo}</span>}
               <input
                 aria-label={t.hoursTo}
                 type="text"
@@ -495,7 +508,7 @@ export function CompactNotepad({
                     endTime: e.target.value,
                   }))
                 }
-                className={`w-[5.25rem] text-center rounded px-2 py-1 text-sm font-mono border ${
+                className={`${compactMode ? "w-[5.25rem]" : "w-full min-w-0"} text-center rounded px-2 py-1 text-sm font-mono border ${
                   highContrast
                     ? "bg-white text-black border-2 border-black"
                     : "bg-white/85 text-desk-ink border-desk-border"
@@ -512,11 +525,13 @@ export function CompactNotepad({
               {t.hoursValidationError}
             </p>
           )}
+          </div>
+          </div>
         </section>
 
         {/* Section 2: Interests (Category Chips + Custom Keyword Input) */}
         <section
-          className={`py-3.5 transition-colors ${sectionHighlightClass(
+          className={`${compactMode ? "py-3.5 transition-colors" : "start-notepad-section"} ${sectionHighlightClass(
             isFieldHighlighted("interests")
           )}`}
         >
@@ -544,7 +559,9 @@ export function CompactNotepad({
                     selected
                       ? highContrast
                         ? "bg-amber-300 text-black border-2 border-black font-bold"
-                        : "bg-desk-stamp text-white border-desk-stamp"
+                        : compactMode
+                          ? "bg-desk-stamp text-white border-desk-stamp"
+                          : "bg-desk-accent text-white border-desk-accent"
                       : highContrast
                         ? "bg-white text-black border-black hover:bg-slate-100"
                         : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
@@ -577,7 +594,7 @@ export function CompactNotepad({
 
         {/* Section 3: Budget Slider */}
         <section
-          className={`py-3.5 transition-colors ${sectionHighlightClass(
+          className={`${compactMode ? "py-3.5 transition-colors" : "start-notepad-section"} ${sectionHighlightClass(
             isFieldHighlighted("max_budget")
           )}`}
         >
@@ -630,7 +647,7 @@ export function CompactNotepad({
         </section>
 
         {/* Section 4: Distance Preference (Closer / Anywhere / Farther) */}
-        <section className="py-3">
+        <section className={compactMode ? "py-3" : "start-notepad-section"}>
           <div className="text-xs font-bold text-desk-ink flex items-center gap-1.5 mb-2">
             <Compass
               className="h-3.5 w-3.5 text-desk-accent shrink-0"
@@ -667,7 +684,9 @@ export function CompactNotepad({
                     active
                       ? highContrast
                         ? "bg-amber-300 text-black border-2 border-black font-bold"
-                        : "bg-desk-stamp text-white border-desk-stamp"
+                        : compactMode
+                          ? "bg-desk-stamp text-white border-desk-stamp"
+                          : "bg-desk-accent text-white border-desk-accent"
                       : highContrast
                         ? "bg-white text-black border-black hover:bg-slate-100"
                         : "bg-desk-paperAged text-desk-ink border-desk-border hover:bg-[#e5d7b8]"
@@ -682,7 +701,7 @@ export function CompactNotepad({
       </div>
 
       {/* Stamp Action Button: "Zaplanuj swój dzień" */}
-      <div className="pt-2 border-t border-desk-border/70">
+      {compactMode && <div className="pt-2 border-t border-desk-border/70">
         <button
           type="submit"
           disabled={!validHours || isSubmitting}
@@ -695,7 +714,8 @@ export function CompactNotepad({
               : submitLabelOverride ?? t.submitPlanButton}
           </span>
         </button>
-      </div>
-    </form>
+      </div>}
+      </form>
+    </div>
   );
 }

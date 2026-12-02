@@ -197,6 +197,7 @@ export interface TranslationDictionary {
   detailDistrictLabel: string;
   detailScheduleHeading: string;
   detailAccessibilityHeading: string;
+  detailAccessibilityNoData: string;
   a11yStepFreeLabel: string;
   a11yStepFreeShort: string;
   a11yElevatorLabel: string;
@@ -455,7 +456,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     detailAddressLabel: "Adres",
     detailDistrictLabel: "Dzielnica",
     detailScheduleHeading: "Czas i koszt",
-    detailAccessibilityHeading: "Dostępność architektoniczna (C3)",
+    detailAccessibilityHeading: "Dostępność architektoniczna",
+    detailAccessibilityNoData: "Brak danych o dostępności",
     a11yStepFreeLabel: "Brak schodów / podjazd",
     a11yStepFreeShort: "Bez schodów",
     a11yElevatorLabel: "Winda",
@@ -713,7 +715,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     detailAddressLabel: "Address",
     detailDistrictLabel: "District",
     detailScheduleHeading: "Schedule & price",
-    detailAccessibilityHeading: "Architectural accessibility (C3)",
+    detailAccessibilityHeading: "Architectural accessibility",
+    detailAccessibilityNoData: "No accessibility information available",
     a11yStepFreeLabel: "Step-free access / ramp",
     a11yStepFreeShort: "Step-free",
     a11yElevatorLabel: "Elevator",
@@ -971,7 +974,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     detailAddressLabel: "Адреса",
     detailDistrictLabel: "Район",
     detailScheduleHeading: "Час і вартість",
-    detailAccessibilityHeading: "Архітектурна доступність (C3)",
+    detailAccessibilityHeading: "Архітектурна доступність",
+    detailAccessibilityNoData: "Немає даних про доступність",
     a11yStepFreeLabel: "Без сходів / пандус",
     a11yStepFreeShort: "Без сходів",
     a11yElevatorLabel: "Ліфт",
@@ -1230,7 +1234,8 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     detailAddressLabel: "Adresa",
     detailDistrictLabel: "Dzélëca",
     detailScheduleHeading: "Czas i kòszt",
-    detailAccessibilityHeading: "Architektonicznô przëstãpnosc (C3)",
+    detailAccessibilityHeading: "Architektonicznô przëstãpnosc",
+    detailAccessibilityNoData: "Felënk pòdôwków ò przëstãpnoscë",
     a11yStepFreeLabel: "Bez schòdów / pòdjôzd",
     a11yStepFreeShort: "Bez schòdów",
     a11yElevatorLabel: "Winda",
