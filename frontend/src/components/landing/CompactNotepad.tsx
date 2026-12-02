@@ -263,7 +263,7 @@ export function CompactNotepad({
       className={`${
         compactMode
           ? "w-full p-3.5"
-          : "w-[500px] max-h-full overflow-y-auto desk-scroll p-5"
+          : "w-[32rem] max-w-full max-h-full overflow-y-auto desk-scroll p-5"
       } rounded-xl notepad-ruled border ${
         highContrast
           ? "border-2 border-black bg-white text-black"
@@ -375,7 +375,7 @@ export function CompactNotepad({
                   }
                 }}
                 onBlur={() => setDateInputText(formatIsoToPlDate(formState.date))}
-                className={`w-[116px] rounded pl-2 pr-7 py-1 text-xs font-mono border ${
+                className={`w-[8.5rem] rounded pl-2 pr-7 py-1 text-xs font-mono border ${
                   highContrast
                     ? "bg-white text-black border-2 border-black"
                     : "bg-white/85 text-desk-ink border-desk-border"
@@ -467,7 +467,7 @@ export function CompactNotepad({
                     startTime: e.target.value,
                   }))
                 }
-                className={`w-[74px] text-center rounded px-2 py-1 text-sm font-mono border ${
+                className={`w-[5.25rem] text-center rounded px-2 py-1 text-sm font-mono border ${
                   highContrast
                     ? "bg-white text-black border-2 border-black"
                     : "bg-white/85 text-desk-ink border-desk-border"
@@ -492,7 +492,7 @@ export function CompactNotepad({
                     endTime: e.target.value,
                   }))
                 }
-                className={`w-[74px] text-center rounded px-2 py-1 text-sm font-mono border ${
+                className={`w-[5.25rem] text-center rounded px-2 py-1 text-sm font-mono border ${
                   highContrast
                     ? "bg-white text-black border-2 border-black"
                     : "bg-white/85 text-desk-ink border-desk-border"

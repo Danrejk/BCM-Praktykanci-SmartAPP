@@ -24,7 +24,7 @@ export function PlanNotepadButton({
       aria-label={accessibleName}
       aria-expanded={isDrawerOpen}
       onClick={onToggleDrawer}
-      className={`workspace-notepad group relative isolate flex min-h-[88px] w-48 shrink-0 flex-col overflow-visible rounded-sm border px-3 pb-1 pt-[14px] text-left text-desk-ink transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 focus-visible:z-10 max-lg:w-40 ${
+      className={`workspace-notepad group relative isolate flex min-h-[5.5rem] w-[12rem] shrink-0 flex-col overflow-visible rounded-sm border px-3 pb-1 pt-[14px] text-left text-desk-ink transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 focus-visible:z-10 ${
         highContrast
           ? "border-2 border-black bg-white text-black shadow-[0_0_0_2px_black]"
           : "border-[#c9b991] bg-[#fcf8ee] shadow-[0_2px_3px_rgba(22,12,5,0.18)] hover:shadow-[0_4px_7px_rgba(22,12,5,0.24)]"
