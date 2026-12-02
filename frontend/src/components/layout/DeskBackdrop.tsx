@@ -8,10 +8,10 @@ export interface DeskBackdropProps {
 type DeskCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
 const CORNER_POSITION_CLASSES: Record<DeskCorner, string> = {
-  "top-left": "top-2.5 left-2.5",
-  "top-right": "top-2.5 right-2.5 -scale-x-100",
-  "bottom-left": "bottom-2.5 left-2.5 -scale-y-100",
-  "bottom-right": "bottom-2.5 right-2.5 -scale-x-100 -scale-y-100",
+  "top-left": "top-1.5 left-1.5",
+  "top-right": "top-1.5 right-1.5 -scale-x-100",
+  "bottom-left": "bottom-1.5 left-1.5 -scale-y-100",
+  "bottom-right": "bottom-1.5 right-1.5 -scale-x-100 -scale-y-100",
 };
 
 function BaroqueCornerBracket({ corner }: { corner: DeskCorner }) {
@@ -47,16 +47,13 @@ export function DeskBackdrop({ children }: DeskBackdropProps) {
 
   return (
     <div
-      className={`flex-1 min-h-0 flex flex-col overflow-hidden relative ${
-        highContrast ? "bg-[#0f172a]" : "desk-floor-surface py-5"
+      className={`desk-stage ${
+        highContrast ? "bg-[#0f172a]" : "desk-floor-surface"
       }`}
     >
-      {/* Top-down baroque desk slab rendered as an independent background layer */}
-      {!highContrast && (
-        <div
-          className="pointer-events-none select-none absolute inset-y-2.5 left-1/2 -translate-x-1/2 w-[calc(100%-6rem)] max-w-[1260px] rounded-md desk-wood-surface baroque-desk-slab overflow-hidden z-0"
-          aria-hidden="true"
-        >
+      <div className="desk-board rounded-md desk-wood-surface baroque-desk-slab">
+        {!highContrast && (
+          <div className="pointer-events-none select-none absolute inset-0" aria-hidden="true">
           <BaroqueCornerBracket corner="top-left" />
           <BaroqueCornerBracket corner="top-right" />
           <BaroqueCornerBracket corner="bottom-left" />
@@ -64,7 +61,7 @@ export function DeskBackdrop({ children }: DeskBackdropProps) {
 
           {/* Brass ruler along bottom-left desk edge */}
           <svg
-            className="absolute bottom-3.5 left-14 w-64 h-7 opacity-40"
+            className="absolute bottom-4 left-14 w-[148px] h-4 opacity-40"
             viewBox="0 0 260 28"
             fill="none"
           >
@@ -90,10 +87,10 @@ export function DeskBackdrop({ children }: DeskBackdropProps) {
               />
             ))}
           </svg>
-        </div>
-      )}
-
-      {children}
+          </div>
+        )}
+        <div className="desk-board-content">{children}</div>
+      </div>
     </div>
   );
 }

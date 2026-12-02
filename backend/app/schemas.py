@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 UserMode = Literal["standard", "senior", "family", "en_ua"]
 TransportMode = Literal["transit", "walk", "bike", "car"]
 PlaceKind = Literal["park", "cafe", "museum"]
+DistancePreference = Literal["closer", "any", "farther"]
 
 
 class AccessibilityInfo(BaseModel):
@@ -84,9 +85,12 @@ class PlanGenerateRequest(BaseModel):
     interests: str | None = None
     user_mode: UserMode = "standard"
     transport_mode: TransportMode | None = None
+    has_transit_pass: bool = False
+    transit_discount_pct: int = Field(default=0, ge=0, le=100)
     avoid_transfers: bool = False
     accessibility_needed: bool = False
     indoor_only: bool = False
+    distance_preference: DistancePreference = "any"
 
 
 class PlanModifiers(BaseModel):
@@ -96,6 +100,7 @@ class PlanModifiers(BaseModel):
     different_plan: bool = False
     place_query: str | None = None
     closer: bool = False
+    farther: bool = False
     cheaper: bool = False
     max_budget: float | None = None
     max_distance_km: float | None = None
@@ -105,6 +110,8 @@ class PlanModifiers(BaseModel):
     avoid_transfers: bool | None = None
     accessibility_needed: bool | None = None
     transport_mode: TransportMode | None = None
+    has_transit_pass: bool | None = None
+    transit_discount_pct: int | None = Field(default=None, ge=0, le=100)
     place_query: str | None = None
     exclude_categories: list[str] = Field(default_factory=list)
     include_categories: list[str] = Field(default_factory=list)
@@ -117,6 +124,7 @@ class PlanModifyRequest(BaseModel):
     date: str | None = None
     different_plan: bool = False
     closer: bool | None = None
+    farther: bool | None = None
     cheaper: bool | None = None
     max_budget: float | None = None
     max_distance_km: float | None = None
@@ -126,6 +134,8 @@ class PlanModifyRequest(BaseModel):
     avoid_transfers: bool | None = None
     accessibility_needed: bool | None = None
     transport_mode: TransportMode | None = None
+    has_transit_pass: bool | None = None
+    transit_discount_pct: int | None = Field(default=None, ge=0, le=100)
     remove_item_order: int | None = None
     exclude_event_ids: list[str] = Field(default_factory=list)
     instruction: str | None = None         # Polecenie tekstowe z UI (np. "coś bliżej i bez wieczoru")
@@ -200,6 +210,7 @@ class DayPlanResponse(BaseModel):
     start_time: str
     end_time: str
     transport_mode: TransportMode = "transit"
+    transport_cost_pln: float = 0.0
     transport_advisory: str | None = None
     suggested_mode: TransportMode | None = None
     max_budget: float | None = None

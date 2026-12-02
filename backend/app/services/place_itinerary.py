@@ -264,11 +264,21 @@ async def schedule_place(
         if request.accessibility_needed and place.step_free is not True:
             continue
         distance = haversine_km(*origin, place.lat, place.lng)
-        if distance > (modifiers.max_distance_km if modifiers.max_distance_km is not None else 10):
+        max_place_km = (
+            modifiers.max_distance_km
+            if modifiers.max_distance_km is not None
+            else (15.0 if modifiers.farther else (3.5 if modifiers.closer else 10.0))
+        )
+        if distance > max_place_km:
             continue
         candidates.append((distance, place.id, place, free))
 
-    for distance, _, place, free in sorted(candidates)[:3]:
+    ordered_candidates = (
+        sorted(candidates, key=lambda item: (-item[0], item[1]))
+        if modifiers.farther
+        else sorted(candidates)
+    )
+    for distance, _, place, free in ordered_candidates[:3]:
         leg = await build_transit_leg(
             *origin, place.lat, place.lng, transport_mode=mode,
             senior_mode=request.user_mode == "senior", avoid_transfers=request.avoid_transfers,

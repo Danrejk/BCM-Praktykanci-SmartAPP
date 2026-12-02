@@ -140,6 +140,9 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
 
     render(<App />);
 
+    // Open Profile modal to configure GPS & district
+    fireEvent.click(screen.getByRole("button", { name: /Zmień profil/i }));
+
     fireEvent.click(
       screen.getByRole("button", { name: /Użyj mojej lokalizacji \(GPS\)/i })
     );
@@ -280,27 +283,13 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    // Trigger custom modification instruction that fails with 422 -> plan remains intact + alert shown!
-    fireEvent.click(screen.getByRole("button", { name: /Otwórz korektę/i }));
-    fireEvent.change(
-      screen.getByLabelText(/Wpisz polecenie własnymi słowami/i),
-      { target: { value: "  coś o północy  " } }
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Zastosuj korektę/i }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("alert")
-      ).toHaveTextContent(/Brak alternatywnych wydarzeń w bazie/i);
-    });
-    expect(fetch).toHaveBeenCalledWith("/api/plan/modify", expect.objectContaining({
-      body: JSON.stringify({ plan_id: validPlan.plan_id, instruction: "coś o północy" }),
-    }));
-
-    // Existing plan is NOT lost!
+    // Click "Edytuj szczegóły" notepad button -> returns to StartDeskView without losing form state
+    fireEvent.click(screen.getByRole("button", { name: /Edytuj szczegóły/i }));
     expect(
-      screen.getByText("Palmiarnia Oliwska pod dachem")
+      screen.getByRole("heading", { name: /Zaplanuj swój dzień w Gdańsku/i })
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bliżej" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dalej" })).toBeInTheDocument();
   });
 
   it("starts ElevenLabs session with Kashubian (CSB) greeting while keeping standard UserMode", async () => {
@@ -368,5 +357,142 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
         }),
       })
     );
+  });
+
+  it("separates profile settings into ProfileModal, sends transport & discount fields, and shows cost breakdown", async () => {
+    const planBodies: Record<string, unknown>[] = [];
+    const planWithTransport: DayPlanResponse = {
+      ...buildMinimalPlan(),
+      transport_mode: "transit",
+      transport_cost_pln: 4.8,
+      known_cost_sum_pln: 19.8,
+      total_cost_pln: 19.8,
+      has_unknown_prices: false,
+      items: [
+        {
+          order: 1,
+          scheduled_start: "14:00",
+          scheduled_end_est: "15:30",
+          transit_from_prev: null,
+          break_before_min: 0,
+          backup_indoor_event: null,
+          event: {
+            id: "ev-paid",
+            title: "Koncert",
+            description: null,
+            category: "muzyka",
+            start_time: "2026-12-01T14:00:00",
+            end_time: "2026-12-01T15:30:00",
+            estimated_duration_min: 90,
+            price_pln: 15,
+            is_free: false,
+            venue_name: "IKM",
+            address: "Targ Rakowy 11",
+            district: "Śródmieście",
+            lat: 54.351,
+            lng: 18.645,
+            is_indoor: true,
+            accessibility: {
+              step_free: true,
+              elevator: null,
+              accessible_toilet: null,
+              induction_loop: null,
+              notes: null,
+            },
+            source_name: "Test",
+            source_url: "https://example.test/ev-paid",
+            distance_km: 1.5,
+          },
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) {
+        return new Response(JSON.stringify(planWithTransport.weather), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url === "/api/plan") {
+        planBodies.push(
+          JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>
+        );
+        return new Response(JSON.stringify(planWithTransport), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+
+    // Screen 1 does not clutter with age/location/barrier inputs or empty captions log
+    expect(screen.queryByLabelText(/2\. Wiek/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/1\. Skąd ruszasz\?/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("log", { name: /Napisy na żywo/i })
+    ).not.toBeInTheDocument();
+
+    // Time-of-day preset ("Wieczór") updates "Od" and "Do" underneath "Pora" in 24h format
+    fireEvent.click(screen.getByRole("button", { name: "Wieczór" }));
+    expect(screen.getByLabelText("Od")).toHaveValue("17:00");
+    expect(screen.getByLabelText("Do")).toHaveValue("22:00");
+
+    // Date input displays DD.MM.YYYY and accepts Polish DD.MM.YYYY format
+    const dateInput = screen.getByLabelText("Dzień planu", {
+      selector: "input",
+    }) as HTMLInputElement;
+    expect(dateInput.value).toMatch(/^\d{2}\.\d{2}\.\d{4}$/);
+    fireEvent.change(dateInput, { target: { value: "15.12.2026" } });
+    expect(dateInput).toHaveValue("15.12.2026");
+
+    // Open Profile modal via navbar button
+    fireEvent.click(screen.getByRole("button", { name: /^Profil$/i }));
+    expect(
+      screen.getByRole("dialog", { name: /Twój profil/i })
+    ).toBeInTheDocument();
+
+    // Enable 50% ticket discount
+    fireEvent.click(
+      screen.getByLabelText(/Mam zniżkę na bilety \(%\)/i)
+    );
+    const discountInput = screen.getByLabelText(/Wysokość zniżki \(%\)/i);
+    expect(discountInput).toHaveValue(50);
+    fireEvent.change(discountInput, { target: { value: "37" } });
+
+    // Close Profile modal
+    fireEvent.click(screen.getByRole("button", { name: /Gotowe/i }));
+    expect(
+      screen.queryByRole("dialog", { name: /Twój profil/i })
+    ).not.toBeInTheDocument();
+
+    // Profile summary pill reflects discount
+    expect(screen.getByText(/zniżka 37%/i)).toBeInTheDocument();
+
+    // Submit plan
+    fireEvent.click(
+      screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
+    );
+
+    await waitFor(() => {
+      expect(planBodies.length).toBe(1);
+    });
+    expect(planBodies[0]).toMatchObject({
+      transport_mode: "transit",
+      has_transit_pass: false,
+      transit_discount_pct: 37,
+    });
+
+    // Screen 2 shows cost breakdown (events + transit = total)
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Wydarzenia: 15 \+ Dojazd: 4\.80 = 19\.80 zł/i)
+      ).toBeInTheDocument();
+    });
   });
 });

@@ -30,6 +30,8 @@ REQUEST_FILTERS = {
     "avoid_transfers",
     "accessibility_needed",
     "transport_mode",
+    "has_transit_pass",
+    "transit_discount_pct",
     "interests",
 }
 START_CHANGE = re.compile(
@@ -93,9 +95,15 @@ async def generate_plan(request: PlanGenerateRequest) -> DayPlanResponse:
     active_request = request.model_copy(update={"date": lower.date().isoformat()})
     plan_id = uuid4().hex
     modifiers = PlanModifiers()
+    if request.distance_preference == "closer":
+        modifiers.closer = True
+    elif request.distance_preference == "farther":
+        modifiers.farther = True
     distance = parse_distance_preference(request.interests or "")
     if distance is not None:
         modifiers.closer, modifiers.max_distance_km = distance
+        if modifiers.closer:
+            modifiers.farther = False
     response = await build_plan(plan_id, active_request, modifiers, [])
     await run_in_threadpool(db.insert_plan, db.PlanState(
         original_request=request, request=active_request, response=response, modifiers=modifiers,

@@ -7,7 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { UserMode } from "../types/api";
+import type { TransportMode, UserMode } from "../types/api";
+import type { OriginCoords } from "../components/landing/LocationSelector";
 import {
   TRANSLATIONS,
   type TranslationDictionary,
@@ -20,7 +21,21 @@ const STORAGE_KEYS = {
   largeText: "gdansk_desk_large_text",
   highContrast: "gdansk_desk_high_contrast",
   originDistrict: "gdansk_desk_origin_district",
+  userProfile: "gdansk_desk_user_profile",
 } as const;
+
+export interface UserProfile {
+  originDistrict: string;
+  originCoords?: OriginCoords;
+  age: number;
+  accessibilityNeeded: boolean;
+  avoidTransfers: boolean;
+  withChildren: boolean;
+  indoorOnly: boolean;
+  transportMode: TransportMode;
+  hasTransitPass: boolean;
+  transitDiscountPct: number;
+}
 
 function readStorage(key: string): string | null {
   try {
@@ -51,6 +66,8 @@ export interface UiPreferencesContextValue {
   toggleHighContrast: () => void;
   savedOriginDistrict: string;
   setSavedOriginDistrict: (origin: string) => void;
+  profile: UserProfile;
+  updateProfile: (updater: Partial<UserProfile> | ((prev: UserProfile) => UserProfile)) => void;
 }
 
 const UiPreferencesContext = createContext<UiPreferencesContextValue | null>(
@@ -85,6 +102,50 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
         : DEFAULT_ORIGIN_DISTRICT;
     }
   );
+
+  const [profile, setProfileState] = useState<UserProfile>(() => {
+    const fallbackOrigin = (() => {
+      const raw = readStorage(STORAGE_KEYS.originDistrict);
+      return raw && raw.trim().length > 0 ? raw.trim() : DEFAULT_ORIGIN_DISTRICT;
+    })();
+    const defaults: UserProfile = {
+      originDistrict: fallbackOrigin,
+      age: 30,
+      accessibilityNeeded: false,
+      avoidTransfers: false,
+      withChildren: false,
+      indoorOnly: false,
+      transportMode: "transit",
+      hasTransitPass: false,
+      transitDiscountPct: 0,
+    };
+    const rawProfile = readStorage(STORAGE_KEYS.userProfile);
+    if (!rawProfile) {
+      return defaults;
+    }
+    try {
+      const parsed = JSON.parse(rawProfile) as Partial<UserProfile>;
+      return {
+        ...defaults,
+        ...parsed,
+        originDistrict:
+          typeof parsed.originDistrict === "string" && parsed.originDistrict.trim()
+            ? parsed.originDistrict.trim()
+            : fallbackOrigin,
+        age:
+          typeof parsed.age === "number" && Number.isFinite(parsed.age)
+            ? Math.max(1, Math.min(120, Math.round(parsed.age)))
+            : defaults.age,
+        transitDiscountPct:
+          typeof parsed.transitDiscountPct === "number" &&
+          Number.isFinite(parsed.transitDiscountPct)
+            ? Math.max(0, Math.min(100, Math.round(parsed.transitDiscountPct)))
+            : defaults.transitDiscountPct,
+      };
+    } catch {
+      return defaults;
+    }
+  });
 
   const setLanguage = useCallback((nextLang: UiLanguage) => {
     setLanguageState(nextLang);
@@ -125,6 +186,22 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const updateProfile = useCallback(
+    (updater: Partial<UserProfile> | ((prev: UserProfile) => UserProfile)) => {
+      setProfileState((prev) => {
+        const next =
+          typeof updater === "function" ? updater(prev) : { ...prev, ...updater };
+        writeStorage(STORAGE_KEYS.userProfile, JSON.stringify(next));
+        if (next.originDistrict.trim() && !next.originCoords) {
+          setSavedOriginDistrictState(next.originDistrict);
+          writeStorage(STORAGE_KEYS.originDistrict, next.originDistrict.trim());
+        }
+        return next;
+      });
+    },
+    []
+  );
+
   const t = TRANSLATIONS[language];
 
   useEffect(() => {
@@ -159,6 +236,8 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
       toggleHighContrast,
       savedOriginDistrict,
       setSavedOriginDistrict,
+      profile,
+      updateProfile,
     }),
     [
       language,
@@ -173,6 +252,8 @@ export function UiPreferencesProvider({ children }: { children: ReactNode }) {
       toggleHighContrast,
       savedOriginDistrict,
       setSavedOriginDistrict,
+      profile,
+      updateProfile,
     ]
   );
 

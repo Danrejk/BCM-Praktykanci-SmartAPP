@@ -264,10 +264,12 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       within(navbar).queryByRole("button", { name: /Rodzina/i })
     ).not.toBeInTheDocument();
 
-    // Entering age >= 60 updates age without activating any Senior 60+ mode
+    // Entering age >= 60 in Profile modal updates age without activating any Senior 60+ mode
+    fireEvent.click(screen.getByRole("button", { name: /Zmień profil/i }));
     const ageInput = screen.getByLabelText(/2\. Wiek/i);
     fireEvent.change(ageInput, { target: { value: "68" } });
     expect(ageInput).toHaveValue(68);
+    fireEvent.click(screen.getByRole("button", { name: /Gotowe/i }));
 
     // Invalid hours (end <= start) shows alert and disables submit
     const fromInput = screen.getByLabelText("Od");
@@ -344,8 +346,8 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       fetchMock.mock.calls.some(([url]) => String(url) === "/api/plan")
     ).toBe(false);
 
-    // Verify Notepad fields were populated live in front of the user
-    expect(screen.getByLabelText(/1\. Skąd ruszasz\?/i)).toHaveValue("Zaspa");
+    // Verify Profile summary & Notepad fields were populated live in front of the user
+    expect(screen.getByText(/Zaspa · 30 lat/i)).toBeInTheDocument();
     expect(window.localStorage.getItem("gdansk_desk_origin_district")).toBe(
       "Zaspa"
     );
@@ -718,26 +720,31 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       exclude_event_ids: ["ev-outdoor-1"],
     });
 
-    // Open EditPlanDrawer from Right 1/8 Strip and trigger "Bez wieczoru" quick command
-    fireEvent.click(screen.getByRole("button", { name: /Otwórz korektę/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Bez wieczoru/i }));
-
+    // Click "Inny plan" -> sends different_plan: true
+    fireEvent.click(screen.getByRole("button", { name: /Inny plan/i }));
     await waitFor(() => {
       expect(planModifyBodies.length).toBe(2);
     });
     expect(planModifyBodies[1]).toMatchObject({
       plan_id: "plan-2",
-      end_time: "17:30",
+      different_plan: true,
     });
 
-    // Click "Inny plan" -> sends different_plan: true
-    fireEvent.click(screen.getByRole("button", { name: /Inny plan/i }));
+    // Click "Edytuj szczegóły" notepad button -> navigates back to StartDeskView
+    fireEvent.click(screen.getByRole("button", { name: /Edytuj szczegóły/i }));
+    expect(
+      screen.getByRole("heading", { name: /Zaplanuj swój dzień w Gdańsku/i })
+    ).toBeInTheDocument();
+
+    // Select "Dalej" distance preference and re-submit -> sends distance_preference: "farther"
+    fireEvent.click(screen.getByRole("button", { name: "Dalej" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
+    );
     await waitFor(() => {
-      expect(planModifyBodies.length).toBe(3);
-    });
-    expect(planModifyBodies[2]).toMatchObject({
-      plan_id: "plan-2",
-      different_plan: true,
+      expect(
+        screen.getByText("Spacer architektoniczny po Stoczni")
+      ).toBeInTheDocument();
     });
   });
 });

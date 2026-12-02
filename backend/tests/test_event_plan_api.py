@@ -614,3 +614,96 @@ def test_flexible_exhibition_and_anchor_filler_gap(tmp_path, monkeypatch):
         assert [i["event"]["id"] for i in items] == ["ex1", "con1"]
         assert items[0]["scheduled_end_est"] == "13:30"
         assert items[1]["is_filler"] is False
+
+
+def test_transport_cost_and_budget_enforcement(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, temp_c=15.0, description="Pogodnie.")
+
+    async def transit_leg(*args, **kwargs):
+        mode = kwargs.get("transport_mode", "transit")
+        if mode in ("walk", "bike"):
+            return TransitLeg(mode=mode, duration_min=15, distance_km=4.0, route_url="https://example.test/route")
+        if mode == "car":
+            return TransitLeg(mode="car", duration_min=10, distance_km=4.0, route_url="https://example.test/route")
+        return TransitLeg(mode="transit", duration_min=15, distance_km=4.0, from_stop="A", to_stop="B", route_url="https://example.test/route")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(planner, "build_transit_leg", transit_leg)
+
+    with TestClient(app) as client:
+        ev = Event(
+            id="free-srod", title="Darmowy koncert", category="muzyka",
+            start_time=f"{DAY}T14:00:00", end_time=f"{DAY}T15:30:00",
+            price_pln=0, venue_name="IKM", district="Śródmieście",
+            lat=54.3512, lng=18.6458, is_indoor=True,
+            source_name="Fixture", source_url="https://example.test/free-srod",
+        )
+        db.upsert_events([ev])
+
+        # 1. Transit without pass: 2 rides * 4.80 = 9.60 PLN
+        res_full = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz",
+            "transport_mode": "transit", "has_transit_pass": False, "transit_discount_pct": 0,
+        })
+        assert res_full.status_code == 200
+        assert res_full.json()["transport_cost_pln"] == 9.6
+        assert res_full.json()["total_cost_pln"] == 9.6
+
+        # 2. Transit with 50% discount: 4.80 PLN
+        res_disc = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz",
+            "transport_mode": "transit", "has_transit_pass": False, "transit_discount_pct": 50,
+        })
+        assert res_disc.status_code == 200
+        assert res_disc.json()["transport_cost_pln"] == 4.8
+        assert res_disc.json()["total_cost_pln"] == 4.8
+
+        # 3. Transit with pass -> 0 PLN
+        res_pass = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz",
+            "transport_mode": "transit", "has_transit_pass": True, "max_budget": 0,
+        })
+        assert res_pass.status_code == 200
+        assert len(res_pass.json()["items"]) == 1
+        assert res_pass.json()["transport_cost_pln"] == 0.0
+        assert res_pass.json()["total_cost_pln"] == 0.0
+
+        # 4. Senior 70+ -> automatic 0 PLN on transit
+        res_senior = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz",
+            "transport_mode": "transit", "age": 72, "max_budget": 0,
+        })
+        assert res_senior.status_code == 200
+        assert len(res_senior.json()["items"]) == 1
+        assert res_senior.json()["transport_cost_pln"] == 0.0
+
+        # 5. Budget 0 PLN without pass -> transit exceeds budget -> empty items + advisory
+        res_zero = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz", "interests": "tylko wydarzenia",
+            "transport_mode": "transit", "has_transit_pass": False, "max_budget": 0,
+        })
+        assert res_zero.status_code == 200
+        assert res_zero.json()["items"] == []
+        assert res_zero.json()["suggested_mode"] == "walk"
+        assert "budżet" in (res_zero.json()["transport_advisory"] or "").lower()
+
+        # 6. Car mode -> fuel cost > 0
+        res_car = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz",
+            "transport_mode": "car",
+        })
+        assert res_car.status_code == 200
+        assert res_car.json()["transport_cost_pln"] > 0
+
+        # 7. Walk / Bike -> 0 PLN
+        for free_mode in ("walk", "bike"):
+            res_free = client.post("/api/plan", json={
+                "date": DAY, "origin_district": "Wrzeszcz",
+                "transport_mode": free_mode, "max_budget": 0,
+            })
+            assert res_free.status_code == 200
+            assert len(res_free.json()["items"]) == 1
+            assert res_free.json()["transport_cost_pln"] == 0.0

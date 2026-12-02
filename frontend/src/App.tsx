@@ -14,6 +14,7 @@ import { DeskBackdrop } from "./components/layout/DeskBackdrop";
 import { TopNavbar } from "./components/layout/TopNavbar";
 import { ApiStatusCard } from "./components/shared/ApiStatusCard";
 import { LoadingDeskOverlay } from "./components/shared/LoadingDeskOverlay";
+import { ProfileModal } from "./components/shared/ProfileModal";
 import { VoiceDevToolsPanel } from "./components/shared/VoiceDevToolsPanel";
 import type { QuickModifyPayload } from "./components/workspace/EditPlanDrawer";
 import { MainDeskView } from "./components/workspace/MainDeskView";
@@ -61,24 +62,20 @@ function DeskApplicationContent() {
     setLanguage,
     t,
     userMode,
-    savedOriginDistrict,
-    setSavedOriginDistrict,
+    profile,
+    updateProfile,
   } = useUiPreferences();
 
   const [screen, setScreen] = useState<DeskScreenState>("start");
+  const [isProfileOpen, setIsProfileOpen] = useState<boolean>(false);
   const [formState, setFormState] = useState<NotepadFormState>(() => ({
-    originDistrict: savedOriginDistrict || DEFAULT_ORIGIN_DISTRICT,
     date: getWarsawTodayIso(),
-    age: 30,
     startTime: "12:00",
     endTime: "20:00",
     budgetSlider: BUDGET_UNLIMITED_STEP,
     selectedCategories: [],
     customInterest: "",
-    accessibilityNeeded: false,
-    avoidTransfers: false,
-    withChildren: false,
-    indoorOnly: false,
+    distancePreference: "any",
   }));
 
   const [activePlan, setActivePlan] = useState<DayPlanResponse | null>(null);
@@ -164,25 +161,46 @@ function DeskApplicationContent() {
   const handleNotepadVoiceDraft = useCallback(
     (draft: NotepadVoiceDraft) => {
       const updatedKeys = new Set<string>();
-      const age = draft.age;
-      if (age !== undefined) updatedKeys.add("age");
+      const profileUpdates: Partial<typeof profile> = {};
+
+      if (draft.age !== undefined) {
+        profileUpdates.age = Math.max(1, Math.min(120, Math.round(draft.age)));
+        updatedKeys.add("age");
+        updatedKeys.add("profile");
+      }
+
+      if (draft.origin_district && draft.origin_district.trim()) {
+        profileUpdates.originDistrict = draft.origin_district.trim();
+        profileUpdates.originCoords = undefined;
+        updatedKeys.add("origin_district");
+        updatedKeys.add("profile");
+      }
+
+      if (typeof draft.avoid_transfers === "boolean") {
+        profileUpdates.avoidTransfers = draft.avoid_transfers;
+        updatedKeys.add("profile");
+      }
+
+      if (typeof draft.accessibility_needed === "boolean") {
+        profileUpdates.accessibilityNeeded = draft.accessibility_needed;
+        updatedKeys.add("profile");
+      }
+
+      if (typeof draft.indoor_only === "boolean") {
+        profileUpdates.indoorOnly = draft.indoor_only;
+        updatedKeys.add("profile");
+      }
+
+      if (Object.keys(profileUpdates).length > 0) {
+        updateProfile(profileUpdates);
+      }
 
       setFormState((prev) => {
         const next = { ...prev };
-        if (age !== undefined) {
-          next.age = age;
-        }
 
         if (draft.date && /^\d{4}-\d{2}-\d{2}$/.test(draft.date.trim())) {
           next.date = draft.date.trim();
           updatedKeys.add("date");
-        }
-
-        if (draft.origin_district && draft.origin_district.trim()) {
-          next.originDistrict = draft.origin_district.trim();
-          next.originCoords = undefined;
-          setSavedOriginDistrict(next.originDistrict);
-          updatedKeys.add("origin_district");
         }
 
         if (draft.start_time && /^\d{2}:\d{2}$/.test(draft.start_time.trim())) {
@@ -209,24 +227,13 @@ function DeskApplicationContent() {
           updatedKeys.add("interests");
         }
 
-        if (typeof draft.avoid_transfers === "boolean") {
-          next.avoidTransfers = draft.avoid_transfers;
-        }
-
-        if (typeof draft.accessibility_needed === "boolean") {
-          next.accessibilityNeeded = draft.accessibility_needed;
-        }
-
-        if (typeof draft.indoor_only === "boolean") {
-          next.indoorOnly = draft.indoor_only;
-        }
         return next;
       });
 
       setHighlightedFields(updatedKeys);
       setVoiceFilledBanner(true);
     },
-    [setSavedOriginDistrict]
+    [updateProfile]
   );
 
   const handleVoicePlanUpdated = useCallback((plan: DayPlanResponse) => {
@@ -264,30 +271,33 @@ function DeskApplicationContent() {
         .join("; ");
       return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, język=${language}, data=${activePlan.date}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Przy dodawaniu miejsca użyj modify_day_plan i opisz, po którym punkcie je wstawić (np. „Dodaj kawiarnię po parku”). Polecenia „olej budżet”, „w promieniu kilometra” i „najbliższa” również przekazuj przez modify_day_plan, by ponowić próbę dodania miejsca z nowymi warunkami. Przekaż wynik narzędzia bez dopowiadania przyczyn. ${guidance}`;
     }
-    return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${formState.originDistrict}", wiek=${formState.age}, z_dziecmi=${formState.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", bez_przesiadek=${formState.avoidTransfers}, bez_barier=${formState.accessibilityNeeded}, pod_dachem=${formState.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Prośbę o coś blisko, dalej lub promień w kilometrach zachowaj w polu interests. ${guidance}`;
-  }, [activePlan, formState, language, screen]);
+    return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${profile.originDistrict}", wiek=${profile.age}, z_dziecmi=${profile.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", transport=${profile.transportMode}, ma_bilet=${profile.hasTransitPass}, znizka_pct=${profile.transitDiscountPct}, bez_przesiadek=${profile.avoidTransfers}, bez_barier=${profile.accessibilityNeeded}, pod_dachem=${profile.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Prośbę o coś blisko, dalej lub promień w kilometrach zachowaj w polu interests. ${guidance}`;
+  }, [activePlan, formState, language, profile, screen]);
 
   const buildGeneratePayload = useCallback((): PlanGenerateRequest => {
-    const origin = formState.originDistrict.trim() || DEFAULT_ORIGIN_DISTRICT;
-    if (!formState.originCoords) setSavedOriginDistrict(origin);
+    const origin = profile.originDistrict.trim() || DEFAULT_ORIGIN_DISTRICT;
 
     return {
       origin_district: origin,
-      origin_lat: formState.originCoords?.lat,
-      origin_lng: formState.originCoords?.lng,
+      origin_lat: profile.originCoords?.lat,
+      origin_lng: profile.originCoords?.lng,
       date: formState.date,
       start_time: formState.startTime,
       end_time: formState.endTime,
       max_budget: sliderToMaxBudget(formState.budgetSlider),
       interests: buildInterestsQuery(formState),
-      age: formState.age,
-      with_children: formState.withChildren,
+      age: profile.age,
+      with_children: profile.withChildren,
       user_mode: userMode,
-      avoid_transfers: formState.avoidTransfers,
-      accessibility_needed: formState.accessibilityNeeded,
-      indoor_only: formState.indoorOnly,
+      transport_mode: profile.transportMode,
+      has_transit_pass: profile.hasTransitPass,
+      transit_discount_pct: profile.transitDiscountPct,
+      avoid_transfers: profile.avoidTransfers,
+      accessibility_needed: profile.accessibilityNeeded,
+      indoor_only: profile.indoorOnly,
+      distance_preference: formState.distancePreference,
     };
-  }, [formState, setSavedOriginDistrict, userMode]);
+  }, [formState, profile, userMode]);
 
   const generatePlanFromNotepad = useCallback(async () => {
     setScreen("loading");
@@ -432,7 +442,7 @@ function DeskApplicationContent() {
   const displayWeather = activePlan?.weather ?? navWeather;
 
   return (
-    <div className="w-screen h-screen min-w-[1180px] overflow-hidden flex flex-col">
+    <div className="app-shell">
       <TopNavbar
         weather={displayWeather}
         weatherLoading={weatherLoading && !activePlan}
@@ -443,6 +453,7 @@ function DeskApplicationContent() {
           setScreen("start");
         }}
         isOnWorkspace={screen === "workspace"}
+        onOpenProfile={() => setIsProfileOpen(true)}
       />
 
       <DeskBackdrop>
@@ -451,6 +462,7 @@ function DeskApplicationContent() {
           formState={formState}
           onChangeForm={setFormState}
           onSubmitPlan={() => void submitGeneratePlan()}
+          onOpenProfile={() => setIsProfileOpen(true)}
           isSubmitting={false}
           voiceFilledBanner={voiceFilledBanner}
           highlightedFields={highlightedFields}
@@ -489,9 +501,10 @@ function DeskApplicationContent() {
           onClearFocusedEvent={() => setFocusedEventId(null)}
           modificationNotice={modificationNotice}
           onDismissNotice={() => setModificationNotice(null)}
-          formState={formState}
-          onChangeForm={setFormState}
-          onRecalculateBasePlan={() => void submitGeneratePlan()}
+          onEditDetails={() => {
+            setModificationNotice(null);
+            setScreen("start");
+          }}
           onModifyPlan={handleModifyPlan}
           onReplaceStop={handleReplaceSingleStop}
           onRequestAnotherPlan={handleRejectWholePlan}
@@ -526,6 +539,11 @@ function DeskApplicationContent() {
         debugEvents={voice.debugEvents}
         onClearEvents={voice.clearDebugEvents}
         onSendTextMessage={voice.sendTextMessage}
+      />
+
+      <ProfileModal
+        isOpen={isProfileOpen}
+        onClose={() => setIsProfileOpen(false)}
       />
       </DeskBackdrop>
     </div>

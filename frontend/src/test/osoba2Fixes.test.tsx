@@ -153,13 +153,15 @@ describe("Osoba 2 fixes: language commands, date planning, age/GPS payload, PTT 
       expect(weatherUrls.some((u) => u.includes(`date=${tomorrow}`))).toBe(true);
     });
 
-    // Set age to 34 and use GPS
+    // Open Profile modal, set age to 34 and use GPS
+    fireEvent.click(screen.getByRole("button", { name: /Zmień profil/i }));
     fireEvent.change(screen.getByLabelText(/2\. Wiek/i), {
       target: { value: "34" },
     });
     fireEvent.click(
       screen.getByRole("button", { name: /Użyj mojej lokalizacji \(GPS\)/i })
     );
+    fireEvent.click(screen.getByRole("button", { name: /Gotowe/i }));
 
     fireEvent.click(
       screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
@@ -176,13 +178,15 @@ describe("Osoba 2 fixes: language commands, date planning, age/GPS payload, PTT 
       origin_lng: 18.6391,
     });
 
-    // Return to notepad and type a street address -> origin_lat/lng must be cleared
+    // Return to notepad, open Profile modal and type a street address -> origin_lat/lng must be cleared
     fireEvent.click(
       screen.getByRole("button", { name: /Wróć do biurka startowego i notesu/i })
     );
+    fireEvent.click(screen.getByRole("button", { name: /Zmień profil/i }));
     fireEvent.change(screen.getByLabelText(/1\. Skąd ruszasz\?/i), {
       target: { value: "ul. Gościnna 5, Orunia" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /Gotowe/i }));
     fireEvent.click(
       screen.getByRole("button", { name: /Zaplanuj swój dzień/i })
     );

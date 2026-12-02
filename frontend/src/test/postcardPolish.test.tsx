@@ -167,6 +167,15 @@ it("preserves the map viewport across rerenders and focuses a newly selected sto
   mapMockFns.flyTo.mockClear();
   rerender(view(1));
   expect(mapMockFns.flyTo).not.toHaveBeenCalled();
+
+  // Clicking off the selected postcard keeps the map zoomed on that stop
+  mapMockFns.flyTo.mockClear();
+  mapMockFns.fitBounds.mockClear();
+  mapMockFns.jumpTo.mockClear();
+  rerender(view(null));
+  expect(mapMockFns.flyTo).not.toHaveBeenCalled();
+  expect(mapMockFns.fitBounds).not.toHaveBeenCalled();
+  expect(mapMockFns.jumpTo).not.toHaveBeenCalled();
 });
 
 it("registers the MapLibre worker URL and feeds detailed route segments to the GeoJSON route source", () => {

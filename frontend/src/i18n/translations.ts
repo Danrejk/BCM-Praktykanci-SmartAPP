@@ -52,6 +52,12 @@ export interface TranslationDictionary {
   ageDecreaseAria: string;
   ageIncreaseAria: string;
 
+  fieldWhenLabel: string;
+  fieldTimeOfDayLabel: string;
+  timePresetMorning: string;
+  timePresetAfternoon: string;
+  timePresetEvening: string;
+  timePresetAllDay: string;
   fieldHoursLabel: string;
   hoursFrom: string;
   hoursTo: string;
@@ -66,6 +72,11 @@ export interface TranslationDictionary {
   budgetFreeOnly: string;
   budgetNoLimit: string;
   budgetUpTo: string;
+
+  fieldDistanceLabel: string;
+  distanceCloser: string;
+  distanceAny: string;
+  distanceFarther: string;
 
   fieldInterestsLabel: string;
   interestsCustomPlaceholder: string;
@@ -201,6 +212,7 @@ export interface TranslationDictionary {
   stripNotepadOpenButton: string;
   stripNotepadCloseButton: string;
   stripNotepadEditPrompt: string;
+  stripNotepadEditDetails: string;
   drawerHeading: string;
   drawerQuickCommandsHeading: string;
   cmdCloser: string;
@@ -219,6 +231,27 @@ export interface TranslationDictionary {
   transitRainSwapNote: string;
   micPermissionDenied: string;
   mapFocusedSearchPin: string;
+
+  // Profile modal & transport cost
+  profileButton: string;
+  profileModalTitle: string;
+  profileModalSubtitle: string;
+  profileEditButton: string;
+  profileCloseButton: string;
+  profileTransportLabel: string;
+  profileHasPassLabel: string;
+  profileHasDiscountLabel: string;
+  profileDiscountPctLabel: string;
+  profileSeniorFreeHint: string;
+  profileCarFuelHint: string;
+  profileFreeModeHint: string;
+  profileBarriersHeading: string;
+  profileSummaryYears: string;
+  profileSummaryPass: string;
+  profileSummaryDiscount: string;
+  costEventsLabel: string;
+  costTransitLabel: string;
+  costTotalLabel: string;
 }
 
 export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
@@ -274,6 +307,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     ageDecreaseAria: "Zmniejsz wiek",
     ageIncreaseAria: "Zwiększ wiek",
 
+    fieldWhenLabel: "1. Kiedy masz czas?",
+    fieldTimeOfDayLabel: "Pora",
+    timePresetMorning: "Rano",
+    timePresetAfternoon: "Popołudnie",
+    timePresetEvening: "Wieczór",
+    timePresetAllDay: "Cały dzień",
     fieldHoursLabel: "3. Dostępne godziny",
     hoursFrom: "Od",
     hoursTo: "Do",
@@ -285,12 +324,17 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     dateSaturday: "Sobota",
     dateSunday: "Niedziela",
 
-    fieldBudgetLabel: "4. Maksymalny budżet",
+    fieldBudgetLabel: "3. Maksymalny budżet",
     budgetFreeOnly: "0 zł (Tylko bezpłatne)",
     budgetNoLimit: "200+ zł (Bez limitu)",
     budgetUpTo: "do",
 
-    fieldInterestsLabel: "5. Co lubisz i na co masz ochotę?",
+    fieldDistanceLabel: "4. Odległość od startu",
+    distanceCloser: "Bliżej",
+    distanceAny: "Dowolnie",
+    distanceFarther: "Dalej",
+
+    fieldInterestsLabel: "2. Co lubisz i na co masz ochotę?",
     interestsCustomPlaceholder: "Dopisz własne hasło, np. jazz, joga, ceramika...",
     interestMusic: "Muzyka",
     interestSport: "Sport i ruch",
@@ -422,6 +466,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadOpenButton: "Otwórz korektę",
     stripNotepadCloseButton: "Schowaj kartkę",
     stripNotepadEditPrompt: "Zrób korektę",
+    stripNotepadEditDetails: "Edytuj szczegóły",
     drawerHeading: "Korekta planu dnia na żywo",
     drawerQuickCommandsHeading: "Szybkie komendy (1 kliknięcie)",
     cmdCloser: "Coś bliżej",
@@ -441,6 +486,28 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     micPermissionDenied:
       "Brak dostępu do mikrofonu w przeglądarce. Zezwól na mikrofon lub skorzystaj z notesu.",
     mapFocusedSearchPin: "Wybrane wydarzenie",
+
+    profileButton: "Profil",
+    profileModalTitle: "Twój profil",
+    profileModalSubtitle:
+      "Zapisywane automatycznie — nie musisz uzupełniać tego przy każdym planie.",
+    profileEditButton: "Zmień profil",
+    profileCloseButton: "Gotowe",
+    profileTransportLabel: "Domyślny środek transportu",
+    profileHasPassLabel: "Mam wykupiony bilet (nie wliczaj kosztu przejazdu)",
+    profileHasDiscountLabel: "Mam zniżkę na bilety (%)",
+    profileDiscountPctLabel: "Wysokość zniżki (%)",
+    profileSeniorFreeHint: "Od 70. roku życia przejazdy ZTM Gdańsk są bezpłatne (0 zł).",
+    profileCarFuelHint:
+      "Szacowany koszt paliwa (ok. 0,55 zł/km w obie strony) wliczy się do budżetu.",
+    profileFreeModeHint: "Przejazd rowerem lub pieszo jest bezpłatny (0 zł).",
+    profileBarriersHeading: "Bariery i stałe preferencje",
+    profileSummaryYears: "lat",
+    profileSummaryPass: "bilet",
+    profileSummaryDiscount: "zniżka",
+    costEventsLabel: "Wydarzenia",
+    costTransitLabel: "Dojazd",
+    costTotalLabel: "Łącznie",
   },
 
   en: {
@@ -495,6 +562,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     ageDecreaseAria: "Decrease age",
     ageIncreaseAria: "Increase age",
 
+    fieldWhenLabel: "1. When are you free?",
+    fieldTimeOfDayLabel: "Time",
+    timePresetMorning: "Morning",
+    timePresetAfternoon: "Afternoon",
+    timePresetEvening: "Evening",
+    timePresetAllDay: "All day",
     fieldHoursLabel: "3. Available hours",
     hoursFrom: "From",
     hoursTo: "Until",
@@ -505,12 +578,17 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     dateSaturday: "Saturday",
     dateSunday: "Sunday",
 
-    fieldBudgetLabel: "4. Maximum budget",
+    fieldBudgetLabel: "3. Maximum budget",
     budgetFreeOnly: "0 PLN (Free events only)",
     budgetNoLimit: "200+ PLN (No limit)",
     budgetUpTo: "up to",
 
-    fieldInterestsLabel: "5. Interests & mood",
+    fieldDistanceLabel: "4. Distance from start",
+    distanceCloser: "Closer",
+    distanceAny: "Anywhere",
+    distanceFarther: "Farther",
+
+    fieldInterestsLabel: "2. Interests & mood",
     interestsCustomPlaceholder: "Add keywords, e.g. jazz, yoga, pottery...",
     interestMusic: "Music",
     interestSport: "Sports & active",
@@ -642,6 +720,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadOpenButton: "Open edits",
     stripNotepadCloseButton: "Hide sheet",
     stripNotepadEditPrompt: "Make changes",
+    stripNotepadEditDetails: "Edit details",
     drawerHeading: "Adjust your day plan live",
     drawerQuickCommandsHeading: "Quick commands (1-click)",
     cmdCloser: "Closer to me",
@@ -661,6 +740,28 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     micPermissionDenied:
       "Microphone access denied or unavailable. Enable microphone permissions or use the notepad.",
     mapFocusedSearchPin: "Selected event",
+
+    profileButton: "Profile",
+    profileModalTitle: "Your profile",
+    profileModalSubtitle:
+      "Saved automatically — no need to re-enter this every time you plan.",
+    profileEditButton: "Edit profile",
+    profileCloseButton: "Done",
+    profileTransportLabel: "Default transport mode",
+    profileHasPassLabel: "I have a transit pass (exclude fare from cost)",
+    profileHasDiscountLabel: "I have a ticket discount (%)",
+    profileDiscountPctLabel: "Discount (%)",
+    profileSeniorFreeHint: "From age 70+, ZTM Gdansk public transit is free (0 PLN).",
+    profileCarFuelHint:
+      "Estimated fuel cost (~0.55 PLN/km round-trip) is included in the budget.",
+    profileFreeModeHint: "Cycling or walking is free (0 PLN).",
+    profileBarriersHeading: "Barriers and standing preferences",
+    profileSummaryYears: "yrs",
+    profileSummaryPass: "pass",
+    profileSummaryDiscount: "discount",
+    costEventsLabel: "Events",
+    costTransitLabel: "Transit",
+    costTotalLabel: "Total",
   },
 
   ua: {
@@ -715,6 +816,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     ageDecreaseAria: "Зменшити вік",
     ageIncreaseAria: "Збільшити вік",
 
+    fieldWhenLabel: "1. Коли ви вільні?",
+    fieldTimeOfDayLabel: "Пора",
+    timePresetMorning: "Ранок",
+    timePresetAfternoon: "День",
+    timePresetEvening: "Вечір",
+    timePresetAllDay: "Увесь день",
     fieldHoursLabel: "3. Вільні години",
     hoursFrom: "Від",
     hoursTo: "До",
@@ -725,12 +832,17 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     dateSaturday: "Субота",
     dateSunday: "Неділя",
 
-    fieldBudgetLabel: "4. Максимальний бюджет",
+    fieldBudgetLabel: "3. Максимальний бюджет",
     budgetFreeOnly: "0 зл (Лише безкоштовні)",
     budgetNoLimit: "200+ зл (Без ліміту)",
     budgetUpTo: "до",
 
-    fieldInterestsLabel: "5. Що вам подобається?",
+    fieldDistanceLabel: "4. Відстань від старту",
+    distanceCloser: "Ближче",
+    distanceAny: "Будь-де",
+    distanceFarther: "Далі",
+
+    fieldInterestsLabel: "2. Що вам подобається?",
     interestsCustomPlaceholder: "Додайте власні слова, напр. джаз, йога, кераміка...",
     interestMusic: "Музика",
     interestSport: "Спорт і рух",
@@ -862,6 +974,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadOpenButton: "Відкрити зміни",
     stripNotepadCloseButton: "Сховати картку",
     stripNotepadEditPrompt: "Зробити зміни",
+    stripNotepadEditDetails: "Редагувати деталі",
     drawerHeading: "Коригування плану наживо",
     drawerQuickCommandsHeading: "Швидкі команди (1 клік)",
     cmdCloser: "Щось ближче",
@@ -881,6 +994,28 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     micPermissionDenied:
       "Немає доступу до мікрофона у браузері. Дозвольте мікрофон або скористайтеся записником.",
     mapFocusedSearchPin: "Обрана подія",
+
+    profileButton: "Профіль",
+    profileModalTitle: "Ваш профіль",
+    profileModalSubtitle:
+      "Зберігається автоматично — не потрібно заповнювати щоразу.",
+    profileEditButton: "Змінити профіль",
+    profileCloseButton: "Готово",
+    profileTransportLabel: "Основний транспорт",
+    profileHasPassLabel: "У мене є проїзний квиток (не враховувати вартість проїзду)",
+    profileHasDiscountLabel: "У мене є знижка на квитки (%)",
+    profileDiscountPctLabel: "Розмір знижки (%)",
+    profileSeniorFreeHint: "З 70 років проїзд у ZTM Гданськ безкоштовний (0 zł).",
+    profileCarFuelHint:
+      "Орієнтовна вартість пального (~0,55 zł/км в обидва боки) входить у бюджет.",
+    profileFreeModeHint: "Велосипед і піші прогулянки безкоштовні (0 zł).",
+    profileBarriersHeading: "Бар'єри та постійні вподобання",
+    profileSummaryYears: "р.",
+    profileSummaryPass: "проїзний",
+    profileSummaryDiscount: "знижка",
+    costEventsLabel: "Події",
+    costTransitLabel: "Доїзд",
+    costTotalLabel: "Разом",
   },
 
   csb: {
@@ -935,6 +1070,12 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     ageDecreaseAria: "Zmiészë wiek",
     ageIncreaseAria: "Zwiãkszë wiek",
 
+    fieldWhenLabel: "1. Czedë môsz czas?",
+    fieldTimeOfDayLabel: "Pòra",
+    timePresetMorning: "Rano",
+    timePresetAfternoon: "Pòpôłnié",
+    timePresetEvening: "Wieczór",
+    timePresetAllDay: "Całi dzéń",
     fieldHoursLabel: "3. Czas do dyspozycji",
     hoursFrom: "Òd",
     hoursTo: "Do",
@@ -946,12 +1087,17 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     dateSaturday: "Sobòta",
     dateSunday: "Niedzela",
 
-    fieldBudgetLabel: "4. Maksymalny bùdżet",
+    fieldBudgetLabel: "3. Maksymalny bùdżet",
     budgetFreeOnly: "0 zł (Blós za darmo)",
     budgetNoLimit: "200+ zł (Bez limitu)",
     budgetUpTo: "do",
 
-    fieldInterestsLabel: "5. Co lubisz i na co môsz chãc?",
+    fieldDistanceLabel: "4. Dalekòsc òd startu",
+    distanceCloser: "Blëżi",
+    distanceAny: "Dowòlno",
+    distanceFarther: "Dali",
+
+    fieldInterestsLabel: "2. Co lubisz i na co môsz chãc?",
     interestsCustomPlaceholder: "Dopiszë swòje słowò, np. jazz, joga, ceramika...",
     interestMusic: "Mùzyka",
     interestSport: "Spòrt i rëch",
@@ -1083,6 +1229,7 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     stripNotepadOpenButton: "Òtemkni kòrektã",
     stripNotepadCloseButton: "Schòwôj kôrtkã",
     stripNotepadEditPrompt: "Zrób korektã",
+    stripNotepadEditDetails: "Editëjë detale",
     drawerHeading: "Kòrekta planu dnia na żëwò",
     drawerQuickCommandsHeading: "Chùtczé kòmendy (1 klëkniãcé)",
     cmdCloser: "Cos blëżi",
@@ -1102,5 +1249,27 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     micPermissionDenied:
       "Felënk przëstãpù do mikrofónu w przezérnikù. Zezwòlë na mikrofón abò ùżëjë notésu.",
     mapFocusedSearchPin: "Wëbróné wëdarzenié",
+
+    profileButton: "Profil",
+    profileModalTitle: "Twój profil",
+    profileModalSubtitle:
+      "Zapisëwóné aùtomatno — nie mùszisz tegò wpisëwac za kòżdim razã.",
+    profileEditButton: "Zmieni profil",
+    profileCloseButton: "Parat",
+    profileTransportLabel: "Domëszlny strzódk jôzdë",
+    profileHasPassLabel: "Móm wëkùpiony bilet (nie wrëchùwôj kòsztu)",
+    profileHasDiscountLabel: "Móm znizkã na biletë (%)",
+    profileDiscountPctLabel: "Wiôlgòsc znizczi (%)",
+    profileSeniorFreeHint: "Òd 70. rokù żëcégò jôzda ZTM Gduńsk je za darmò (0 zł).",
+    profileCarFuelHint:
+      "Szacowóny kòszt paliwa (~0,55 zł/km w òbie starnë) wrëchùje sã do budżetu.",
+    profileFreeModeHint: "Jôzda kòłã abò pieszo je za darmò (0 zł).",
+    profileBarriersHeading: "Barierë i stałé preferencje",
+    profileSummaryYears: "lat",
+    profileSummaryPass: "bilet",
+    profileSummaryDiscount: "znizka",
+    costEventsLabel: "Wëdarzenia",
+    costTransitLabel: "Dojazd",
+    costTotalLabel: "Razã",
   },
 };
