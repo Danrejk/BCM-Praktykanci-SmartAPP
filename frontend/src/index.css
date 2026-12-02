@@ -68,7 +68,7 @@ body {
   min-width: max(1180px, calc(60rem + var(--desk-side-margin) + var(--desk-side-margin)));
   height: 100vh;
   height: 100dvh;
-  min-height: 44rem;
+  min-height: 704px;
 }
 
 .desk-stage {
