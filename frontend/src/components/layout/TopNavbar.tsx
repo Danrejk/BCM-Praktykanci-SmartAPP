@@ -97,7 +97,7 @@ export function TopNavbar({
           : "bg-[#2b1a10] text-[#f9f1df] border-[#6b482e] shadow-md"
       }`}
     >
-      <div className="w-full max-w-[var(--desk-nav-max-width)] mx-auto px-6 py-2 flex items-center justify-between gap-3">
+      <div className="w-full max-w-[var(--desk-nav-max-width)] mx-auto px-[clamp(0.75rem,1.8vw,1.5rem)] py-2 flex items-center justify-between gap-[clamp(0.5rem,1vw,0.75rem)]">
       {/* Left: Brand Logo + Weather Widget */}
       <div className="flex items-center gap-3 min-w-0">
         <button

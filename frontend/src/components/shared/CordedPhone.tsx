@@ -400,7 +400,7 @@ export function CordedPhone({
   return (
     <aside
       aria-label={t.phoneTitleStart}
-      className="w-[22rem] max-w-full shrink-0 flex flex-col items-center gap-3 relative"
+      className="w-[22rem] max-w-full max-h-full shrink-0 flex flex-col items-center gap-3 relative"
     >
       {/* Speech Bubble ("Dymek") pointing down to the telephone */}
       <div
@@ -462,7 +462,7 @@ export function CordedPhone({
             aria-live="polite"
             aria-atomic="false"
             aria-label={t.liveCaptionsLabel}
-            className={`mt-2.5 rounded-xl border p-3 text-[13px] leading-relaxed h-44 overflow-y-auto desk-scroll ${
+            className={`mt-2.5 rounded-xl border p-3 text-[13px] leading-relaxed h-[clamp(6.5rem,18vh,11rem)] overflow-y-auto desk-scroll ${
               highContrast
                 ? "bg-slate-50 border-2 border-black text-black"
                 : "bg-desk-paperAged/75 border-desk-border/80 text-desk-ink"
