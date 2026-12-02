@@ -14,6 +14,7 @@ import {
   Coins,
   ExternalLink,
   MapPin,
+  Paperclip,
   Trees,
   X,
 } from "lucide-react";
@@ -53,9 +54,10 @@ export function EventDetailSheet({
   stop,
   originRect = null,
   onClose,
+  onToggleRainBackup,
 }: EventDetailSheetProps) {
   const { t, highContrast } = useUiPreferences();
-  const { item, displayedEvent } = stop;
+  const { item, displayedEvent, isUsingRainBackup } = stop;
 
   const asideRef = useRef<HTMLElement>(null);
   const closeTimerRef = useRef<number | null>(null);
@@ -177,6 +179,7 @@ export function EventDetailSheet({
   const a11yTiles = [
     {
       label: t.a11yStepFreeShort,
+      hasData: typeof displayedEvent.accessibility?.step_free === "boolean",
       value: formatTriStateBoolean(
         displayedEvent.accessibility?.step_free,
         triLabels
@@ -184,6 +187,7 @@ export function EventDetailSheet({
     },
     {
       label: t.a11yElevatorLabel,
+      hasData: typeof displayedEvent.accessibility?.elevator === "boolean",
       value: formatTriStateBoolean(
         displayedEvent.accessibility?.elevator,
         triLabels
@@ -191,6 +195,7 @@ export function EventDetailSheet({
     },
     {
       label: t.a11yToiletShort,
+      hasData: typeof displayedEvent.accessibility?.accessible_toilet === "boolean",
       value: formatTriStateBoolean(
         displayedEvent.accessibility?.accessible_toilet,
         triLabels
@@ -198,12 +203,15 @@ export function EventDetailSheet({
     },
     {
       label: t.a11yInductionLoopShort,
+      hasData: typeof displayedEvent.accessibility?.induction_loop === "boolean",
       value: formatTriStateBoolean(
         displayedEvent.accessibility?.induction_loop,
         triLabels
       ),
     },
   ];
+  const accessibilityNotes = displayedEvent.accessibility?.notes?.trim() ?? "";
+  const availableA11yTiles = a11yTiles.filter((tile) => tile.hasData);
 
   const indoorStatus =
     displayedEvent.is_indoor === true
@@ -223,11 +231,6 @@ export function EventDetailSheet({
   );
 
   const officialEndDisplay = formatEventTime(displayedEvent.end_time, t.noData);
-  const notesDisplay = formatNullableText(
-    displayedEvent.accessibility?.notes,
-    t.noData
-  );
-
   const modalContent = (
     <div
       onClick={handleClose}
@@ -251,8 +254,8 @@ export function EventDetailSheet({
           ...flipStyle,
           ...(canUseFlipAnimation ? { transformStyle: "preserve-3d" as const } : {}),
         }}
-        className={`relative w-[48rem] max-w-[94vw] postcard-modal-ratio max-h-[92vh] overflow-y-auto rounded-xl border ${
-          canUseFlipAnimation ? "" : "postcard-modal-enter overflow-hidden"
+        className={`relative w-[min(58rem,88vw,calc(78vh*1.65))] max-w-[88vw] h-[min(78vh,36rem)] postcard-modal-ratio overflow-hidden border ${
+          canUseFlipAnimation ? "" : "postcard-modal-enter"
         } ${
           highContrast
             ? "bg-white text-black border-4 border-black"
@@ -321,51 +324,32 @@ export function EventDetailSheet({
                 }
               : undefined
           }
-          className="grid grid-cols-[1.1fr_0.9fr] h-full p-5 gap-5 bg-inherit rounded-xl"
+          className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] p-6 gap-0 bg-inherit"
         >
           {/* Left Column: Header + Time/Price + Clamped Description + Location */}
           <div
-            className={`flex flex-col min-h-0 pr-5 border-r border-dashed ${
+            className={`flex min-w-0 min-h-0 flex-col pr-3 border-r ${
               highContrast ? "border-black" : "border-desk-border"
             }`}
           >
             {/* 1. Header */}
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                <span
-                  className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold shrink-0 ${
-                    highContrast
-                      ? "bg-black text-white"
-                      : "bg-desk-accent text-white"
-                  }`}
-                >
-                  {item.order}
-                </span>
-                <span
-                  className={`px-2 py-0.5 rounded text-xs font-serif font-bold uppercase border border-dashed ${
-                    highContrast
-                      ? "bg-white text-black border-black"
-                      : "border-desk-stamp text-desk-stamp"
-                  }`}
-                >
-                  {formatNullableText(displayedEvent.category, t.noData)}
-                </span>
-              </div>
+              <p className="mb-2 font-serif text-[10px] uppercase tracking-[0.22em] text-desk-inkMuted">Pocztówka z Gdańska</p>
 
-              <h2 className="font-serif font-bold text-lg text-desk-ink leading-tight line-clamp-2">
+              <h2 className="break-words [overflow-wrap:anywhere] font-serif font-bold text-2xl text-desk-ink leading-tight">
                 {displayedEvent.title}
               </h2>
             </div>
 
             {/* 2. Compact Time & Price Bar */}
             <div
-              className={`mt-3 rounded-lg border p-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+              className={`mt-3 min-w-0 border-y py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
                 highContrast
                   ? "bg-white border-2 border-black"
                   : "bg-desk-paperAged/70 border-desk-border"
               }`}
             >
-              <div className="min-w-0 space-y-0.5">
+              <div className="min-w-0 space-y-0.5 break-words [overflow-wrap:anywhere]">
                 <div className="flex items-center gap-1.5 font-mono font-bold text-desk-ink">
                   <Clock
                     className="h-3.5 w-3.5 text-desk-accent shrink-0"
@@ -398,67 +382,38 @@ export function EventDetailSheet({
             </div>
 
             {/* 3. Description (clamped, zero scrollbar) */}
-            <section className="mt-3 min-h-0">
+            <section className="mt-3 flex min-h-0 min-w-0 flex-1 flex-col">
               <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[11px] mb-1">
                 {t.detailDescriptionHeading}
               </h3>
-              <p className="text-sm text-desk-ink leading-snug line-clamp-5">
+              <p className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto desk-scroll font-serif text-sm text-desk-ink leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
                 {formatNullableText(displayedEvent.description, t.noData)}
               </p>
             </section>
 
-            {/* 4. Location at Bottom */}
+            {/* Accessibility remains with the letter and description. */}
             <section
-              className={`mt-auto pt-2.5 border-t text-xs space-y-1 ${
+              className={`mt-3 pt-2 border-t text-xs space-y-1 ${
                 highContrast ? "border-black" : "border-desk-border"
               }`}
             >
-              <div className="flex items-start gap-1.5 min-w-0">
-                <MapPin
-                  className="h-3.5 w-3.5 text-desk-stamp shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <span className="line-clamp-1">
-                  <strong>{displayedEvent.venue_name}</strong>
-                </span>
-              </div>
-
-              <div className="text-desk-inkMuted line-clamp-1">
-                {t.detailAddressLabel}:{" "}
-                <strong className="text-desk-ink">
-                  {formatNullableText(displayedEvent.address, t.noData)}
-                </strong>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="truncate text-desk-inkMuted">
-                  {t.detailDistrictLabel}:{" "}
-                  <strong className="text-desk-ink">
-                    {formatNullableText(displayedEvent.district, t.noData)}
-                  </strong>
-                </span>
-                <span className="shrink-0 text-desk-inkMuted">
-                  <strong className="text-desk-ink">
-                    {formatDistance(displayedEvent.distance_km, t.noData)}
-                  </strong>
-                </span>
-                <span className="inline-flex items-center gap-1 shrink-0 text-desk-inkMuted">
-                  {displayedEvent.is_indoor === true ? (
-                    <Building2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <Trees className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  )}
-                  <span>{indoorStatus}</span>
-                </span>
-              </div>
+              {availableA11yTiles.length === 0 && !accessibilityNotes ? (
+                <p role="status" className="text-desk-inkMuted">{t.detailAccessibilityNoData}</p>
+              ) : (
+                <>
+                  <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[10px] flex items-center gap-1.5"><Accessibility className="h-3.5 w-3.5 text-desk-accent shrink-0" aria-hidden="true" />{t.detailAccessibilityHeading}</h3>
+                  {availableA11yTiles.map((tile) => <p key={tile.label} className="flex justify-between gap-2"><span className="text-desk-inkMuted">{tile.label}</span><strong>{tile.value}</strong></p>)}
+                  {accessibilityNotes && <p className="text-desk-inkMuted">{t.a11yNotesLabel}: <span className="text-desk-ink">{accessibilityNotes}</span></p>}
+                </>
+              )}
             </section>
           </div>
 
           {/* Right Column: Event Image + A11y Matrix 2x2 + Optional Plan B + Footer */}
-          <div className="flex flex-col justify-between h-full min-h-0">
+          <div className="flex h-full min-h-0 min-w-0 flex-col pl-3">
             {/* 1. Top-Right Event Photo + Overlaid Close Button */}
             <div
-              className={`relative h-28 w-full rounded-lg overflow-hidden border shrink-0 ${
+              className={`relative min-h-48 min-w-0 w-full flex-1 overflow-hidden border-4 border-white ${
                 highContrast
                   ? "border-2 border-black bg-white"
                   : "border-desk-border bg-desk-paperAged"
@@ -472,14 +427,8 @@ export function EventDetailSheet({
                     setImgSrc(fallbackImg);
                   }
                 }}
-                className="h-full w-full object-cover"
+                className="h-full w-full object-contain"
               />
-              {!highContrast && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-black/15"
-                />
-              )}
               <button
                 type="button"
                 onClick={handleClose}
@@ -494,53 +443,59 @@ export function EventDetailSheet({
               </button>
             </div>
 
-            {/* 2. C3 Matrix 2x2 + Notes */}
-            <section className="my-1.5 space-y-1.5 min-w-0">
-              <h3 className="font-bold text-desk-ink uppercase tracking-wider text-[10px] flex items-center gap-1.5">
-                <Accessibility
-                  className="h-3.5 w-3.5 text-desk-accent shrink-0"
-                  aria-hidden="true"
-                />
-                <span>{t.detailAccessibilityHeading}</span>
-              </h3>
-
-              <div className="grid grid-cols-2 gap-1.5 text-xs">
-                {a11yTiles.map((tile) => (
-                  <div
-                    key={tile.label}
-                    className={`rounded border px-2 py-1 min-w-0 ${
-                      highContrast
-                        ? "bg-white border-2 border-black"
-                        : "bg-desk-paperAged/60 border-desk-border"
-                    }`}
-                  >
-                    <div className="text-[10px] text-desk-inkMuted truncate">
-                      {tile.label}
-                    </div>
-                    <div className="font-semibold text-desk-ink truncate">
-                      {tile.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div
-                className={`rounded border px-2 py-1 text-xs ${
-                  highContrast
-                    ? "bg-white border-2 border-black"
-                    : "bg-desk-paperAged/60 border-desk-border"
-                }`}
-              >
-                <span className="text-[10px] uppercase tracking-wider text-desk-inkMuted font-semibold block">
-                  {t.a11yNotesLabel}
+            <section className="mt-2 min-w-0 space-y-1 border-y border-desk-border py-2 text-xs leading-snug">
+              <p className="flex min-w-0 items-start gap-1.5 break-words [overflow-wrap:anywhere]"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-desk-stamp" aria-hidden="true" /><strong>{displayedEvent.venue_name}</strong></p>
+              <p className="break-words [overflow-wrap:anywhere]">{t.detailAddressLabel}: {formatNullableText(displayedEvent.address, t.noData)}</p>
+              <p className="flex min-w-0 flex-wrap items-center gap-x-1 break-words [overflow-wrap:anywhere]">
+                <span>{t.detailDistrictLabel}: {formatNullableText(displayedEvent.district, t.noData)} · {formatDistance(displayedEvent.distance_km, t.noData)} ·</span>
+                <span className="inline-flex items-center gap-1">
+                  {displayedEvent.is_indoor === true ? (
+                    <Building2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  ) : displayedEvent.is_indoor === false ? (
+                    <Trees className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  ) : null}
+                  {indoorStatus}
                 </span>
-                <p className="text-desk-ink line-clamp-2 leading-snug">
-                  {notesDisplay}
-                </p>
-              </div>
+              </p>
             </section>
 
-            {/* 3. Footer: Source label ABOVE the button */}
+            {/* 3. Optional Plan B Box */}
+            {item.backup_indoor_event && (
+              <section
+                className={`rounded-lg border p-2 space-y-1 text-xs ${
+                  highContrast
+                    ? "bg-white border-2 border-black"
+                    : "bg-[#edf3f7] border-[#b7cad8]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-desk-ink uppercase tracking-wider text-[10px] inline-flex items-center gap-1">
+                    <Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{t.detailBackupHeading}</span>
+                  </span>
+                </div>
+                <p className="font-semibold text-desk-ink line-clamp-1">
+                  {isUsingRainBackup
+                    ? item.event.title
+                    : item.backup_indoor_event.title}
+                </p>
+                <button
+                  type="button"
+                  onClick={onToggleRainBackup}
+                  className={`w-full px-2.5 py-1 rounded font-semibold text-[11px] transition-colors ${
+                    highContrast
+                      ? "bg-black text-white hover:bg-slate-800"
+                      : "bg-sky-900 hover:bg-sky-950 text-white"
+                  }`}
+                >
+                  {isUsingRainBackup
+                    ? t.detailRestorePrimaryButton
+                    : t.detailUseBackupButton}
+                </button>
+              </section>
+            )}
+
+            {/* 4. Footer: Source label ABOVE the button */}
             <div
               className={`mt-auto pt-2 border-t flex flex-col gap-1.5 ${
                 highContrast ? "border-black" : "border-desk-border"

@@ -1,6 +1,7 @@
 import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
 import { CordedPhone } from "../shared/CordedPhone";
-import { CompactNotepad, type NotepadFormState } from "./CompactNotepad";
+import { CompactNotepad, isTimeWindowValid, type NotepadFormState } from "./CompactNotepad";
+import "./StartDeskView.css";
 
 export interface StartDeskViewProps {
   formState: NotepadFormState;
@@ -71,6 +72,8 @@ export function StartDeskView({
         pushToTalk={voicePushToTalk}
         onSetMicMuted={onSetVoiceMicMuted}
         onTogglePushToTalk={onToggleVoicePushToTalk}
+        canSubmitPlan={isTimeWindowValid(formState.startTime, formState.endTime)}
+        isPlanSubmitting={isSubmitting}
         onOpenDevTools={onOpenVoiceDevTools}
         onStart={onStartVoice}
         onStop={onStopVoice}
