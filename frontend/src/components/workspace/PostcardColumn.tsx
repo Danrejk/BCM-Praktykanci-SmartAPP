@@ -4,7 +4,6 @@ import {
   Coins,
   RefreshCw,
   Sun,
-  Umbrella,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { DayPlanResponse, Event, PlanItem, ReturnLeg } from "../../types/api";
@@ -25,13 +24,13 @@ export interface PostcardColumnProps {
   resolvedStops: ResolvedPlanStop[];
   returnLeg?: ReturnLeg | null;
   activeTab: PlanTabVariant;
+  hasRainPlan: boolean;
   onSelectTab: (tab: PlanTabVariant) => void;
+  onUnavailablePlanBClick: () => void;
   selectedOrder: number | null;
   onSelectStop: (order: number, originRect?: DOMRect | null) => void;
   onReplaceStop: (order: number, currentEventId: string) => void;
-  onToggleStopBackup: (order: number) => void;
   onRequestAnotherPlan: () => void;
-  onRequestFullIndoorPlan: () => void;
   isModifying: boolean;
 }
 
@@ -40,20 +39,16 @@ export function PostcardColumn({
   resolvedStops,
   returnLeg,
   activeTab,
+  hasRainPlan,
   onSelectTab,
+  onUnavailablePlanBClick,
   selectedOrder,
   onSelectStop,
   onReplaceStop,
-  onToggleStopBackup,
   onRequestAnotherPlan,
-  onRequestFullIndoorPlan,
   isModifying,
 }: PostcardColumnProps) {
   const { t, highContrast } = useUiPreferences();
-  const hasRainBackup = plan.items.some((item) => item.backup_indoor_event);
-  const missingRainBackup = plan.items.some(
-    (item) => item.event.is_indoor !== true && !item.backup_indoor_event
-  );
 
   // Compute displayed cost accurately without guessing unknown prices
   const computeCostSummary = (): { amount: string; hasUnknown: boolean } => {
@@ -90,7 +85,7 @@ export function PostcardColumn({
       return { amount: `${t.costKnownPrefix}: ${formatPln(knownSum)} + ${t.costTransitLabel}: ${formatPln(transportCost)} ${t.currencyPln} (${t.costHasUnknownNote})`, hasUnknown };
     }
 
-    if (!hasUnknown && activeTab === "A" && plan.total_cost_pln !== null && !plan.has_unknown_prices) {
+    if (!hasUnknown && plan.total_cost_pln !== null && !plan.has_unknown_prices) {
       return {
         amount: formatPrice(plan.total_cost_pln, plan.total_cost_pln === 0, {
           free: t.freePrice,
@@ -145,6 +140,10 @@ export function PostcardColumn({
     }
 
     event.preventDefault();
+    if (nextTab === "B" && !hasRainPlan) {
+      onUnavailablePlanBClick();
+      return;
+    }
     onSelectTab(nextTab);
     event.currentTarget.querySelector<HTMLButtonElement>(`[data-variant="${nextTab}"]`)?.focus();
   };
@@ -189,9 +188,18 @@ export function PostcardColumn({
               role="tab"
               data-variant="B"
               aria-selected={activeTab === "B"}
+              aria-disabled={!hasRainPlan}
               tabIndex={activeTab === "B" ? 0 : -1}
-              onClick={() => onSelectTab("B")}
-              className="plan-binder-tab font-serif text-sm font-bold leading-tight"
+              onClick={() => {
+                if (!hasRainPlan) {
+                  onUnavailablePlanBClick();
+                  return;
+                }
+                onSelectTab("B");
+              }}
+              className={`plan-binder-tab font-serif text-sm font-bold leading-tight ${
+                !hasRainPlan ? "opacity-50 cursor-not-allowed" : ""
+              }`}
             >
               <CloudRain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="min-w-0">{t.tabPlanB}</span>
@@ -233,11 +241,11 @@ export function PostcardColumn({
             </p>
           )}
 
-          {plan.weather.will_rain && activeTab === "A" && (
+          {plan.weather.will_rain && activeTab === "A" && hasRainPlan && (
             <div className="plan-binder-note mt-1.5 flex items-start gap-1.5 px-1.5 py-1 text-xs leading-snug">
               <CloudRain className="plan-binder-rain-icon mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
-                <span role="status">{hasRainBackup ? t.rainBannerText : t.rainBackupUnavailable}</span>{" "}
+                <span role="status">{t.rainBannerText}</span>{" "}
                 <button
                   type="button"
                   onClick={() => onSelectTab("B")}
@@ -246,23 +254,6 @@ export function PostcardColumn({
                   {t.switchToPlanBCta}
                 </button>
               </div>
-            </div>
-          )}
-
-          {activeTab === "B" && (
-            <div className="space-y-1">
-              {missingRainBackup && (
-                <p role="status" className="text-xs">{t.rainBackupUnavailable}</p>
-              )}
-            <button
-              type="button"
-              disabled={isModifying}
-              onClick={onRequestFullIndoorPlan}
-              className="plan-binder-note-action mt-1 inline-flex min-h-6 max-w-full items-center gap-1.5 text-left text-xs font-semibold leading-snug underline underline-offset-2 disabled:opacity-50"
-            >
-              <Umbrella className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="min-w-0">{t.requestFullIndoorPlan}</span>
-            </button>
             </div>
           )}
         </div>
@@ -296,13 +287,11 @@ export function PostcardColumn({
 
             <ol role="list" className="space-y-2.5">
               {resolvedStops.map(
-                ({ item, displayedEvent, isUsingRainBackup }, index) => {
-                  const followsPrimaryRoute = !isUsingRainBackup && !resolvedStops[index - 1]?.isUsingRainBackup;
-                  return (
+                ({ item, displayedEvent, isUsingRainBackup }, index) => (
                   <li key={`${item.order}-${displayedEvent.id}`} className="space-y-2">
                     <TransitConnector
-                      leg={followsPrimaryRoute ? item.transit_from_prev : null}
-                      breakBeforeMin={followsPrimaryRoute ? item.break_before_min : 0}
+                      leg={item.transit_from_prev}
+                      breakBeforeMin={item.break_before_min}
                       isFirstItem={index === 0}
                     />
                     <div className="plan-timeline-row">
@@ -320,12 +309,10 @@ export function PostcardColumn({
                         onReplaceItem={() =>
                           onReplaceStop(item.order, displayedEvent.id)
                         }
-                        onToggleRainBackup={() => onToggleStopBackup(item.order)}
                       />
                     </div>
                   </li>
-                  );
-                }
+                )
               )}
               {returnLeg && (
                 <li className="space-y-2">

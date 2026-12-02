@@ -74,6 +74,29 @@ async def _apply_place_addition(
         })
     else:
         response = result
+        if (
+            not request.preview
+            and response.rain_plan is None
+            and any(item.event.is_indoor is not True for item in response.items)
+        ):
+            candidate_rain = await build_plan(
+                f"{response.plan_id}:rain",
+                active_request.model_copy(update={"indoor_only": True}),
+                state.modifiers,
+                state.excluded_event_ids,
+                include_rain_plan=False,
+                preloaded_weather=response.weather,
+                preloaded_origin=(response.origin_district, (response.origin_lat, response.origin_lng)),
+            )
+            if candidate_rain.items:
+                response = response.model_copy(update={
+                    "rain_plan": candidate_rain,
+                    "rain_plan_unavailable_reason": None,
+                })
+            else:
+                response = response.model_copy(update={
+                    "rain_plan_unavailable_reason": "no_indoor_alternatives",
+                })
         if request.preview:
             previous_ids = {item.event.id for item in state.response.items}
             visit = next(item for item in result.items if item.event.id not in previous_ids)
@@ -116,6 +139,47 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     state = await run_in_threadpool(db.get_plan, request.plan_id)
     if state is None:
         raise HTTPException(404, "Nie znaleziono planu.")
+
+    if request.target_variant == "B" and request.remove_item_order is not None:
+        current_rain = state.response.rain_plan
+        if current_rain is None:
+            return state.response.model_copy(update={
+                "modification_applied": False,
+                "voice_summary": "Ten plan nie ma osobnego Planu B pod dachem.",
+            })
+        item = next((it for it in current_rain.items if it.order == request.remove_item_order), None)
+        if item is None:
+            raise HTTPException(422, "Wybierz istniejący punkt Planu B.")
+        rain_excluded = set(state.excluded_rain_event_ids) | set(request.exclude_event_ids) | {item.event.id}
+        new_rain = await build_plan(
+            current_rain.plan_id,
+            state.request.model_copy(update={"indoor_only": True}),
+            state.modifiers,
+            sorted(rain_excluded),
+            include_rain_plan=False,
+            preloaded_weather=state.response.weather,
+            preloaded_origin=(state.response.origin_district, (state.response.origin_lat, state.response.origin_lng)),
+        )
+        if not new_rain.items:
+            return state.response.model_copy(update={
+                "modification_applied": False,
+                "voice_summary": "Nie znalazłem innego wydarzenia pod dachem w tych godzinach. Zostawiam obecny Plan B.",
+            })
+        response = state.response.model_copy(update={
+            "rain_plan": new_rain,
+            "rain_plan_unavailable_reason": None,
+            "modification_applied": True,
+            "voice_summary": new_rain.voice_summary,
+        })
+        if request.preview:
+            return response.model_copy(update={"modification_applied": False})
+        updated = state.model_copy(update={
+            "response": response,
+            "excluded_rain_event_ids": sorted(rain_excluded),
+        })
+        if not await run_in_threadpool(db.replace_plan, updated):
+            raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
+        return response
 
     utterance = request.user_utterance or ""
     instruction = request.instruction or ""
@@ -238,7 +302,7 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
     if parsed.max_distance_km is not None:
         changes["closer"] = parsed.closer
     explicit = request.model_dump(
-        exclude={"plan_id", "preview", "instruction", "user_utterance", "exclude_event_ids", "remove_item_order"}, exclude_none=True,
+        exclude={"plan_id", "preview", "instruction", "user_utterance", "exclude_event_ids", "remove_item_order", "target_variant"}, exclude_none=True,
     )
     if "different_plan" not in request.model_fields_set:
         explicit.pop("different_plan", None)
@@ -295,7 +359,44 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
             raise HTTPException(409, "Plan został już zmieniony. Odśwież go i spróbuj ponownie.")
         return response
     modifiers = state.modifiers.model_copy(update=changes)
-    response = await build_plan(request.plan_id, active_request, modifiers, sorted(excluded))
+    keep_existing_rain = (
+        request.target_variant == "A"
+        and request.remove_item_order is not None
+        and not different_plan
+        and not changes
+    )
+    response = await build_plan(
+        request.plan_id,
+        active_request,
+        modifiers,
+        sorted(excluded),
+        include_rain_plan=not keep_existing_rain,
+    )
+    if keep_existing_rain and response.items:
+        if active_request.indoor_only or all(it.event.is_indoor is True for it in response.items):
+            response = response.model_copy(update={
+                "rain_plan": None,
+                "rain_plan_unavailable_reason": "already_indoor",
+            })
+        elif state.response.rain_plan is not None:
+            response = response.model_copy(update={
+                "rain_plan": state.response.rain_plan,
+                "rain_plan_unavailable_reason": None,
+            })
+        else:
+            fallback_rain = await build_plan(
+                f"{request.plan_id}:rain",
+                active_request.model_copy(update={"indoor_only": True}),
+                modifiers,
+                sorted(excluded),
+                include_rain_plan=False,
+                preloaded_weather=response.weather,
+                preloaded_origin=(response.origin_district, (response.origin_lat, response.origin_lng)),
+            )
+            response = response.model_copy(update={
+                "rain_plan": fallback_rain if fallback_rain.items else None,
+                "rain_plan_unavailable_reason": None if fallback_rain.items else "no_indoor_alternatives",
+            })
     if request.preview:
         item = response.items[0] if response.items else None
         summary = response.voice_summary

@@ -15,6 +15,7 @@ import type {
 
 import type { UiLanguage } from "../i18n/translations";
 import { stripAccents } from "../utils/gdanskDistricts";
+import { detectPlanTabSwitchCommand } from "../utils/planTabCommand";
 import { readSpokenAge } from "../utils/spokenAge";
 import { isSpokenPlaceAddition, isSpokenPlaceRequest } from "../utils/spokenPlaces";
 import {
@@ -73,6 +74,8 @@ export interface UseVoiceAssistantOptions {
   onFocusEvent?: (eventId: string) => void;
   /** Called when the user or agent requests a UI language change (`pl` | `en` | `ua` | `csb`). */
   onLanguageChange?: (lang: UiLanguage) => void;
+  /** Called when a pure Plan A / Plan B (rainy-day) tab switch is requested. */
+  onSwitchPlanTab?: (variant: "A" | "B") => string | null;
 }
 
 function normalizeTimeParam(raw: unknown): string | undefined {
@@ -630,6 +633,40 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             pushDebug("error", "modify_day_plan (no activePlanId)", msg);
             return msg;
           }
+          const hasOtherModifiers = Boolean(
+            originDistrict ||
+            date ||
+            differentPlan ||
+            transportMode ||
+            closer !== undefined ||
+            cheaper !== undefined ||
+            maxBudget !== undefined ||
+            maxDistanceKm !== undefined ||
+            startTime ||
+            endTime ||
+            avoidTransfers !== undefined ||
+            accessibilityNeeded !== undefined ||
+            removeItemOrder !== undefined
+          );
+          const tabSwitchTarget =
+            !hasOtherModifiers
+              ? (indoorOnly === true
+                  ? "B"
+                  : detectPlanTabSwitchCommand(instruction) ??
+                    detectPlanTabSwitchCommand(lastUserMessageRef.current))
+              : null;
+          if (tabSwitchTarget && optionsRef.current.onSwitchPlanTab) {
+            const switchedSummary = optionsRef.current.onSwitchPlanTab(tabSwitchTarget);
+            if (switchedSummary) {
+              pushAction("modify_day_plan", `Przełączono na Plan ${tabSwitchTarget}`);
+              pushDebug("tool_result", "modify_day_plan (tab_switch)", {
+                variant: tabSwitchTarget,
+                summary: switchedSummary,
+              });
+              return switchedSummary;
+            }
+          }
+
           const res = await fetch(`${apiBaseUrl}/api/plan/modify`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

@@ -104,6 +104,7 @@ export interface PlanModifyRequest {
   has_transit_pass?: boolean | null;
   transit_discount_pct?: number | null;
   remove_item_order?: number | null;
+  target_variant?: "A" | "B" | null;
   exclude_event_ids?: string[];
   instruction?: string | null;
 }
@@ -172,6 +173,10 @@ export interface WeatherSummary {
   description: string;
 }
 
+export type RainPlanUnavailableReason =
+  | "already_indoor"
+  | "no_indoor_alternatives";
+
 export interface DayPlanResponse {
   modification_applied?: boolean | null;
   plan_id: string;
@@ -192,6 +197,8 @@ export interface DayPlanResponse {
   weather: WeatherSummary;
   items: PlanItem[];
   return_leg?: ReturnLeg | null;
+  rain_plan?: DayPlanResponse | null;
+  rain_plan_unavailable_reason?: RainPlanUnavailableReason | null;
   voice_summary: string;
 }
 

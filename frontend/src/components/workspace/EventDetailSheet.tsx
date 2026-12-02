@@ -14,7 +14,6 @@ import {
   Coins,
   ExternalLink,
   MapPin,
-  Paperclip,
   Trees,
   X,
 } from "lucide-react";
@@ -37,7 +36,7 @@ export interface EventDetailSheetProps {
   stop: ResolvedPlanStop;
   originRect?: DOMRect | null;
   onClose: () => void;
-  onToggleRainBackup: () => void;
+  onToggleRainBackup?: () => void;
 }
 
 const CLOSE_ANIMATION_MS = 340;
@@ -54,10 +53,9 @@ export function EventDetailSheet({
   stop,
   originRect = null,
   onClose,
-  onToggleRainBackup,
 }: EventDetailSheetProps) {
   const { t, highContrast } = useUiPreferences();
-  const { item, displayedEvent, isUsingRainBackup } = stop;
+  const { item, displayedEvent } = stop;
 
   const asideRef = useRef<HTMLElement>(null);
   const closeTimerRef = useRef<number | null>(null);
@@ -542,43 +540,7 @@ export function EventDetailSheet({
               </div>
             </section>
 
-            {/* 3. Optional Plan B Box */}
-            {item.backup_indoor_event && (
-              <section
-                className={`rounded-lg border p-2 space-y-1 text-xs ${
-                  highContrast
-                    ? "bg-white border-2 border-black"
-                    : "bg-[#edf3f7] border-[#b7cad8]"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-desk-ink uppercase tracking-wider text-[10px] inline-flex items-center gap-1">
-                    <Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>{t.detailBackupHeading}</span>
-                  </span>
-                </div>
-                <p className="font-semibold text-desk-ink line-clamp-1">
-                  {isUsingRainBackup
-                    ? item.event.title
-                    : item.backup_indoor_event.title}
-                </p>
-                <button
-                  type="button"
-                  onClick={onToggleRainBackup}
-                  className={`w-full px-2.5 py-1 rounded font-semibold text-[11px] transition-colors ${
-                    highContrast
-                      ? "bg-black text-white hover:bg-slate-800"
-                      : "bg-sky-900 hover:bg-sky-950 text-white"
-                  }`}
-                >
-                  {isUsingRainBackup
-                    ? t.detailRestorePrimaryButton
-                    : t.detailUseBackupButton}
-                </button>
-              </section>
-            )}
-
-            {/* 4. Footer: Source label ABOVE the button */}
+            {/* 3. Footer: Source label ABOVE the button */}
             <div
               className={`mt-auto pt-2 border-t flex flex-col gap-1.5 ${
                 highContrast ? "border-black" : "border-desk-border"
