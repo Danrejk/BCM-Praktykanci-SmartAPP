@@ -290,9 +290,9 @@ def test_plan_reserves_time_for_the_detailed_return_route(tmp_path, monkeypatch)
 
         updated = client.post("/api/plan/modify", json={"plan_id": plan["plan_id"], "transport_mode": "bike"})
         assert updated.status_code == 200
-        assert updated.json()["items"][-1]["event"]["id"] == "late"
+        assert [item["event"]["id"] for item in updated.json()["items"]] == ["early"]
         assert updated.json()["return_leg"]["mode"] == "bike"
-        assert updated.json()["return_leg"]["arrival_time"] == "19:55"
+        assert updated.json()["return_leg"]["arrival_time"] == "19:10"
 
         rejected = client.post("/api/plan/modify", json={"plan_id": plan["plan_id"], "end_time": "19:05"})
         assert rejected.status_code == 200
@@ -327,6 +327,145 @@ def test_permanent_place_visit_leaves_time_for_the_return(tmp_path, monkeypatch)
         assert plan["items"][0]["scheduled_start"] == "12:10"
         assert plan["items"][0]["scheduled_end_est"] == "12:35"
         assert plan["return_leg"]["arrival_time"] == "12:55"
+
+
+@pytest.mark.parametrize("retry", [
+    "W promieniu kilometra od tego parku.",
+    "W promieniu dwóch kilometrów.",
+    "Jakąś najbliższą. Olej kilometry.",
+])
+def test_add_cafe_retries_from_the_park_without_replacing_the_plan(tmp_path, monkeypatch, retry):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+    park = Place(id="park", name="Park testowy", kind="park", lat=54.399, lng=18.601,
+                 source_url="https://example.test/park")
+    cafe = Place(id="cafe", name="Kawiarnia przy parku", kind="cafe", lat=54.399, lng=18.613,
+                 opening_hours="10:00-20:00", source_url="https://example.test/cafe")
+    near_start = Place(id="near-start", name="Kawiarnia przy starcie", kind="cafe",
+                       lat=54.38, lng=18.601, source_url="https://example.test/near-start")
+    routes = []
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def walk(*coords, **kwargs):
+        routes.append(coords)
+        return TransitLeg(mode="walk", duration_min=10, distance_km=0.8, route_url="https://example.test/walk")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(place_itinerary, "list_places", lambda: [park, cafe, near_start])
+    monkeypatch.setattr(place_itinerary, "build_transit_leg", walk)
+    with TestClient(app) as client:
+        created = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Przymorze Małe", "origin_lat": 54.38, "origin_lng": 18.601,
+            "start_time": "09:00", "end_time": "13:00", "interests": "parki miejskie", "max_budget": 0,
+        }).json()
+        plan_id = created["plan_id"]
+
+        rejected = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Kawiarnia w pobliżu",
+            "user_utterance": "Po tym parku poszedłbym na kawę. Możesz dorzucić kawiarnię obok tego parku?",
+        }).json()
+        assert rejected["modification_applied"] is False
+        assert "nie potwierdza bezpłatnej" in rejected["voice_summary"]
+        assert rejected["items"] == created["items"]
+        assert db.get_plan(plan_id).pending_place_addition.after_event_id == park.id
+
+        too_close = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Olej budżet. Poszukaj w promieniu 0,5 kilometra.",
+        }).json()
+        assert too_close["modification_applied"] is False
+        assert "w promieniu 0.5 km" in too_close["voice_summary"]
+        assert db.get_plan(plan_id).request.max_budget is None
+
+        routes.clear()
+        updated = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "user_utterance": retry, "max_budget": 0,
+        }).json()
+        assert updated["modification_applied"] is True
+        assert [item["event"]["id"] for item in updated["items"]] == [park.id, cafe.id]
+        assert updated["items"][0] == created["items"][0]
+        assert updated["items"][1]["scheduled_start"] == "10:05"
+        assert updated["items"][1]["event"]["price_pln"] is None
+        assert updated["return_leg"]["arrival_time"] == "10:45"
+        assert routes == [
+            (park.lat, park.lng, cafe.lat, cafe.lng),
+            (cafe.lat, cafe.lng, 54.38, 18.601),
+        ]
+        assert client.get(f"/api/plan/{plan_id}").json() == updated
+        assert db.get_plan(plan_id).pending_place_addition is None
+
+
+@pytest.mark.parametrize("add_cafe", [
+    "Dobra, weź mi dodaj po tym parku kawiarnię.",
+    "Chcę po parku pójść się napić kawy. Dodaj mi kawę do parku.",
+])
+def test_walk_mode_keeps_the_park_and_cafe_and_recalculates_all_legs(tmp_path, monkeypatch, add_cafe):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+    origin = (54.396, 18.606)
+    park = Place(id="park", name="Park im. Jana Pawła II", kind="park", lat=54.399, lng=18.601,
+                 source_url="https://example.test/park")
+    cafe = Place(id="cafe", name="Antidotum", kind="cafe", lat=54.399, lng=18.613,
+                 opening_hours="09:00-20:00", source_url="https://example.test/cafe")
+    other_park = Place(id="other-park", name="Park Millenium", kind="park", lat=54.398, lng=18.614,
+                       source_url="https://example.test/other-park")
+    routes = []
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def route(lat1, lng1, lat2, lng2, *, transport_mode, **kwargs):
+        routes.append((transport_mode, (lat1, lng1), (lat2, lng2)))
+        duration = {"transit": 8, "walk": 18, "bike": 40}[transport_mode]
+        return TransitLeg(mode=transport_mode, duration_min=duration, distance_km=0.8,
+                          route_url="https://example.test/route")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(planner, "build_transit_leg", route)
+    monkeypatch.setattr(place_itinerary, "build_transit_leg", route)
+    monkeypatch.setattr(place_itinerary, "list_places", lambda: [park, cafe, other_park])
+    with TestClient(app) as client:
+        initial = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Przymorze Małe", "origin_lat": origin[0], "origin_lng": origin[1],
+            "start_time": "12:00", "end_time": "15:00", "interests": "park Jana Pawła",
+        }).json()
+        plan_id = initial["plan_id"]
+        added = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "user_utterance": add_cafe,
+        }).json()
+        assert added["modification_applied"] is True
+        assert [item["event"]["id"] for item in added["items"]] == [park.id, cafe.id]
+        assert added["items"][0] == initial["items"][0]
+
+        routes.clear()
+        on_foot = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Zmień trasę",
+            "user_utterance": "Wszystko chcę przejść pieszo. Nie wrzucaj mi autobusu.",
+        }).json()
+        assert on_foot["modification_applied"] is True
+        assert on_foot["transport_mode"] == "walk"
+        assert [item["event"]["id"] for item in on_foot["items"]] == [park.id, cafe.id]
+        assert [item["scheduled_start"] for item in on_foot["items"]] == ["12:18", "13:21"]
+        assert [item["transit_from_prev"]["mode"] for item in on_foot["items"]] == ["walk", "walk"]
+        assert on_foot["return_leg"]["mode"] == "walk"
+        assert on_foot["return_leg"]["arrival_time"] == "14:09"
+        assert routes == [
+            ("walk", origin, (park.lat, park.lng)),
+            ("walk", (park.lat, park.lng), (cafe.lat, cafe.lng)),
+            ("walk", (cafe.lat, cafe.lng), origin),
+        ]
+
+        repeated = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Dodaj mi kawę do parku.",
+        }).json()
+        assert repeated["items"] == on_foot["items"]
+        assert "Antidotum" in repeated["voice_summary"]
+
+        too_slow = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "transport_mode": "bike",
+        }).json()
+        assert too_slow["modification_applied"] is False
+        assert "przed 15:00" in too_slow["voice_summary"]
+        assert client.get(f"/api/plan/{plan_id}").json() == on_foot
 
 
 def test_avoid_transfers_allows_short_direct_transit(tmp_path, monkeypatch):

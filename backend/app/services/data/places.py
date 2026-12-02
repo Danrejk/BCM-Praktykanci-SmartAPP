@@ -6,12 +6,12 @@ import logging
 import sqlite3
 import time
 from contextlib import closing
-from typing import Literal
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import BACKEND_DIR
+from app.schemas import PlaceKind
 from app.services.external.geocoding import USER_AGENT
 
 PLACE_DB = BACKEND_DIR / "places.db"
@@ -29,9 +29,6 @@ OVERPASS_QUERY = """
 );
 out center;
 """
-
-PlaceKind = Literal["park", "cafe", "museum"]
-
 
 class Place(BaseModel):
     id: str

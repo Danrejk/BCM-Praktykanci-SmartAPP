@@ -496,6 +496,85 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     expect(screen.getByText(/Powrót około 14:55/)).toBeInTheDocument();
   });
 
+  it("sends an explicit voice request to add a place and forwards the next budget instruction", async () => {
+    const plan = createSamplePlanResponse();
+    const emitted: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") return Response.json(plan);
+      if (url === "/api/plan/modify") {
+        emitted.push(JSON.parse(String(init?.body)));
+        return Response.json({
+          ...plan, modification_applied: false, voice_summary: "Katalog nie potwierdza bezpłatnej wizyty.",
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await screen.findByText("Spacer architektoniczny po Stoczni");
+    const addition = "Czy możesz dorzucić kawiarnię po tym parku?";
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: addition });
+      await latestConversationConfig?.clientTools?.search_events({ query: "kawiarnia" });
+    });
+    expect(emitted[0]).toMatchObject({ preview: false, instruction: addition, user_utterance: addition });
+    expect(screen.getByRole("alert")).toHaveTextContent("Katalog nie potwierdza bezpłatnej wizyty.");
+
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: "Olej budżet." });
+      await latestConversationConfig?.clientTools?.modify_day_plan({ instruction: "Poszukaj ponownie" });
+    });
+    expect(emitted[1]).toMatchObject({ instruction: "Poszukaj ponownie", user_utterance: "Olej budżet." });
+  });
+
+  it("keeps the added cafe on screen after switching the whole itinerary to walking", async () => {
+    const sample = createSamplePlanResponse();
+    const park = sample.items[0];
+    const cafe = {
+      ...sample.items[1],
+      event: { ...sample.items[1].event, title: "Wizyta — Antidotum" },
+      place_kind: "cafe" as const,
+    };
+    const plan = { ...sample, items: [park] };
+    const emitted: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") return Response.json(plan);
+      if (url === "/api/plan/modify") {
+        const request = JSON.parse(String(init?.body));
+        emitted.push(request);
+        return Response.json({
+          ...plan, items: [park, cafe], transport_mode: request.transport_mode ?? "transit",
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await screen.findByText(park.event.title);
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: "Dodaj mi kawę do parku." });
+      await latestConversationConfig?.clientTools?.modify_day_plan({ instruction: "Dodaj kawiarnię" });
+    });
+    expect(await screen.findByText(cafe.event.title)).toBeInTheDocument();
+
+    const walking = "Wszystko chcę przejść pieszo. Nie wrzucaj mi autobusu.";
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: walking });
+      await latestConversationConfig?.clientTools?.modify_day_plan({ transport_mode: "walk" });
+    });
+    expect(emitted[0]).toMatchObject({ user_utterance: "Dodaj mi kawę do parku." });
+    expect(emitted[1]).toMatchObject({ transport_mode: "walk", user_utterance: walking });
+    expect(screen.getByRole("button", { name: "Pieszo" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(park.event.title)).toBeInTheDocument();
+    expect(screen.getByText(cafe.event.title)).toBeInTheDocument();
+  });
+
   it("reports missing indoor alternatives when Plan B cannot replace a stop", async () => {
     const plan = createSamplePlanResponse();
     plan.items[0].backup_indoor_event = null;
