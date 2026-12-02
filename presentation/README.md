@@ -16,8 +16,8 @@ Otwórz w przeglądarce: `http://localhost:8080`
 
 ## Slajdy i nagrania (`presentation/media/`)
 
-1. **Chaos zakładek** — placeholder na `01-chaos.png`
-2. **Gdańskie Biurko** — `02-desk-hero.mp4`
+1. **Chaos zakładek** — `01-chaos.mp4`
+2. **Gdańskie Biurko** — `02-desk-hero.png`
 3. **Podnieś słuchawkę** — `03-voice-notepad.mp4`
 4. **Oś czasu z pocztówkami** — `04-postcard-timeline.mp4`
 5. **Pocztówki miejsc** — `05-postcard-flip.mp4`
