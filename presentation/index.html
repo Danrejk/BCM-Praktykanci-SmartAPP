@@ -16,7 +16,7 @@
     <style>
       :root {
         --desk-wood: #4e3322;
-        --desk-wood-dark: #2b1a10;
+        --desk-wood-dark: #332015;
         --desk-paper: #fcf8ee;
         --desk-paper-aged: #f3ead6;
         --desk-ink: #1e232a;
@@ -25,24 +25,70 @@
         --desk-stamp: #1d4d73;
         --desk-brass: #b5842f;
         --desk-border: #d5c5a5;
-        --shadow-paper: 0 18px 46px rgba(15, 8, 3, 0.55),
-          0 4px 12px rgba(15, 8, 3, 0.3);
+        --shadow-paper: 0 18px 46px rgba(15, 8, 3, 0.62),
+          0 4px 12px rgba(15, 8, 3, 0.35);
       }
 
+      /* Exact floor + baroque dark wood desk texture from the webapp */
       html,
       body {
-        background: radial-gradient(
-            ellipse at center,
-            #4e3322 0%,
-            #332015 58%,
-            #1e120b 100%
-          );
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        background-color: #0d0603;
+        background-image:
+          radial-gradient(ellipse at 50% 45%, rgba(10, 5, 2, 0.52) 0%, rgba(4, 2, 1, 0.86) 100%),
+          url("assets/floor-dark.jpg");
+        background-repeat: no-repeat, repeat;
+        background-size: cover, 420px 420px;
         color: var(--desk-ink);
         font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto,
           sans-serif;
       }
 
+      /* Fullscreen baroque wood desk slab behind Reveal slides */
+      .desk-wood-backdrop {
+        position: fixed;
+        inset: 14px 22px;
+        border-radius: 10px;
+        pointer-events: none;
+        z-index: 0;
+        background-color: var(--desk-wood-dark);
+        background-image:
+          radial-gradient(ellipse at 50% 42%, rgba(24, 11, 5, 0.24) 0%, rgba(14, 6, 2, 0.44) 65%, rgba(7, 3, 1, 0.68) 100%),
+          url("assets/dark-wood-top.jpg");
+        background-repeat: no-repeat, repeat;
+        background-size: cover, 560px 560px;
+        border: 1px solid rgba(15, 7, 3, 0.92);
+        box-shadow:
+          0 18px 42px rgba(0, 0, 0, 0.78),
+          0 6px 14px rgba(0, 0, 0, 0.68),
+          inset 1px 1px 0 rgba(255, 218, 170, 0.16),
+          inset -1px -1px 0 rgba(10, 4, 1, 0.7),
+          inset 0 0 0 4px rgba(34, 17, 9, 0.45),
+          inset 0 0 0 5px rgba(10, 4, 2, 0.85),
+          inset 0 0 0 6px rgba(255, 210, 155, 0.13),
+          inset 0 0 0 10px rgba(48, 25, 13, 0.32),
+          inset 0 0 0 11px rgba(10, 4, 2, 0.75),
+          inset 0 0 0 12px rgba(181, 132, 47, 0.24),
+          inset 0 0 0 14px rgba(14, 6, 2, 0.35);
+      }
+
+      .baroque-corner {
+        position: absolute;
+        width: 46px;
+        height: 46px;
+        opacity: 0.62;
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85));
+      }
+      .baroque-corner.tl { top: 8px; left: 8px; }
+      .baroque-corner.tr { top: 8px; right: 8px; transform: scaleX(-1); }
+      .baroque-corner.bl { bottom: 8px; left: 8px; transform: scaleY(-1); }
+      .baroque-corner.br { bottom: 8px; right: 8px; transform: scale(-1, -1); }
+
       .reveal {
+        position: relative;
+        z-index: 1;
         font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto,
           sans-serif;
       }
@@ -53,53 +99,58 @@
         flex-direction: column;
         justify-content: center;
         align-items: center;
-        padding: 18px 28px;
+        padding: 8px 14px;
         box-sizing: border-box;
       }
 
-      /* Paper Sheet Card */
+      /* Large Paper Sheet Card */
       .desk-sheet {
         width: 100%;
-        max-width: 1140px;
-        height: 640px;
+        max-width: 1244px;
+        height: 692px;
         background: var(--desk-paper);
+        background-image: linear-gradient(
+          to bottom,
+          transparent 31px,
+          rgba(180, 162, 130, 0.18) 32px
+        );
+        background-size: 100% 32px;
         border: 2px solid var(--desk-border);
-        border-radius: 14px;
+        border-radius: 12px;
         box-shadow: var(--shadow-paper);
         display: flex;
         flex-direction: column;
-        padding: 22px 26px;
+        padding: 12px 16px 14px;
         box-sizing: border-box;
         position: relative;
         overflow: hidden;
       }
 
-      /* Subtle ruled paper top bar */
       .sheet-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         border-bottom: 2px solid var(--desk-border);
-        padding-bottom: 12px;
-        margin-bottom: 16px;
+        padding-bottom: 8px;
+        margin-bottom: 10px;
         flex-shrink: 0;
       }
 
       .sheet-title-group {
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 12px;
         text-align: left;
       }
 
       .step-badge {
-        width: 34px;
-        height: 34px;
+        width: 30px;
+        height: 30px;
         border-radius: 9999px;
         background: var(--desk-accent);
         color: #fff;
         font-weight: 800;
-        font-size: 16px;
+        font-size: 15px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -109,7 +160,7 @@
 
       .sheet-title {
         font-family: Georgia, Cambria, "Times New Roman", serif;
-        font-size: 28px;
+        font-size: 24px;
         font-weight: 700;
         color: var(--desk-ink);
         margin: 0;
@@ -118,7 +169,7 @@
 
       .stamp-tag {
         font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
@@ -126,23 +177,24 @@
         background: var(--desk-paper-aged);
         border: 1.5px dashed var(--desk-stamp);
         border-radius: 6px;
-        padding: 5px 10px;
+        padding: 4px 9px;
         flex-shrink: 0;
       }
 
-      /* Media / Video Placeholder Frame */
+      /* Large Media / Video Stage */
       .media-stage {
         flex: 1;
         min-height: 0;
         width: 100%;
-        border-radius: 10px;
-        border: 2px dashed var(--desk-border);
-        background: var(--desk-paper-aged);
+        border-radius: 8px;
+        border: 1.5px solid var(--desk-border);
+        background: #140d08;
         position: relative;
         overflow: hidden;
         display: flex;
         align-items: center;
         justify-content: center;
+        box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.45);
       }
 
       .media-stage video,
@@ -153,7 +205,6 @@
         display: block;
         position: relative;
         z-index: 2;
-        background: #140d08;
       }
 
       .placeholder-overlay {
@@ -166,20 +217,8 @@
         gap: 10px;
         padding: 24px;
         text-align: center;
+        background: var(--desk-paper-aged);
         z-index: 1;
-      }
-
-      .placeholder-icon {
-        width: 54px;
-        height: 54px;
-        border-radius: 9999px;
-        background: rgba(158, 42, 28, 0.1);
-        border: 2px solid var(--desk-accent);
-        color: var(--desk-accent);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 24px;
       }
 
       .placeholder-label {
@@ -200,20 +239,13 @@
         border-radius: 6px;
       }
 
-      .placeholder-hint {
-        font-size: 14px;
-        color: var(--desk-ink-muted);
-        max-width: 620px;
-        line-height: 1.4;
-      }
-
       /* Split stage for Slide 8 (A11y + 4 Languages) */
       .split-stage {
         flex: 1;
         min-height: 0;
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 16px;
+        gap: 12px;
         width: 100%;
       }
 
@@ -221,7 +253,6 @@
         height: 100%;
       }
 
-      /* Reveal controls styling to match desk */
       .reveal .controls {
         color: var(--desk-paper-aged);
       }
@@ -231,7 +262,7 @@
         height: 4px;
       }
       .reveal .slide-number {
-        background: rgba(43, 26, 16, 0.85);
+        background: rgba(43, 26, 16, 0.88);
         color: var(--desk-paper);
         font-family: "JetBrains Mono", monospace;
         font-size: 12px;
@@ -242,6 +273,25 @@
     </style>
   </head>
   <body>
+    <div class="desk-wood-backdrop" aria-hidden="true">
+      <svg class="baroque-corner tl" viewBox="0 0 64 64" fill="none">
+        <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+        <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+      </svg>
+      <svg class="baroque-corner tr" viewBox="0 0 64 64" fill="none">
+        <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+        <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+      </svg>
+      <svg class="baroque-corner bl" viewBox="0 0 64 64" fill="none">
+        <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+        <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+      </svg>
+      <svg class="baroque-corner br" viewBox="0 0 64 64" fill="none">
+        <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+        <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+      </svg>
+    </div>
+
     <div class="reveal">
       <div class="slides">
         <!-- SLIDE 1: Chaos zakładek -->
@@ -255,21 +305,14 @@
               <span class="stamp-tag">Problem</span>
             </div>
             <div class="media-stage">
-              <video
-                src="media/01-chaos.mp4"
-                autoplay
-                loop
-                muted
-                playsinline
+              <img
+                src="media/01-chaos.png"
+                alt="Chaos zakładek"
                 onerror="this.style.display='none'"
-              ></video>
+              />
               <div class="placeholder-overlay">
-                <div class="placeholder-icon">▶</div>
-                <div class="placeholder-label">Kolaż / GIF: 10 otwartych kart</div>
-                <div class="placeholder-file">presentation/media/01-chaos.mp4</div>
-                <div class="placeholder-hint">
-                  Trójmiasto.pl, Gdańsk.pl, WiMBP, NCK, rozkład ZTM i pogoda naraz.
-                </div>
+                <div class="placeholder-label">Kolaż: otwarte karty z wydarzeniami</div>
+                <div class="placeholder-file">presentation/media/01-chaos.png</div>
               </div>
             </div>
           </div>
@@ -286,24 +329,23 @@
               <span class="stamp-tag">Rozwiązanie</span>
             </div>
             <div class="media-stage">
-              <img
-                src="media/02-desk-hero.png"
-                alt="Gdańskie Biurko"
+              <video
+                src="media/02-desk-hero.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
                 onerror="this.style.display='none'"
-              />
+              ></video>
               <div class="placeholder-overlay">
-                <div class="placeholder-icon">🖼</div>
-                <div class="placeholder-label">Hero Screen: Ekran startowy</div>
-                <div class="placeholder-file">presentation/media/02-desk-hero.png</div>
-                <div class="placeholder-hint">
-                  Pełny widok 1920×1080: drewniany blat, notes z klipsem, telefon z tarczą i pogoda.
-                </div>
+                <div class="placeholder-label">Ekran startowy: Gdańskie Biurko</div>
+                <div class="placeholder-file">presentation/media/02-desk-hero.mp4</div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- SLIDE 3: Telefon + Złote Pola (również most do Live Demo) -->
+        <!-- SLIDE 3: Telefon + Złote Pola -->
         <section>
           <div class="desk-sheet">
             <div class="sheet-header">
@@ -316,19 +358,15 @@
             <div class="media-stage">
               <video
                 src="media/03-voice-notepad.mp4"
-                autoplay
+                data-autoplay
                 loop
                 muted
                 playsinline
                 onerror="this.style.display='none'"
               ></video>
               <div class="placeholder-overlay">
-                <div class="placeholder-icon">▶</div>
-                <div class="placeholder-label">GIF / Wideo: Głos wypełnia notes na złoto</div>
+                <div class="placeholder-label">Głos wypełnia notes na złoto</div>
                 <div class="placeholder-file">presentation/media/03-voice-notepad.mp4</div>
-                <div class="placeholder-hint">
-                  Podniesiona słuchawka, napisy na żywo (Live Captions) i automatyczne podświetlanie pól w notesie.
-                </div>
               </div>
             </div>
           </div>
@@ -347,19 +385,15 @@
             <div class="media-stage">
               <video
                 src="media/04-postcard-timeline.mp4"
-                autoplay
+                data-autoplay
                 loop
                 muted
                 playsinline
                 onerror="this.style.display='none'"
               ></video>
               <div class="placeholder-overlay">
-                <div class="placeholder-icon">▶</div>
-                <div class="placeholder-label">GIF / Wideo: Scroll kolumny pocztówek</div>
+                <div class="placeholder-label">Scroll kolumny pocztówek</div>
                 <div class="placeholder-file">presentation/media/04-postcard-timeline.mp4</div>
-                <div class="placeholder-hint">
-                  Od punktu S przez łączniki ZTM i przerwy na kawę po pocztówki ze znaczkami i sumą kosztów.
-                </div>
               </div>
             </div>
           </div>
@@ -378,19 +412,15 @@
             <div class="media-stage">
               <video
                 src="media/05-postcard-flip.mp4"
-                autoplay
+                data-autoplay
                 loop
                 muted
                 playsinline
                 onerror="this.style.display='none'"
               ></video>
               <div class="placeholder-overlay">
-                <div class="placeholder-icon">▶</div>
-                <div class="placeholder-label">GIF / Wideo: Animacja 3D Flip pocztówki</div>
+                <div class="placeholder-label">Animacja 3D Flip pocztówki</div>
                 <div class="placeholder-file">presentation/media/05-postcard-flip.mp4</div>
-                <div class="placeholder-hint">
-                  Awers → Rewers: zdjęcie, matryca dostępności 2×2, uczciwe „brak danych” i link do źródła.
-                </div>
               </div>
             </div>
           </div>
@@ -409,19 +439,15 @@
             <div class="media-stage">
               <video
                 src="media/06-map-transport.mp4"
-                autoplay
+                data-autoplay
                 loop
                 muted
                 playsinline
                 onerror="this.style.display='none'"
               ></video>
               <div class="placeholder-overlay">
-                <div class="placeholder-icon">▶</div>
-                <div class="placeholder-label">GIF / Wideo: Mapa ZTM + Pieszo / Rower / Auto</div>
+                <div class="placeholder-label">Mapa ZTM + Pieszo / Rower / Auto</div>
                 <div class="placeholder-file">presentation/media/06-map-transport.mp4</div>
-                <div class="placeholder-hint">
-                  Popup z linią tramwajową/autobusową, przełączenie trybów i żółty pasek doradczy.
-                </div>
               </div>
             </div>
           </div>
@@ -440,25 +466,21 @@
             <div class="media-stage">
               <video
                 src="media/07-plan-b-rain.mp4"
-                autoplay
+                data-autoplay
                 loop
                 muted
                 playsinline
                 onerror="this.style.display='none'"
               ></video>
               <div class="placeholder-overlay">
-                <div class="placeholder-icon">▶</div>
-                <div class="placeholder-label">GIF / Wideo: Spinacz na pocztówce + Plan A / B</div>
+                <div class="placeholder-label">Spinacz na pocztówce + Plan A / B</div>
                 <div class="placeholder-file">presentation/media/07-plan-b-rain.mp4</div>
-                <div class="placeholder-hint">
-                  Kliknięcie spinacza „Plan B na deszcz” oraz przełączenie zakładek segregatora Plan A ☀️ ↔ Plan B 🌧️.
-                </div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- SLIDE 8: Dostępność C3 + 4 Języki (połączone 8 & 9) -> Live Demo -->
+        <!-- SLIDE 8: Dostępność C3 + 4 Języki (połączone 8 & 9) -->
         <section>
           <div class="desk-sheet">
             <div class="sheet-header">
@@ -472,37 +494,29 @@
               <div class="media-stage">
                 <video
                   src="media/08-accessibility.mp4"
-                  autoplay
+                  data-autoplay
                   loop
                   muted
                   playsinline
                   onerror="this.style.display='none'"
                 ></video>
                 <div class="placeholder-overlay">
-                  <div class="placeholder-icon">▶</div>
                   <div class="placeholder-label">Duży tekst &amp; Wysoki kontrast</div>
                   <div class="placeholder-file">presentation/media/08-accessibility.mp4</div>
-                  <div class="placeholder-hint">
-                    Przełączenie trybu AAA oraz filtry: bez schodów, bez przesiadek.
-                  </div>
                 </div>
               </div>
               <div class="media-stage">
                 <video
                   src="media/09-languages.mp4"
-                  autoplay
+                  data-autoplay
                   loop
                   muted
                   playsinline
                   onerror="this.style.display='none'"
                 ></video>
                 <div class="placeholder-overlay">
-                  <div class="placeholder-icon">▶</div>
                   <div class="placeholder-label">PL · EN · UA · Kaszëbsczi</div>
                   <div class="placeholder-file">presentation/media/09-languages.mp4</div>
-                  <div class="placeholder-hint">
-                    Szybkie przełączenie 4 języków interfejsu i głosu.
-                  </div>
                 </div>
               </div>
             </div>
@@ -523,7 +537,7 @@
         center: false,
         width: 1280,
         height: 720,
-        margin: 0.04,
+        margin: 0.015,
       });
     </script>
   </body>
