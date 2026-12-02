@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 
 from app.config import get_settings
 from app.db import WARSAW
-from app.schemas import PlanModifiers
+from app.schemas import PlanModifiers, TransportMode
 
 
 def _norm(text: str) -> str:
@@ -46,7 +46,46 @@ _WIDER = re.compile(
 _MEDIUM = re.compile(
     r"\b(?:srednio blisko|sredni\w* (?:odleglosc\w*|promien)|troche dalej|posrodku|po srodku)\b"
 )
-_RADIUS = re.compile(r"(\d+(?:[.,]\d+)?)\s*km\b")
+_RADIUS = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*(?:km|kilometr\w*)\b")
+_SPOKEN_RADIUS = re.compile(r"\bpromieniu\s+(?:(jednego|jeden|dwoch|dwa|trzech|trzy)\s+)?kilometr\w*\b")
+_RADIUS_NUMBERS = {"jednego": 1.0, "jeden": 1.0, "dwoch": 2.0, "dwa": 2.0, "trzech": 3.0, "trzy": 3.0}
+_IGNORE_BUDGET = re.compile(
+    r"\b(?:(?:olej|pomin|zignoruj|odpusc|zdejmij|usun|znies|ignore|remove)\s+(?:limit\s+)?budzet\w*"
+    r"|bez limitu(?: budzet\w*)?|bez ograniczen budzet\w*|ignore (?:the )?budget|no budget limit)\b"
+)
+_IGNORE_DISTANCE = re.compile(
+    r"\b(?:najblizsz\w*|nearest|bez limitu odleglosci|bez limitu promienia"
+    r"|(?:olej|pomin|zignoruj|ignore)\s+(?:the\s+)?(?:kilometr\w*|odleglosc|promien|distance))\b"
+)
+
+
+def ignores_budget(text: str) -> bool:
+    return bool(_IGNORE_BUDGET.search(_norm(text)))
+
+
+def ignores_distance(text: str) -> bool:
+    return bool(_IGNORE_DISTANCE.search(_norm(text)))
+
+
+_TRANSPORT = re.compile(
+    r"\b(?:(?P<walk>pieszo|piechota|spacerem|na nogach|walk|on foot)"
+    r"|(?P<bike>rowerem|na rowerze|rower|bike|bicycle)"
+    r"|(?P<car>autem|samochodem|samochod|car|drive)"
+    r"|(?P<transit>tramwajem|autobusem|komunikacj\w*|ztm|transit))\b"
+)
+_NEGATIVE_TRANSPORT = re.compile(
+    r"\b(?:bez|no|without|nie\s+(?:chce|bede|wrzucaj(?: mi)?|jade|ide)"
+    r"(?:\s+(?:jechac|isc|podrozowac))?)\s*$"
+)
+
+
+def parse_transport_mode(text: str) -> TransportMode | None:
+    normalized = _norm(text)
+    modes: tuple[TransportMode, ...] = ("walk", "bike", "car", "transit")
+    for match in reversed(list(_TRANSPORT.finditer(normalized))):
+        if not _NEGATIVE_TRANSPORT.search(normalized[:match.start()]):
+            return next(mode for mode in modes if match[mode] is not None)
+    return None
 
 
 def parse_distance_preference(text: str) -> tuple[bool, float] | None:
@@ -56,6 +95,9 @@ def parse_distance_preference(text: str) -> tuple[bool, float] | None:
     radius = _RADIUS.search(norm)
     if radius:
         distance = float(radius[1].replace(",", "."))
+        return nearby or distance <= NEARBY_RADIUS_KM, distance
+    if spoken := _SPOKEN_RADIUS.search(norm):
+        distance = _RADIUS_NUMBERS.get(spoken[1], 1.0)
         return nearby or distance <= NEARBY_RADIUS_KM, distance
     if nearby:
         return True, NEARBY_RADIUS_KM
@@ -173,15 +215,7 @@ def parse_plan_rules(instruction: str) -> PlanModifiers:
     ):
         mods.accessibility_needed = True
 
-    # 5b. Transport mode ("rowerem", "pieszo", "autem", "tramwajem")
-    if any(kw in norm for kw in ("rowerem", "na rowerze", "rower", "bike", "bicycle")):
-        mods.transport_mode = "bike"
-    elif any(kw in norm for kw in ("autem", "samochodem", "samochod", "car", "drive")):
-        mods.transport_mode = "car"
-    elif any(kw in norm for kw in ("pieszo", "spacerem", "na nogach", "walk", "on foot")):
-        mods.transport_mode = "walk"
-    elif any(kw in norm for kw in ("tramwajem", "autobusem", "komunikacj", "ztm", "transit")):
-        mods.transport_mode = "transit"
+    mods.transport_mode = parse_transport_mode(norm)
 
     # 6. Category inclusions & negations ("bez sportu", "nie chcę muzyki" vs "więcej muzyki")
     for cat, stems in _CATEGORY_SYNONYMS.items():

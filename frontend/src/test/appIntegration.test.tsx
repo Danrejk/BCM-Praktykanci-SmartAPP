@@ -450,6 +450,7 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
 
   it("shows the return from the last stop and switches its time in Plan B", async () => {
     const plan = createSamplePlanResponse();
+    plan.weather = { ...plan.weather, will_rain: false };
     const last = plan.items[0];
     const origin: [number, number] = [plan.origin_lat, plan.origin_lng];
     const primaryPath: [number, number][] = [[last.event.lat, last.event.lng], origin];
@@ -467,15 +468,22 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
       route_url: "https://example.test/primary",
       segments: [{ mode: "walk", duration_min: 25, distance_km: 1.5, coordinates: primaryPath }],
     };
-    plan.return_leg = primaryReturn;
-    last.backup_return_leg = {
+    const rainReturn: ReturnLeg = {
       ...primaryReturn,
       departure_time: "14:43",
       arrival_time: "15:08",
       route_url: "https://example.test/backup",
       segments: [{ mode: "walk", duration_min: 25, distance_km: 1.5, coordinates: backupPath }],
     };
+    plan.return_leg = primaryReturn;
     plan.items = [last];
+    plan.rain_plan = {
+      ...plan,
+      plan_id: `${plan.plan_id}:rain`,
+      items: [{ ...last, event: backup, backup_indoor_event: null }],
+      return_leg: rainReturn,
+      rain_plan: null,
+    };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.startsWith("/api/weather")) return Response.json(plan.weather);
@@ -486,7 +494,7 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
     expect(await screen.findByText(/Powrót około 14:55/)).toBeInTheDocument();
-    expect(screen.getByText("Powrót do punktu startu", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("Powrót do punktu startu", { selector: "strong" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i }));
     expect(screen.getByText(/Powrót około 15:08/)).toBeInTheDocument();
@@ -496,23 +504,141 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     expect(screen.getByText(/Powrót około 14:55/)).toBeInTheDocument();
   });
 
-  it("reports missing indoor alternatives when Plan B cannot replace a stop", async () => {
+  it("sends an explicit voice request to add a place and forwards the next budget instruction", async () => {
     const plan = createSamplePlanResponse();
-    plan.items[0].backup_indoor_event = null;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const emitted: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.startsWith("/api/weather")) return Response.json(plan.weather);
       if (url === "/api/plan") return Response.json(plan);
+      if (url === "/api/plan/modify") {
+        emitted.push(JSON.parse(String(init?.body)));
+        return Response.json({
+          ...plan, modification_applied: false, voice_summary: "Katalog nie potwierdza bezpłatnej wizyty.",
+        });
+      }
       throw new Error(`Unexpected URL: ${url}`);
     });
 
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
-    expect(await screen.findByText(/brakuje pasującego zamiennika pod dachem/i)).toBeInTheDocument();
+    await screen.findByText("Spacer architektoniczny po Stoczni");
+    const addition = "Czy możesz dorzucić kawiarnię po tym parku?";
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: addition });
+      await latestConversationConfig?.clientTools?.search_events({ query: "kawiarnia" });
+    });
+    expect(emitted[0]).toMatchObject({ preview: false, instruction: addition, user_utterance: addition });
+    expect(screen.getByRole("alert")).toHaveTextContent("Katalog nie potwierdza bezpłatnej wizyty.");
 
-    fireEvent.click(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i }));
-    expect(screen.getByText(/brakuje pasującego zamiennika pod dachem/i)).toBeInTheDocument();
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: "Olej budżet." });
+      await latestConversationConfig?.clientTools?.modify_day_plan({ instruction: "Poszukaj ponownie" });
+    });
+    expect(emitted[1]).toMatchObject({ instruction: "Poszukaj ponownie", user_utterance: "Olej budżet." });
+  });
+
+  it("keeps the added cafe on screen after switching the whole itinerary to walking", async () => {
+    const sample = createSamplePlanResponse();
+    const park = sample.items[0];
+    const cafe = {
+      ...sample.items[1],
+      event: { ...sample.items[1].event, title: "Wizyta — Antidotum" },
+      place_kind: "cafe" as const,
+    };
+    const plan = { ...sample, items: [park] };
+    const emitted: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") return Response.json(plan);
+      if (url === "/api/plan/modify") {
+        const request = JSON.parse(String(init?.body));
+        emitted.push(request);
+        return Response.json({
+          ...plan, items: [park, cafe], transport_mode: request.transport_mode ?? "transit",
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await screen.findByText(park.event.title);
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: "Dodaj mi kawę do parku." });
+      await latestConversationConfig?.clientTools?.modify_day_plan({ instruction: "Dodaj kawiarnię" });
+    });
+    expect(await screen.findByText(cafe.event.title)).toBeInTheDocument();
+
+    const walking = "Wszystko chcę przejść pieszo. Nie wrzucaj mi autobusu.";
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: walking });
+      await latestConversationConfig?.clientTools?.modify_day_plan({ transport_mode: "walk" });
+    });
+    expect(emitted[0]).toMatchObject({ user_utterance: "Dodaj mi kawę do parku." });
+    expect(emitted[1]).toMatchObject({ transport_mode: "walk", user_utterance: walking });
+    expect(screen.getByRole("button", { name: "Pieszo" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(park.event.title)).toBeInTheDocument();
+    expect(screen.getByText(cafe.event.title)).toBeInTheDocument();
+  });
+
+  it("shows toast when clicking unavailable Plan B and auto-opens Plan B on rainy weather", async () => {
+    const unavailablePlan = createSamplePlanResponse();
+    unavailablePlan.rain_plan = null;
+    unavailablePlan.rain_plan_unavailable_reason = "no_indoor_alternatives";
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(unavailablePlan.weather);
+      if (url === "/api/plan") return Response.json(unavailablePlan);
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const { unmount } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    expect(await screen.findByText("Spacer architektoniczny po Stoczni")).toBeInTheDocument();
+
+    const planBTab = screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i });
+    expect(planBTab).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(planBTab);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Nie znaleziono alternatywnych wydarzeń pod dachem/i
+    );
     expect(screen.getByText("Spacer architektoniczny po Stoczni")).toBeInTheDocument();
+    unmount();
+
+    // Now test rainy weather with ready-made Plan B: auto-opens Plan B and allows lossless switch back to Plan A
+    const rainyPlan = createSamplePlanResponse("plan-rain");
+    const indoorEvent = rainyPlan.items[0].backup_indoor_event!;
+    rainyPlan.rain_plan = {
+      ...rainyPlan,
+      plan_id: "plan-rain:rain",
+      items: [{ ...rainyPlan.items[0], event: indoorEvent, backup_indoor_event: null }],
+      rain_plan: null,
+    };
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(rainyPlan.weather);
+      if (url === "/api/plan") return Response.json(rainyPlan);
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    expect(await screen.findByText(indoorEvent.title)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i })).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Plan A" }));
+    expect(screen.getByText("Spacer architektoniczny po Stoczni")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Plan A" })).toHaveAttribute("aria-selected", "true");
+
+    // Voice tool asking for indoor_only switches to Plan B without calling /api/plan/modify
+    await act(async () => {
+      await latestConversationConfig?.clientTools?.modify_day_plan({ indoor_only: true });
+    });
+    expect(screen.getByText(indoorEvent.title)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Plan B \(Deszcz\)/i })).toHaveAttribute("aria-selected", "true");
   });
 
   it("renders Screen 2 postcards with strict 'brak danych', C3 detail sheet, Plan B rain swap, item swap, drawer quick commands, and voice focus_on_event", async () => {

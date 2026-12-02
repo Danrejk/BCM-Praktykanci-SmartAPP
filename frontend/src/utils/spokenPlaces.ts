@@ -1,5 +1,12 @@
 import { stripAccents } from "./gdanskDistricts";
 
+export function isSpokenPlaceAddition(message: string): boolean {
+  const text = stripAccents(message.toLowerCase());
+  const command = /\b(?:dodaj|dodajmy|dodac|dorzuc|dorzucmy|dorzucic|dopisz|dopisac|dolacz|dolaczyc|add)\b/.exec(text);
+  return Boolean(command && !/\b(?:nie|do not)\s+$/.test(text.slice(0, command.index))) &&
+    /\b(?:park\w*|spacer\w*|kawiarni\w*|cukierni\w*|kaw[aey]|muze\w*)\b/.test(text);
+}
+
 export function isSpokenPlaceRequest(message: string): boolean {
   const text = stripAccents(message.toLowerCase());
   if (/\b(?:tylko|wylacznie|wroc do|wrocmy do)\s+(?:organizowan\w+\s+)?(?:wydarzen|event)/.test(text)) return false;

@@ -320,8 +320,7 @@ export function DeskMap({
   const routeGeoJson = useMemo<RouteGeoJson>(() => {
     const features: RouteGeoJson["features"] = validStopPoints.flatMap((stop, index) => {
       const previous = validStopPoints[index - 1];
-      const primaryRoute = !stop.isUsingRainBackup && !previous?.isUsingRainBackup;
-      const segments = primaryRoute ? stop.item.transit_from_prev?.segments ?? [] : [];
+      const segments = stop.item.transit_from_prev?.segments ?? [];
       const detailed: RouteGeoJson["features"] = segments.flatMap((seg) => {
         const coordinates = seg.coordinates.filter(([lat, lng]) => isValidCoord(lat, lng));
         if (coordinates.length < 2) return [];
@@ -724,13 +723,6 @@ export function DeskMap({
                   );
                 })}
               </div>
-            )}
-
-            {routeGeoJson.features.some((feature) => feature.properties.dashKind === "return") && (
-              <span className="absolute top-16 right-3 z-30 inline-flex items-center gap-1.5 border border-desk-border bg-white px-2 py-1 text-xs text-desk-ink shadow-sm">
-                <span aria-hidden="true" className="w-5 border-t-2 border-dashed" style={{ borderColor: returnColor }} />
-                {t.returnToOrigin}
-              </span>
             )}
 
             {/* Floating Soft Intelligence Transport Advisory Note */}

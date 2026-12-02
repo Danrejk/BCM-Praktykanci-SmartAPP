@@ -9,11 +9,13 @@ import {
 import { createPortal } from "react-dom";
 import {
   Accessibility,
+  Building2,
   Clock,
   Coins,
   ExternalLink,
   MapPin,
   Paperclip,
+  Trees,
   X,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
@@ -35,7 +37,7 @@ export interface EventDetailSheetProps {
   stop: ResolvedPlanStop;
   originRect?: DOMRect | null;
   onClose: () => void;
-  onToggleRainBackup: () => void;
+  onToggleRainBackup?: () => void;
 }
 
 const CLOSE_ANIMATION_MS = 340;
@@ -444,7 +446,17 @@ export function EventDetailSheet({
             <section className="mt-2 min-w-0 space-y-1 border-y border-desk-border py-2 text-xs leading-snug">
               <p className="flex min-w-0 items-start gap-1.5 break-words [overflow-wrap:anywhere]"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-desk-stamp" aria-hidden="true" /><strong>{displayedEvent.venue_name}</strong></p>
               <p className="break-words [overflow-wrap:anywhere]">{t.detailAddressLabel}: {formatNullableText(displayedEvent.address, t.noData)}</p>
-              <p className="break-words [overflow-wrap:anywhere]">{t.detailDistrictLabel}: {formatNullableText(displayedEvent.district, t.noData)} · {formatDistance(displayedEvent.distance_km, t.noData)} · {indoorStatus}</p>
+              <p className="flex min-w-0 flex-wrap items-center gap-x-1 break-words [overflow-wrap:anywhere]">
+                <span>{t.detailDistrictLabel}: {formatNullableText(displayedEvent.district, t.noData)} · {formatDistance(displayedEvent.distance_km, t.noData)} ·</span>
+                <span className="inline-flex items-center gap-1">
+                  {displayedEvent.is_indoor === true ? (
+                    <Building2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  ) : displayedEvent.is_indoor === false ? (
+                    <Trees className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  ) : null}
+                  {indoorStatus}
+                </span>
+              </p>
             </section>
 
             {/* 3. Optional Plan B Box */}

@@ -15,8 +15,9 @@ import type {
 
 import type { UiLanguage } from "../i18n/translations";
 import { stripAccents } from "../utils/gdanskDistricts";
+import { detectPlanTabSwitchCommand } from "../utils/planTabCommand";
 import { readSpokenAge } from "../utils/spokenAge";
-import { isSpokenPlaceRequest } from "../utils/spokenPlaces";
+import { isSpokenPlaceAddition, isSpokenPlaceRequest } from "../utils/spokenPlaces";
 import {
   detectUiLanguageCommand,
   resolveUiLanguageParam,
@@ -73,6 +74,8 @@ export interface UseVoiceAssistantOptions {
   onFocusEvent?: (eventId: string) => void;
   /** Called when the user or agent requests a UI language change (`pl` | `en` | `ua` | `csb`). */
   onLanguageChange?: (lang: UiLanguage) => void;
+  /** Called when a pure Plan A / Plan B (rainy-day) tab switch is requested. */
+  onSwitchPlanTab?: (variant: "A" | "B") => string | null;
 }
 
 function normalizeTimeParam(raw: unknown): string | undefined {
@@ -396,8 +399,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.category === "string"
               ? params.category.trim() || undefined
               : undefined;
-          const placeQuery = [lastUserMessageRef.current, query, category]
-            .find((text) => text && isSpokenPlaceRequest(text));
+          const userUtterance = lastUserMessageRef.current;
+          const addingPlace = isSpokenPlaceAddition(userUtterance);
+          const placeQuery = addingPlace ? userUtterance :
+            [userUtterance, query, category].find((text) => text && isSpokenPlaceRequest(text));
           if (placeQuery && optionsRef.current.interactionStage !== "notepad") {
             const planId = optionsRef.current.activePlanId || lastPlanIdRef.current;
             if (!planId) return "Utwórz plan, żebym mógł wyszukać miejsca od Twojego punktu startu.";
@@ -405,7 +410,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                plan_id: planId, preview: true, instruction: placeQuery,
+                plan_id: planId, preview: !addingPlace, instruction: placeQuery,
+                user_utterance: userUtterance || undefined,
                 start_time: startTime, end_time: endTime,
                 max_budget: freeOnly ? 0 : maxBudget, indoor_only: indoorOnly,
                 accessibility_needed: accessibilityNeeded,
@@ -413,6 +419,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             });
             if (!response.ok) return "Nie udało się sprawdzić stałych miejsc.";
             const proposal: DayPlanResponse = await response.json();
+            if (addingPlace) optionsRef.current.onPlanUpdated?.(proposal);
             return proposal.voice_summary;
           }
 
@@ -576,6 +583,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           const closer = normalizeBoolParam(params.closer);
           const cheaper = normalizeBoolParam(params.cheaper);
           const differentPlan = normalizeBoolParam(params.different_plan);
+          const transportMode = (["transit", "walk", "bike", "car"] as const)
+            .find((mode) => mode === params.transport_mode);
           const date =
             typeof params.date === "string"
               ? params.date.trim() || undefined
@@ -624,6 +633,40 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             pushDebug("error", "modify_day_plan (no activePlanId)", msg);
             return msg;
           }
+          const hasOtherModifiers = Boolean(
+            originDistrict ||
+            date ||
+            differentPlan ||
+            transportMode ||
+            closer !== undefined ||
+            cheaper !== undefined ||
+            maxBudget !== undefined ||
+            maxDistanceKm !== undefined ||
+            startTime ||
+            endTime ||
+            avoidTransfers !== undefined ||
+            accessibilityNeeded !== undefined ||
+            removeItemOrder !== undefined
+          );
+          const tabSwitchTarget =
+            !hasOtherModifiers
+              ? (indoorOnly === true
+                  ? "B"
+                  : detectPlanTabSwitchCommand(instruction) ??
+                    detectPlanTabSwitchCommand(lastUserMessageRef.current))
+              : null;
+          if (tabSwitchTarget && optionsRef.current.onSwitchPlanTab) {
+            const switchedSummary = optionsRef.current.onSwitchPlanTab(tabSwitchTarget);
+            if (switchedSummary) {
+              pushAction("modify_day_plan", `Przełączono na Plan ${tabSwitchTarget}`);
+              pushDebug("tool_result", "modify_day_plan (tab_switch)", {
+                variant: tabSwitchTarget,
+                summary: switchedSummary,
+              });
+              return switchedSummary;
+            }
+          }
+
           const res = await fetch(`${apiBaseUrl}/api/plan/modify`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -632,6 +675,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               origin_district: originDistrict,
               date,
               different_plan: differentPlan,
+              transport_mode: transportMode,
               closer,
               cheaper,
               max_budget: maxBudget,
@@ -643,6 +687,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               accessibility_needed: accessibilityNeeded,
               remove_item_order: removeItemOrder,
               instruction,
+              user_utterance: lastUserMessageRef.current || undefined,
             }),
           });
           if (!res.ok) {

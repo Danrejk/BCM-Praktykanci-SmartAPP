@@ -290,9 +290,9 @@ def test_plan_reserves_time_for_the_detailed_return_route(tmp_path, monkeypatch)
 
         updated = client.post("/api/plan/modify", json={"plan_id": plan["plan_id"], "transport_mode": "bike"})
         assert updated.status_code == 200
-        assert updated.json()["items"][-1]["event"]["id"] == "late"
+        assert [item["event"]["id"] for item in updated.json()["items"]] == ["early"]
         assert updated.json()["return_leg"]["mode"] == "bike"
-        assert updated.json()["return_leg"]["arrival_time"] == "19:55"
+        assert updated.json()["return_leg"]["arrival_time"] == "19:10"
 
         rejected = client.post("/api/plan/modify", json={"plan_id": plan["plan_id"], "end_time": "19:05"})
         assert rejected.status_code == 200
@@ -327,6 +327,145 @@ def test_permanent_place_visit_leaves_time_for_the_return(tmp_path, monkeypatch)
         assert plan["items"][0]["scheduled_start"] == "12:10"
         assert plan["items"][0]["scheduled_end_est"] == "12:35"
         assert plan["return_leg"]["arrival_time"] == "12:55"
+
+
+@pytest.mark.parametrize("retry", [
+    "W promieniu kilometra od tego parku.",
+    "W promieniu dwóch kilometrów.",
+    "Jakąś najbliższą. Olej kilometry.",
+])
+def test_add_cafe_retries_from_the_park_without_replacing_the_plan(tmp_path, monkeypatch, retry):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+    park = Place(id="park", name="Park testowy", kind="park", lat=54.399, lng=18.601,
+                 source_url="https://example.test/park")
+    cafe = Place(id="cafe", name="Kawiarnia przy parku", kind="cafe", lat=54.399, lng=18.613,
+                 opening_hours="10:00-20:00", source_url="https://example.test/cafe")
+    near_start = Place(id="near-start", name="Kawiarnia przy starcie", kind="cafe",
+                       lat=54.38, lng=18.601, source_url="https://example.test/near-start")
+    routes = []
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def walk(*coords, **kwargs):
+        routes.append(coords)
+        return TransitLeg(mode="walk", duration_min=10, distance_km=0.8, route_url="https://example.test/walk")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(place_itinerary, "list_places", lambda: [park, cafe, near_start])
+    monkeypatch.setattr(place_itinerary, "build_transit_leg", walk)
+    with TestClient(app) as client:
+        created = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Przymorze Małe", "origin_lat": 54.38, "origin_lng": 18.601,
+            "start_time": "09:00", "end_time": "13:00", "interests": "parki miejskie", "max_budget": 0,
+        }).json()
+        plan_id = created["plan_id"]
+
+        rejected = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Kawiarnia w pobliżu",
+            "user_utterance": "Po tym parku poszedłbym na kawę. Możesz dorzucić kawiarnię obok tego parku?",
+        }).json()
+        assert rejected["modification_applied"] is False
+        assert "nie potwierdza bezpłatnej" in rejected["voice_summary"]
+        assert rejected["items"] == created["items"]
+        assert db.get_plan(plan_id).pending_place_addition.after_event_id == park.id
+
+        too_close = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Olej budżet. Poszukaj w promieniu 0,5 kilometra.",
+        }).json()
+        assert too_close["modification_applied"] is False
+        assert "w promieniu 0.5 km" in too_close["voice_summary"]
+        assert db.get_plan(plan_id).request.max_budget is None
+
+        routes.clear()
+        updated = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "user_utterance": retry, "max_budget": 0,
+        }).json()
+        assert updated["modification_applied"] is True
+        assert [item["event"]["id"] for item in updated["items"]] == [park.id, cafe.id]
+        assert updated["items"][0] == created["items"][0]
+        assert updated["items"][1]["scheduled_start"] == "10:05"
+        assert updated["items"][1]["event"]["price_pln"] is None
+        assert updated["return_leg"]["arrival_time"] == "10:45"
+        assert routes == [
+            (park.lat, park.lng, cafe.lat, cafe.lng),
+            (cafe.lat, cafe.lng, 54.38, 18.601),
+        ]
+        assert client.get(f"/api/plan/{plan_id}").json() == updated
+        assert db.get_plan(plan_id).pending_place_addition is None
+
+
+@pytest.mark.parametrize("add_cafe", [
+    "Dobra, weź mi dodaj po tym parku kawiarnię.",
+    "Chcę po parku pójść się napić kawy. Dodaj mi kawę do parku.",
+])
+def test_walk_mode_keeps_the_park_and_cafe_and_recalculates_all_legs(tmp_path, monkeypatch, add_cafe):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+    origin = (54.396, 18.606)
+    park = Place(id="park", name="Park im. Jana Pawła II", kind="park", lat=54.399, lng=18.601,
+                 source_url="https://example.test/park")
+    cafe = Place(id="cafe", name="Antidotum", kind="cafe", lat=54.399, lng=18.613,
+                 opening_hours="09:00-20:00", source_url="https://example.test/cafe")
+    other_park = Place(id="other-park", name="Park Millenium", kind="park", lat=54.398, lng=18.614,
+                       source_url="https://example.test/other-park")
+    routes = []
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    async def route(lat1, lng1, lat2, lng2, *, transport_mode, **kwargs):
+        routes.append((transport_mode, (lat1, lng1), (lat2, lng2)))
+        duration = {"transit": 8, "walk": 18, "bike": 40}[transport_mode]
+        return TransitLeg(mode=transport_mode, duration_min=duration, distance_km=0.8,
+                          route_url="https://example.test/route")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    monkeypatch.setattr(planner, "build_transit_leg", route)
+    monkeypatch.setattr(place_itinerary, "build_transit_leg", route)
+    monkeypatch.setattr(place_itinerary, "list_places", lambda: [park, cafe, other_park])
+    with TestClient(app) as client:
+        initial = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Przymorze Małe", "origin_lat": origin[0], "origin_lng": origin[1],
+            "start_time": "12:00", "end_time": "15:00", "interests": "park Jana Pawła",
+        }).json()
+        plan_id = initial["plan_id"]
+        added = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "user_utterance": add_cafe,
+        }).json()
+        assert added["modification_applied"] is True
+        assert [item["event"]["id"] for item in added["items"]] == [park.id, cafe.id]
+        assert added["items"][0] == initial["items"][0]
+
+        routes.clear()
+        on_foot = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Zmień trasę",
+            "user_utterance": "Wszystko chcę przejść pieszo. Nie wrzucaj mi autobusu.",
+        }).json()
+        assert on_foot["modification_applied"] is True
+        assert on_foot["transport_mode"] == "walk"
+        assert [item["event"]["id"] for item in on_foot["items"]] == [park.id, cafe.id]
+        assert [item["scheduled_start"] for item in on_foot["items"]] == ["12:18", "13:21"]
+        assert [item["transit_from_prev"]["mode"] for item in on_foot["items"]] == ["walk", "walk"]
+        assert on_foot["return_leg"]["mode"] == "walk"
+        assert on_foot["return_leg"]["arrival_time"] == "14:09"
+        assert routes == [
+            ("walk", origin, (park.lat, park.lng)),
+            ("walk", (park.lat, park.lng), (cafe.lat, cafe.lng)),
+            ("walk", (cafe.lat, cafe.lng), origin),
+        ]
+
+        repeated = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "instruction": "Dodaj mi kawę do parku.",
+        }).json()
+        assert repeated["items"] == on_foot["items"]
+        assert "Antidotum" in repeated["voice_summary"]
+
+        too_slow = client.post("/api/plan/modify", json={
+            "plan_id": plan_id, "transport_mode": "bike",
+        }).json()
+        assert too_slow["modification_applied"] is False
+        assert "przed 15:00" in too_slow["voice_summary"]
+        assert client.get(f"/api/plan/{plan_id}").json() == on_foot
 
 
 def test_avoid_transfers_allows_short_direct_transit(tmp_path, monkeypatch):
@@ -568,3 +707,204 @@ def test_transport_cost_and_budget_enforcement(tmp_path, monkeypatch):
             assert res_free.status_code == 200
             assert len(res_free.json()["items"]) == 1
             assert res_free.json()["transport_cost_pln"] == 0.0
+
+
+def test_full_rain_plan_generated_upfront_and_independent_stop_replacement(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+
+    async def rainy_weather(*args):
+        return WeatherSummary(will_rain=True, temp_c=11.0, max_precip_prob_pct=85, description="Deszcz.")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", rainy_weather)
+
+    with TestClient(app) as client:
+        outdoor = Event(
+            id="out-park", title="Spacer po parku", category="rodzina",
+            start_time=f"{DAY}T12:30:00", end_time=f"{DAY}T13:30:00",
+            price_pln=0, is_free=True, venue_name="Park Śródmiejski", district="Śródmieście",
+            lat=54.3520, lng=18.6466, is_indoor=False,
+            source_name="Fixture", source_url="https://example.test/out-park",
+        )
+        indoor_1 = Event(
+            id="in-museum", title="Wystawa w muzeum", category="kultura",
+            start_time=f"{DAY}T14:00:00", end_time=f"{DAY}T15:15:00",
+            price_pln=20, is_free=False, venue_name="Muzeum Gdańska", district="Śródmieście",
+            lat=54.3512, lng=18.6512, is_indoor=True,
+            source_name="Fixture", source_url="https://example.test/in-museum",
+        )
+        indoor_2 = Event(
+            id="in-concert", title="Koncert kameralny", category="muzyka",
+            start_time=f"{DAY}T16:00:00", end_time=f"{DAY}T17:30:00",
+            price_pln=15, is_free=False, venue_name="Filharmonia", district="Śródmieście",
+            lat=54.3522, lng=18.6599, is_indoor=True,
+            source_name="Fixture", source_url="https://example.test/in-concert",
+        )
+        db.upsert_events([outdoor, indoor_1, indoor_2])
+
+        # 1. Plan A has an outdoor event -> full indoor Plan B is generated upfront
+        res = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Śródmieście",
+            "start_time": "12:00", "end_time": "19:00",
+            "transport_mode": "walk", "interests": "tylko wydarzenia",
+        })
+        assert res.status_code == 200
+        plan = res.json()
+        assert any(it["event"]["id"] == "out-park" for it in plan["items"])
+        assert plan["rain_plan"] is not None
+        assert plan["rain_plan_unavailable_reason"] is None
+        rain_plan = plan["rain_plan"]
+        assert len(rain_plan["items"]) >= 1
+        assert all(it["event"]["is_indoor"] is True for it in rain_plan["items"])
+        assert rain_plan["items"][0]["transit_from_prev"] is not None
+        assert rain_plan["return_leg"] is not None
+
+        # 2. Replacing a stop on Plan B (target_variant="B") updates only rain_plan, preserving Plan A
+        plan_a_ids = [it["event"]["id"] for it in plan["items"]]
+        first_rain_id = rain_plan["items"][0]["event"]["id"]
+        mod_b = client.post("/api/plan/modify", json={
+            "plan_id": plan["plan_id"],
+            "target_variant": "B",
+            "remove_item_order": 1,
+            "exclude_event_ids": [first_rain_id],
+        })
+        assert mod_b.status_code == 200
+        updated = mod_b.json()
+        assert [it["event"]["id"] for it in updated["items"]] == plan_a_ids
+        assert updated["rain_plan"] is not None
+        assert first_rain_id not in [it["event"]["id"] for it in updated["rain_plan"]["items"]]
+        assert all(it["event"]["is_indoor"] is True for it in updated["rain_plan"]["items"])
+
+        # 3. Changing transport mode updates both Plan A and Plan B, including transport_cost_pln
+        assert plan["transport_cost_pln"] == 0.0
+        assert plan["rain_plan"]["transport_cost_pln"] == 0.0
+        mod_car = client.post("/api/plan/modify", json={
+            "plan_id": plan["plan_id"],
+            "transport_mode": "car",
+        })
+        assert mod_car.status_code == 200
+        car_plan = mod_car.json()
+        assert car_plan["transport_mode"] == "car"
+        assert car_plan["transport_cost_pln"] > 0.0
+        assert car_plan["rain_plan"] is not None
+        assert car_plan["rain_plan"]["transport_mode"] == "car"
+        assert car_plan["rain_plan"]["transport_cost_pln"] > 0.0
+
+        # 4. Replacing stop on Plan A (target_variant="A") so Plan A becomes 100% indoor clears rain_plan
+        mod_a = client.post("/api/plan/modify", json={
+            "plan_id": plan["plan_id"],
+            "target_variant": "A",
+            "remove_item_order": 1,
+            "exclude_event_ids": ["out-park"],
+        })
+        assert mod_a.status_code == 200
+        all_indoor_a = mod_a.json()
+        assert all(it["event"]["is_indoor"] is True for it in all_indoor_a["items"])
+        assert all_indoor_a["rain_plan"] is None
+        assert all_indoor_a["rain_plan_unavailable_reason"] == "already_indoor"
+
+
+def test_rain_plan_unavailable_reasons(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+
+    async def sunny_weather(*args):
+        return WeatherSummary(will_rain=False, temp_c=18.0, max_precip_prob_pct=10, description="Słonecznie.")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", sunny_weather)
+
+    with TestClient(app) as client:
+        # Case A: Plan A is already 100% indoor -> rain_plan is None, reason == "already_indoor"
+        indoor_only_ev = Event(
+            id="in-only", title="Wystawa pod dachem", category="kultura",
+            start_time=f"{DAY}T13:00:00", end_time=f"{DAY}T14:30:00",
+            price_pln=0, is_free=True, venue_name="ECS", district="Śródmieście",
+            lat=54.3611, lng=18.6495, is_indoor=True,
+            source_name="Fixture", source_url="https://example.test/in-only",
+        )
+        db.upsert_events([indoor_only_ev])
+        res_indoor = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Śródmieście",
+            "start_time": "12:00", "end_time": "18:00",
+            "transport_mode": "walk", "interests": "tylko wydarzenia",
+        })
+        assert res_indoor.status_code == 200
+        body_indoor = res_indoor.json()
+        assert body_indoor["rain_plan"] is None
+        assert body_indoor["rain_plan_unavailable_reason"] == "already_indoor"
+
+    # Case B: Only outdoor event exists -> rain_plan is None, reason == "no_indoor_alternatives"
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events_outdoor.db")
+    with TestClient(app) as client:
+        outdoor_only_ev = Event(
+            id="out-only", title="Piknik w parku", category="rodzina",
+            start_time=f"{DAY}T13:00:00", end_time=f"{DAY}T14:30:00",
+            price_pln=0, is_free=True, venue_name="Park Reagana", district="Przymorze",
+            lat=54.412, lng=18.605, is_indoor=False,
+            source_name="Fixture", source_url="https://example.test/out-only",
+        )
+        db.upsert_events([outdoor_only_ev])
+        res_outdoor = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Przymorze",
+            "start_time": "12:00", "end_time": "18:00",
+            "transport_mode": "walk", "interests": "tylko wydarzenia",
+        })
+        assert res_outdoor.status_code == 200
+        body_outdoor = res_outdoor.json()
+        assert body_outdoor["rain_plan"] is None
+        assert body_outdoor["rain_plan_unavailable_reason"] == "no_indoor_alternatives"
+
+
+def test_target_variant_a_preserves_existing_rain_plan_when_outdoor_remains(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+
+    async def sunny_weather(*args):
+        return WeatherSummary(will_rain=False, temp_c=19.0, max_precip_prob_pct=5, description="Słonecznie.")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", sunny_weather)
+
+    with TestClient(app) as client:
+        out_1 = Event(
+            id="out-1", title="Spacer nad Motławą", category="rodzina",
+            start_time=f"{DAY}T12:30:00", end_time=f"{DAY}T13:30:00",
+            price_pln=0, is_free=True, venue_name="Długie Pobrzeże", district="Śródmieście",
+            lat=54.3505, lng=18.6566, is_indoor=False,
+            source_name="Fixture", source_url="https://example.test/out-1",
+        )
+        out_2 = Event(
+            id="out-2", title="Rejs po kanale", category="rodzina",
+            start_time=f"{DAY}T12:30:00", end_time=f"{DAY}T13:30:00",
+            price_pln=0, is_free=True, venue_name="Przystań", district="Śródmieście",
+            lat=54.3510, lng=18.6570, is_indoor=False,
+            source_name="Fixture", source_url="https://example.test/out-2",
+        )
+        in_1 = Event(
+            id="in-1", title="Wystawa bursztynu", category="kultura",
+            start_time=f"{DAY}T14:00:00", end_time=f"{DAY}T15:30:00",
+            price_pln=15, is_free=False, venue_name="Muzeum Bursztynu", district="Śródmieście",
+            lat=54.3540, lng=18.6500, is_indoor=True,
+            source_name="Fixture", source_url="https://example.test/in-1",
+        )
+        db.upsert_events([out_1, out_2, in_1])
+
+        res = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Śródmieście",
+            "start_time": "12:00", "end_time": "18:00",
+            "transport_mode": "walk", "interests": "tylko wydarzenia",
+        })
+        assert res.status_code == 200
+        plan = res.json()
+        assert plan["rain_plan"] is not None
+        original_rain_ids = [it["event"]["id"] for it in plan["rain_plan"]["items"]]
+        first_a_id = plan["items"][0]["event"]["id"]
+        assert first_a_id in ("out-1", "out-2")
+
+        mod_a = client.post("/api/plan/modify", json={
+            "plan_id": plan["plan_id"],
+            "target_variant": "A",
+            "remove_item_order": 1,
+            "exclude_event_ids": [first_a_id],
+        })
+        assert mod_a.status_code == 200
+        updated = mod_a.json()
+        assert first_a_id not in [it["event"]["id"] for it in updated["items"]]
+        assert updated["rain_plan"] is not None
+        assert [it["event"]["id"] for it in updated["rain_plan"]["items"]] == original_rain_ids

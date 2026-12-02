@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field
 
 UserMode = Literal["standard", "senior", "family", "en_ua"]
 TransportMode = Literal["transit", "walk", "bike", "car"]
+PlaceKind = Literal["park", "cafe", "museum"]
 DistancePreference = Literal["closer", "any", "farther"]
+RainPlanUnavailableReason = Literal["already_indoor", "no_indoor_alternatives"]
 
 
 class AccessibilityInfo(BaseModel):
@@ -136,8 +138,16 @@ class PlanModifyRequest(BaseModel):
     has_transit_pass: bool | None = None
     transit_discount_pct: int | None = Field(default=None, ge=0, le=100)
     remove_item_order: int | None = None
+    target_variant: Literal["A", "B"] | None = None
     exclude_event_ids: list[str] = Field(default_factory=list)
     instruction: str | None = None         # Polecenie tekstowe z UI (np. "coś bliżej i bez wieczoru")
+    user_utterance: str | None = None        # Oryginalna wypowiedź przy poleceniu głosowym
+
+
+class PlaceAddition(BaseModel):
+    kind: PlaceKind
+    after_event_id: str
+    max_distance_km: float | None = None
 
 
 class RouteSegment(BaseModel):
@@ -170,7 +180,7 @@ class ReturnLeg(TransitLeg):
 
 
 class PlanItem(BaseModel):
-    place_kind: Literal["park", "cafe", "museum"] | None = None
+    place_kind: PlaceKind | None = None
     place_opening_hours: str | None = None
     order: int
     scheduled_start: str                   # HH:MM
@@ -205,14 +215,20 @@ class DayPlanResponse(BaseModel):
     transport_cost_pln: float = 0.0
     transport_advisory: str | None = None
     suggested_mode: TransportMode | None = None
+    max_budget: float | None = None
     total_cost_pln: float | None           # None, jeśli którekolwiek wydarzenie ma price_pln == None
     known_cost_sum_pln: float = 0.0        # Suma znanych cen
     has_unknown_prices: bool = False
     weather: WeatherSummary
     items: list[PlanItem]
     return_leg: ReturnLeg | None = None
+    rain_plan: "DayPlanResponse | None" = None
+    rain_plan_unavailable_reason: RainPlanUnavailableReason | None = None
     voice_summary: str                     # Krótkie podsumowanie bez halucynacji dla ElevenLabs
     modification_applied: bool = True
+
+
+DayPlanResponse.model_rebuild()
 
 
 class ConversationTokenResponse(BaseModel):

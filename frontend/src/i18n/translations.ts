@@ -140,6 +140,10 @@ export interface TranslationDictionary {
   tabPlanB: string;
   rainBannerText: string;
   rainBackupUnavailable: string;
+  rainPlanAlreadyIndoorToast: string;
+  rainPlanNoAlternativesToast: string;
+  switchedToPlanBNotice: string;
+  switchedToPlanANotice: string;
   switchToPlanBCta: string;
   requestFullIndoorPlan: string;
   anotherPlanButton: string;
@@ -399,6 +403,10 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     rainBannerText:
       "Prognoza zapowiada opady w Gdańsku — przygotowaliśmy wariant pod dachem.",
     rainBackupUnavailable: "Dla części punktów brakuje pasującego zamiennika pod dachem.",
+    rainPlanAlreadyIndoorToast: "Twój Plan A jest już w pełni pod dachem — nie wymaga osobnego Planu B na deszcz.",
+    rainPlanNoAlternativesToast: "Nie znaleziono alternatywnych wydarzeń pod dachem dla wybranych godzin i filtrów.",
+    switchedToPlanBNotice: "Przełączono na gotowy Plan B (w razie deszczu). Możesz w każdej chwili wrócić do Planu A.",
+    switchedToPlanANotice: "Przełączono z powrotem na Plan A.",
     switchToPlanBCta: "Pokaż Plan B",
     requestFullIndoorPlan: "Przelicz cały dzień pod dachem",
     anotherPlanButton: "Inny plan",
@@ -654,6 +662,10 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     rainBannerText:
       "Rain forecasted in Gdańsk — indoor backup options are ready.",
     rainBackupUnavailable: "Some stops have no matching indoor alternative.",
+    rainPlanAlreadyIndoorToast: "Your Plan A is already completely indoors — no separate rainy-day Plan B is needed.",
+    rainPlanNoAlternativesToast: "No alternative indoor events were found for the selected hours and filters.",
+    switchedToPlanBNotice: "Switched to the ready-made Plan B (rainy day). You can switch back to Plan A anytime.",
+    switchedToPlanANotice: "Switched back to Plan A.",
     switchToPlanBCta: "Show Plan B",
     requestFullIndoorPlan: "Rebuild full indoor plan",
     anotherPlanButton: "Another plan",
@@ -909,6 +921,10 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     rainBannerText:
       "Прогноз обіцяє опади у Гданську — підготовлено варіант під дахом.",
     rainBackupUnavailable: "Для частини пунктів немає відповідної альтернативи під дахом.",
+    rainPlanAlreadyIndoorToast: "Ваш План A вже повністю у приміщенні — окремий План B на дощ не потрібен.",
+    rainPlanNoAlternativesToast: "Не знайдено альтернативних подій у приміщенні для вибраних годин і фільтрів.",
+    switchedToPlanBNotice: "Перемкнуто на готовий План B (на випадок дощу). Ви можете будь-коли повернутися до Плану A.",
+    switchedToPlanANotice: "Повернуто до Плану A.",
     switchToPlanBCta: "Показати План Б",
     requestFullIndoorPlan: "Перерахувати весь день під дахом",
     anotherPlanButton: "Інший план",
@@ -1165,6 +1181,10 @@ export const TRANSLATIONS: Record<UiLanguage, TranslationDictionary> = {
     rainBannerText:
       "Prognoza zapòwiôdô deszcz w Gduńskù — mómë rëchtowóny wariant pòd dachã.",
     rainBackupUnavailable: "Dlô niejednëch pùnktów felëje pasowny wariant pòd dachã.",
+    rainPlanAlreadyIndoorToast: "Twój Plón A je ju całowno pòd dachã — nie brëkùjesz òsobnégò Plónu B na deszcz.",
+    rainPlanNoAlternativesToast: "Nie nalazłë sã żódné alternatiwné wëdarzenia pòd dachã dlô wëbrónëch gòdzën i filtrów.",
+    switchedToPlanBNotice: "Przełączono na gòtowi Plón B (w razu deszczu). Mòżesz w kôżdi chùtce wrócëc do Plónu A.",
+    switchedToPlanANotice: "Przełączono nazôd na Plón A.",
     switchToPlanBCta: "Pòkôżë Plan B",
     requestFullIndoorPlan: "Przelëczë całi dzéń pòd dachã",
     anotherPlanButton: "Jinny plan",

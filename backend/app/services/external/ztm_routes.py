@@ -249,36 +249,63 @@ async def _fetch_shape_coords(
     to_stop: ZtmStop,
     route_date: str | None = None,
     client: httpx.AsyncClient | None = None,
+    *,
+    vehicle_type: str = "tram",
+    intermediate_stops: list[ZtmStop] | None = None,
 ) -> list[tuple[float, float]]:
+    stop_polyline: list[tuple[float, float]] = []
+    if intermediate_stops:
+        for st in intermediate_stops:
+            pt = (st.lat, st.lng)
+            if not stop_polyline or stop_polyline[-1] != pt:
+                stop_polyline.append(pt)
+    if len(stop_polyline) < 2:
+        stop_polyline = [(from_stop.lat, from_stop.lng), (to_stop.lat, to_stop.lng)]
+
     if "PYTEST_CURRENT_TEST" in os.environ:
-        return [(from_stop.lat, from_stop.lng), (to_stop.lat, to_stop.lng)]
+        return stop_polyline
 
     day = _today_str(route_date)
-    key = f"{day}:{route_id}:{trip_id}"
-    if key in _shape_mem_cache:
-        return _slice_shape(_shape_mem_cache[key], from_stop, to_stop)
+    today = _today_str(None)
+    candidate_days = [day] if day == today else [day, today]
+
+    for query_day in candidate_days:
+        key = f"{query_day}:{route_id}:{trip_id}"
+        if key in _shape_mem_cache:
+            return _slice_shape(_shape_mem_cache[key], from_stop, to_stop)
 
     owns_client = client is None
     http = client or httpx.AsyncClient(timeout=5.0)
     try:
-        resp = await http.get(
-            CKAN_SHAPES_URL,
-            params={"date": day, "routeId": route_id, "tripId": trip_id},
-            headers={"User-Agent": USER_AGENT},
-        )
-        resp.raise_for_status()
-        raw_coords = resp.json().get("coordinates") or []
-        coords = [(float(pt[1]), float(pt[0])) for pt in raw_coords if len(pt) >= 2]
-        if len(coords) >= 2:
-            _shape_mem_cache[key] = coords
-            return _slice_shape(coords, from_stop, to_stop)
-    except (httpx.HTTPError, ValueError, KeyError, IndexError):
-        pass
+        for query_day in candidate_days:
+            try:
+                resp = await http.get(
+                    CKAN_SHAPES_URL,
+                    params={"date": query_day, "routeId": route_id, "tripId": trip_id},
+                    headers={"User-Agent": USER_AGENT},
+                )
+                resp.raise_for_status()
+                raw_coords = resp.json().get("coordinates") or []
+                coords = [(float(pt[1]), float(pt[0])) for pt in raw_coords if len(pt) >= 2]
+                if len(coords) >= 2:
+                    _shape_mem_cache[f"{query_day}:{route_id}:{trip_id}"] = coords
+                    return _slice_shape(coords, from_stop, to_stop)
+            except (httpx.HTTPError, ValueError, KeyError, IndexError):
+                continue
     finally:
         if owns_client:
             await http.aclose()
 
-    return [(from_stop.lat, from_stop.lng), (to_stop.lat, to_stop.lng)]
+    if vehicle_type == "bus":
+        from app.services.external.transit import _fetch_osrm_route
+
+        osrm_bus = await _fetch_osrm_route(
+            "car", from_stop.lat, from_stop.lng, to_stop.lat, to_stop.lng, client=client,
+        )
+        if osrm_bus is not None and len(osrm_bus[2]) >= 2:
+            return osrm_bus[2]
+
+    return stop_polyline
 
 
 def _nearby_stops(lat: float, lng: float, stops_by_id: dict[int, ZtmStop], max_km: float = 0.95) -> dict[int, float]:
@@ -332,7 +359,14 @@ async def find_best_ztm_connection(
         _, pat, sid_a, sid_b, stop_count = best_direct
         st_a = stops_by_id[sid_a]
         st_b = stops_by_id[sid_b]
-        coords = await _fetch_shape_coords(pat.route_id, pat.trip_id, st_a, st_b, route_date=route_date, client=client)
+        idx_a = pat.stop_ids.index(sid_a)
+        idx_b = pat.stop_ids.index(sid_b, idx_a + 1)
+        mid_stops = [stops_by_id[sid] for sid in pat.stop_ids[idx_a : idx_b + 1] if sid in stops_by_id]
+        coords = await _fetch_shape_coords(
+            pat.route_id, pat.trip_id, st_a, st_b,
+            route_date=route_date, client=client,
+            vehicle_type=pat.vehicle_type, intermediate_stops=mid_stops,
+        )
         ride_min = max(3, round(stop_count * 1.9))
         prefix = "Tramwaj" if pat.vehicle_type == "tram" else "Autobus"
         seg = ZtmSegmentPlan(
@@ -363,6 +397,8 @@ async def find_best_ztm_connection(
             j_best, d_best = min(e_hits, key=lambda x: x[1])
             to_pats.append((pat, j_best, d_best))
 
+    from_pats.sort(key=lambda x: x[2])
+    to_pats.sort(key=lambda x: x[2])
     best_transfer: tuple[float, ZtmRoutePattern, int, ZtmRoutePattern, int, int] | None = None
     for p1, i1, d1 in from_pats[:40]:
         after_i1 = {sid: idx for idx, sid in enumerate(p1.stop_ids) if idx > i1}
@@ -385,10 +421,22 @@ async def find_best_ztm_connection(
     st_a = stops_by_id[p1.stop_ids[i1]]
     st_hub = stops_by_id[hub_sid]
     st_b = stops_by_id[p2.stop_ids[j2]]
-    c1 = await _fetch_shape_coords(p1.route_id, p1.trip_id, st_a, st_hub, route_date=route_date, client=client)
-    c2 = await _fetch_shape_coords(p2.route_id, p2.trip_id, st_hub, st_b, route_date=route_date, client=client)
-    s1_count = max(1, p1.stop_ids.index(hub_sid) - i1)
-    s2_count = max(1, j2 - p2.stop_ids.index(hub_sid))
+    hub1_idx = p1.stop_ids.index(hub_sid, i1)
+    hub2_idx = p2.stop_ids.index(hub_sid)
+    mid1 = [stops_by_id[sid] for sid in p1.stop_ids[i1 : hub1_idx + 1] if sid in stops_by_id]
+    mid2 = [stops_by_id[sid] for sid in p2.stop_ids[hub2_idx : j2 + 1] if sid in stops_by_id]
+    c1 = await _fetch_shape_coords(
+        p1.route_id, p1.trip_id, st_a, st_hub,
+        route_date=route_date, client=client,
+        vehicle_type=p1.vehicle_type, intermediate_stops=mid1,
+    )
+    c2 = await _fetch_shape_coords(
+        p2.route_id, p2.trip_id, st_hub, st_b,
+        route_date=route_date, client=client,
+        vehicle_type=p2.vehicle_type, intermediate_stops=mid2,
+    )
+    s1_count = max(1, hub1_idx - i1)
+    s2_count = max(1, j2 - hub2_idx)
     ride_min = max(6, round((s1_count + s2_count) * 1.9 + 5))
     pfx1 = "Tramwaj" if p1.vehicle_type == "tram" else "Autobus"
     pfx2 = "Tramwaj" if p2.vehicle_type == "tram" else "Autobus"

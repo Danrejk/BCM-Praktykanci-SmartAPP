@@ -11,9 +11,11 @@ from app.schemas import (
     DayPlanResponse,
     Event,
     EventSearchRequest,
+    PlaceAddition,
     PlanGenerateRequest,
     PlanItem,
     PlanModifiers,
+    RainPlanUnavailableReason,
     ReturnLeg,
     TransitLeg,
     TransportMode,
@@ -30,7 +32,9 @@ from app.services.external.geocoding import (
 from app.services.external.intent_service import MEDIUM_RADIUS_KM
 from app.services.external.transit import build_transit_leg, estimate_transit_fast, schedule_return_leg
 from app.services.external.weather import get_weather_for_window
-from app.services.place_itinerary import events_only_intent, place_intent, places_only_intent, schedule_place
+from app.services.place_itinerary import (
+    events_only_intent, fit_place_visit, place_intent, places_only_intent, schedule_place, schedule_place_after,
+)
 from app.services.voice_formatter import build_voice_summary
 
 _FLEXIBLE_KEYWORDS = ("wystaw", "ekspozycj", "galeri", "jarmark", "targi")
@@ -238,13 +242,221 @@ async def reroute_plan(request: PlanGenerateRequest, plan: DayPlanResponse) -> D
     total = None if plan.has_unknown_prices else known_total
     summary = build_voice_summary(items, plan.weather, total, plan.has_unknown_prices,
                                   request.user_mode, known_total, return_leg, transport_cost_pln=transport_cost)
+    updated_rain_plan = (
+        await reroute_plan(request.model_copy(update={"indoor_only": True}), plan.rain_plan)
+        if plan.rain_plan is not None
+        else None
+    )
     return plan.model_copy(update={
         "origin_district": origin_name, "origin_lat": origin[0], "origin_lng": origin[1],
         "items": items, "return_leg": return_leg, "transport_cost_pln": transport_cost,
         "known_cost_sum_pln": known_total, "total_cost_pln": total,
+        "max_budget": request.max_budget,
+        "rain_plan": updated_rain_plan,
         "start_time": request.start_time, "end_time": request.end_time,
         "transport_advisory": advisory, "suggested_mode": suggested,
         "modification_applied": True, "voice_summary": f"Nowy start: {origin_name}. {summary}",
+    })
+
+
+async def change_plan_transport(
+    request: PlanGenerateRequest, plan: DayPlanResponse, mode: TransportMode, *, preview: bool = False,
+) -> DayPlanResponse | str:
+    lower, upper = catalog.local_window(plan.date, plan.start_time, plan.end_time)
+    origin = (plan.origin_lat, plan.origin_lng)
+    senior = request.user_mode == "senior"
+    mode_description = {"walk": "pieszo", "bike": "rowerem", "car": "autem", "transit": "komunikacją miejską"}[mode]
+
+    async def route(start: tuple[float, float], end: tuple[float, float]) -> TransitLeg:
+        return await build_transit_leg(
+            *start, *end, senior_mode=senior, transport_mode=mode,
+            avoid_transfers=request.avoid_transfers, route_date=plan.date,
+        )
+
+    positions = [origin, *((item.event.lat, item.event.lng) for item in plan.items)]
+    legs = [await route(start, end) for start, end in zip(positions, positions[1:])]
+    home = await route(positions[-1], origin)
+
+    def reschedule(keep_times: bool) -> tuple[list[PlanItem], ReturnLeg] | str:
+        items = []
+        available = lower
+        for index, (item, leg) in enumerate(zip(plan.items, legs)):
+            event = item.event
+            start = db.event_datetime(f"{plan.date}T{item.scheduled_start}:00")
+            end = db.event_datetime(f"{plan.date}T{item.scheduled_end_est}:00")
+            travel = timedelta(minutes=leg.duration_min)
+            if item.place_kind:
+                earliest = available + travel
+                duration = end - start
+                slot = fit_place_visit(
+                    item.place_opening_hours, max(start, earliest) if keep_times else earliest,
+                    upper, duration, duration,
+                )
+                if slot is None:
+                    return f"Podróż {mode_description} nie pozostawia czasu na wizytę w miejscu {event.venue_name}."
+                start, end = slot
+                event = event.model_copy(update={"start_time": start.isoformat()})
+            else:
+                earliest_departure = available - timedelta(minutes=25) if index == 0 else available
+                if earliest_departure + travel > start:
+                    return f"Podróż {mode_description} nie pozwala zdążyć na „{event.title}” o {item.scheduled_start}."
+
+            departure = start - travel if index == 0 else available
+            items.append(item.model_copy(update={
+                "event": event,
+                "scheduled_start": start.strftime("%H:%M"),
+                "scheduled_end_est": end.strftime("%H:%M"),
+                "transit_from_prev": leg.model_copy(update={"departure_time": departure.strftime("%H:%M")}),
+                "break_before_min": int((start - departure - travel).total_seconds() // 60),
+            }))
+            available = end
+
+        return_leg = schedule_return_leg(home, available, upper)
+        if return_leg is None:
+            return f"Powrót {mode_description} po ostatnim punkcie nie mieści się przed {plan.end_time}."
+        return items, return_leg
+
+    result = reschedule(keep_times=True)
+    if isinstance(result, str) and any(item.place_kind for item in plan.items):
+        result = reschedule(keep_times=False)
+    if isinstance(result, str):
+        return result
+    items, return_leg = result
+
+    last = items[-1]
+    if backup := last.backup_indoor_event:
+        backup_point = (backup.lat, backup.lng)
+        previous_point, previous_end = origin, lower - timedelta(minutes=25)
+        if len(items) > 1:
+            previous = items[-2]
+            previous_event = previous.event
+            previous_end = db.event_datetime(f"{plan.date}T{previous.scheduled_end_est}:00")
+            if previous.backup_indoor_event and previous.event.is_indoor is not True:
+                previous_event = previous.backup_indoor_event
+                previous_end = _backup_end(previous_event, upper)
+            previous_point = (previous_event.lat, previous_event.lng)
+        backup_inbound = await route(previous_point, backup_point)
+        if previous_end + timedelta(minutes=backup_inbound.duration_min) > db.event_datetime(backup.start_time):
+            return f"Podróż {mode_description} nie pozwala zdążyć na ostatni punkt Planu B."
+        backup_home = await route(backup_point, origin)
+        backup_return = schedule_return_leg(backup_home, _backup_end(backup, upper), upper)
+        if backup_return is None:
+            return f"Powrót {mode_description} z Planu B nie mieści się przed {plan.end_time}."
+        items[-1] = last.model_copy(update={"backup_return_leg": backup_return})
+
+    distance = sum(leg.distance_km for leg in legs) + return_leg.distance_km
+    advisory, suggested = _compute_advisory(mode, plan.weather, senior, request.accessibility_needed, distance)
+    event_cost_sum = max(0.0, round(plan.known_cost_sum_pln - plan.transport_cost_pln, 2))
+    transport_cost = _estimate_transport_cost(
+        mode, items, origin, request.age, request.has_transit_pass, request.transit_discount_pct,
+    )
+    known_total = round(event_cost_sum + transport_cost, 2)
+    total = None if plan.has_unknown_prices else known_total
+    summary = build_voice_summary(
+        items, plan.weather, total, plan.has_unknown_prices,
+        request.user_mode, known_total, return_leg, transport_cost_pln=transport_cost,
+    )
+    updated_rain_plan = plan.rain_plan
+    updated_rain_reason = plan.rain_plan_unavailable_reason
+    if plan.rain_plan is not None and not preview:
+        rain_req = request.model_copy(update={"indoor_only": True, "transport_mode": mode})
+        rain_changed = await change_plan_transport(rain_req, plan.rain_plan, mode, preview=False)
+        if isinstance(rain_changed, DayPlanResponse):
+            updated_rain_plan = rain_changed
+            updated_rain_reason = None
+        else:
+            rebuilt_rain = await build_plan(
+                plan.rain_plan.plan_id,
+                rain_req,
+                PlanModifiers(),
+                [],
+                include_rain_plan=False,
+                preloaded_weather=plan.weather,
+                preloaded_origin=(plan.origin_district, (plan.origin_lat, plan.origin_lng)),
+            )
+            if rebuilt_rain.items:
+                updated_rain_plan = rebuilt_rain
+                updated_rain_reason = None
+            else:
+                updated_rain_plan = None
+                updated_rain_reason = "no_indoor_alternatives"
+    prefix = f"Wariant podróży {mode_description}." if preview else f"Przeliczyłem wszystkie odcinki {mode_description}."
+    return plan.model_copy(update={
+        "items": items, "return_leg": return_leg,
+        "transport_cost_pln": transport_cost,
+        "known_cost_sum_pln": known_total,
+        "total_cost_pln": total,
+        "rain_plan": updated_rain_plan,
+        "rain_plan_unavailable_reason": updated_rain_reason,
+        "transport_mode": mode, "transport_advisory": advisory, "suggested_mode": suggested,
+        "modification_applied": not preview, "voice_summary": f"{prefix} {summary}",
+    })
+
+
+async def add_place_to_plan(
+    request: PlanGenerateRequest,
+    plan: DayPlanResponse,
+    addition: PlaceAddition,
+    excluded_event_ids: list[str],
+) -> DayPlanResponse | str:
+    items = list(plan.items)
+    index = next((i for i, item in enumerate(items) if item.event.id == addition.after_event_id), None)
+    if index is None:
+        return "Nie widzę już w planie punktu, od którego mam szukać."
+    anchor = items[index]
+    next_item = items[index + 1] if index + 1 < len(items) else None
+    _, upper = catalog.local_window(plan.date, plan.start_time, plan.end_time)
+    departure = db.event_datetime(f"{plan.date}T{anchor.scheduled_end_est}:00")
+    deadline = db.event_datetime(f"{plan.date}T{next_item.scheduled_start}:00") if next_item else upper
+    result = await schedule_place_after(
+        addition.kind, anchor, next_item, request, (plan.origin_lat, plan.origin_lng),
+        departure, deadline, plan.transport_mode, addition.max_distance_km,
+        set(excluded_event_ids) | {item.event.id for item in items},
+    )
+    if isinstance(result, str):
+        return result
+    visit, onward = result
+    return_leg = plan.return_leg
+    visit_end = db.event_datetime(f"{plan.date}T{visit.scheduled_end_est}:00")
+    if next_item:
+        minutes_to_next = int((deadline - visit_end).total_seconds() // 60)
+        items[index + 1] = next_item.model_copy(update={
+            "transit_from_prev": onward,
+            "break_before_min": max(0, minutes_to_next - onward.duration_min),
+        })
+    else:
+        return_leg = schedule_return_leg(onward, visit_end, upper)
+        if return_leg is None:
+            return "Powrót po tej wizycie nie mieści się w godzinach planu."
+        items[index] = anchor.model_copy(update={"backup_return_leg": None})
+    items.insert(index + 1, visit)
+    items = [item.model_copy(update={"order": order}) for order, item in enumerate(items, start=1)]
+
+    prices = [catalog.known_price(item.event) for item in items]
+    known_cost = round(sum(price for price in prices if price is not None), 2)
+    unknown_prices = any(price is None for price in prices)
+    distance = sum(item.transit_from_prev.distance_km for item in items if item.transit_from_prev)
+    if return_leg:
+        distance += return_leg.distance_km
+    advisory, suggested = _compute_advisory(
+        plan.transport_mode, plan.weather, request.user_mode == "senior", request.accessibility_needed, distance,
+    )
+    summary = (
+        f"Dodałem do planu {visit.event.venue_name} po punkcie {anchor.event.venue_name}. "
+        f"Wizyta od {visit.scheduled_start} do {visit.scheduled_end_est}."
+    )
+    if catalog.known_price(visit.event) is None:
+        summary += " Cena wizyty: brak danych."
+    if not visit.place_opening_hours:
+        summary += " Godziny otwarcia: brak danych."
+    if return_leg:
+        summary += f" Powrót do punktu startu około {return_leg.arrival_time}."
+    return plan.model_copy(update={
+        "items": items, "return_leg": return_leg,
+        "max_budget": request.max_budget,
+        "total_cost_pln": None if unknown_prices else known_cost, "known_cost_sum_pln": known_cost,
+        "has_unknown_prices": unknown_prices, "transport_advisory": advisory, "suggested_mode": suggested,
+        "modification_applied": True, "voice_summary": summary,
     })
 
 
@@ -253,14 +465,22 @@ async def build_plan(
     request: PlanGenerateRequest,
     modifiers: PlanModifiers,
     excluded_event_ids: list[str],
+    *,
+    include_rain_plan: bool = True,
+    preloaded_weather: WeatherSummary | None = None,
+    preloaded_origin: tuple[str, tuple[float, float]] | None = None,
 ) -> DayPlanResponse:
     catalog.validate_nonnegative(request.max_budget, "Budżet")
     catalog.validate_nonnegative(modifiers.max_distance_km, "Maksymalna odległość")
     lower, upper = catalog.local_window(request.date, request.start_time, request.end_time)
-    origin_name, origin = await resolve_plan_origin(request)
+    origin_name, origin = preloaded_origin if preloaded_origin is not None else await resolve_plan_origin(request)
 
     day = lower.date().isoformat()
-    weather = await get_weather_for_window(day, request.start_time, request.end_time)
+    weather = (
+        preloaded_weather
+        if preloaded_weather is not None
+        else await get_weather_for_window(day, request.start_time, request.end_time)
+    )
     transport_mode: TransportMode = request.transport_mode or "transit"
     max_leg_minutes = 25 if modifiers.closer else None
     if not modifiers.closer and modifiers.max_distance_km is not None:
@@ -735,6 +955,26 @@ async def build_plan(
             f"Nie znalazłem propozycji w promieniu {modifiers.max_distance_km:g} km"
             f"{travel_limit} dla tych godzin i filtrów."
         )
+    rain_plan: DayPlanResponse | None = None
+    rain_plan_unavailable_reason: RainPlanUnavailableReason | None = None
+    if include_rain_plan and items:
+        if request.indoor_only or all(item.event.is_indoor is True for item in items):
+            rain_plan_unavailable_reason = "already_indoor"
+        else:
+            candidate_rain_plan = await build_plan(
+                f"{plan_id}:rain",
+                request.model_copy(update={"indoor_only": True}),
+                modifiers,
+                excluded_event_ids,
+                include_rain_plan=False,
+                preloaded_weather=weather,
+                preloaded_origin=(origin_name, origin),
+            )
+            if candidate_rain_plan.items:
+                rain_plan = candidate_rain_plan
+            else:
+                rain_plan_unavailable_reason = "no_indoor_alternatives"
+
     return DayPlanResponse(
         plan_id=plan_id,
         origin_district=origin_name,
@@ -747,11 +987,14 @@ async def build_plan(
         transport_cost_pln=transport_cost,
         transport_advisory=advisory,
         suggested_mode=suggested,
+        max_budget=request.max_budget,
         total_cost_pln=total,
         known_cost_sum_pln=known_total,
         has_unknown_prices=has_unknown_prices,
         weather=weather,
         items=items,
         return_leg=return_leg,
+        rain_plan=rain_plan,
+        rain_plan_unavailable_reason=rain_plan_unavailable_reason,
         voice_summary=summary,
     )
