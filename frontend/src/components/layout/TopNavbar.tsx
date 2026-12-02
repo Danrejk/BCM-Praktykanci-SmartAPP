@@ -10,6 +10,10 @@ import {
   Type,
   UserRound,
 } from "lucide-react";
+import plFlag from "@tabler/flags/shiny/poland.svg";
+import gbFlag from "@tabler/flags/shiny/united-kingdom.svg";
+import uaFlag from "@tabler/flags/shiny/ukraine.svg";
+import csbFlag from "../../assets/flags/kashubia.svg";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { UiLanguage } from "../../i18n/translations";
 import type { WeatherSummary } from "../../types/api";
@@ -24,13 +28,17 @@ export interface TopNavbarProps {
   onOpenProfile?: () => void;
 }
 
-const LANGUAGES: readonly { code: UiLanguage; label: string; title: string }[] =
-  [
-    { code: "pl", label: "PL", title: "Polski" },
-    { code: "en", label: "EN", title: "English" },
-    { code: "ua", label: "UA", title: "Українська" },
-    { code: "csb", label: "CSB", title: "Kaszëbsczi" },
-  ];
+const LANGUAGES: readonly {
+  code: UiLanguage;
+  label: string;
+  title: string;
+  flag: string;
+}[] = [
+  { code: "pl", label: "PL", title: "Polski", flag: plFlag },
+  { code: "en", label: "EN", title: "English", flag: gbFlag },
+  { code: "ua", label: "UA", title: "Українська", flag: uaFlag },
+  { code: "csb", label: "CSB", title: "Kaszëbsczi", flag: csbFlag },
+];
 
 export function TopNavbar({
   weather,
@@ -89,7 +97,7 @@ export function TopNavbar({
           : "bg-[#2b1a10] text-[#f9f1df] border-[#6b482e] shadow-md"
       }`}
     >
-      <div className="w-full max-w-[1320px] mx-auto px-8 py-2 flex items-center justify-between gap-3">
+      <div className="w-full max-w-[var(--desk-nav-max-width)] mx-auto px-6 py-2 flex items-center justify-between gap-3">
       {/* Left: Brand Logo + Weather Widget */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -135,14 +143,14 @@ export function TopNavbar({
           {weatherLoading ? (
             <span className="truncate">{t.weatherLoading}</span>
           ) : weatherError || !weather ? (
-            <span className="truncate max-w-[180px]">{t.weatherUnavailable}</span>
+            <span className="truncate max-w-[12rem]">{t.weatherUnavailable}</span>
           ) : (
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="font-semibold whitespace-nowrap">
                 {formatTemp(weather.temp_c)}
               </span>
               <span className="opacity-75">|</span>
-              <span className="truncate max-w-[130px]" title={weather.description}>
+              <span className="truncate max-w-[9rem]" title={weather.description}>
                 {weather.description || t.noData}
               </span>
               <span className="opacity-75 shrink-0">|</span>
@@ -226,20 +234,26 @@ export function TopNavbar({
               <button
                 key={lang.code}
                 type="button"
+                aria-label={lang.label}
                 aria-pressed={active}
                 title={lang.title}
                 onClick={() => setLanguage(lang.code)}
-                className={`px-2 py-1 rounded text-xs font-semibold tracking-wide transition-colors ${
+                className={`inline-flex items-center justify-center p-1 rounded transition-all ${
                   active
                     ? highContrast
-                      ? "bg-amber-300 text-black font-bold"
-                      : "bg-[#fcf8ee] text-[#2b1a10]"
+                      ? "bg-amber-300 ring-2 ring-white"
+                      : "bg-[#fcf8ee] ring-1 ring-[#fcf8ee]/80 shadow-sm"
                     : highContrast
-                      ? "text-white hover:bg-slate-800"
-                      : "text-[#e5d5b7] hover:bg-[#4a2f1e]"
+                      ? "opacity-75 hover:opacity-100 hover:bg-slate-800"
+                      : "opacity-75 hover:opacity-100 hover:bg-[#4a2f1e]"
                 }`}
               >
-                {lang.label}
+                <img
+                  src={lang.flag}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-[1.125rem] w-[1.40625rem] shrink-0 rounded-[2px] object-cover"
+                />
               </button>
             );
           })}

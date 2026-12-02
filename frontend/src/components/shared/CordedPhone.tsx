@@ -400,7 +400,7 @@ export function CordedPhone({
   return (
     <aside
       aria-label={t.phoneTitleStart}
-      className="w-[340px] shrink-0 flex flex-col items-center gap-3 relative"
+      className="w-[22rem] max-w-full shrink-0 flex flex-col items-center gap-3 relative"
     >
       {/* Speech Bubble ("Dymek") pointing down to the telephone */}
       <div

@@ -253,7 +253,7 @@ export function EventDetailSheet({
           ...flipStyle,
           ...(canUseFlipAnimation ? { transformStyle: "preserve-3d" as const } : {}),
         }}
-        className={`relative w-[760px] max-w-[94vw] postcard-modal-ratio max-h-[92vh] rounded-xl border ${
+        className={`relative w-[48rem] max-w-[94vw] postcard-modal-ratio max-h-[92vh] overflow-y-auto rounded-xl border ${
           canUseFlipAnimation ? "" : "postcard-modal-enter overflow-hidden"
         } ${
           highContrast

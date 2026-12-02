@@ -287,6 +287,20 @@ async def build_plan(
             event for event in candidates
             if haversine_km(*origin, event.lat, event.lng) <= modifiers.max_distance_km
         ]
+    elif modifiers.closer:
+        nearby_candidates = [
+            event for event in candidates
+            if haversine_km(*origin, event.lat, event.lng) <= 3.5
+        ]
+        if nearby_candidates:
+            candidates = nearby_candidates
+    elif modifiers.farther:
+        far_candidates = [
+            event for event in candidates
+            if haversine_km(*origin, event.lat, event.lng) >= 2.5
+        ]
+        if far_candidates:
+            candidates = far_candidates
 
     senior = request.user_mode == "senior"
     anchor_mode = bool(preferences.alternatives or preferences.include_categories)
@@ -377,7 +391,9 @@ async def build_plan(
         if modifiers.cheaper:
             score -= 0.05 * (node["price"] if node["price"] is not None else 999.0)
         if request.avoid_transfers or modifiers.closer:
-            score -= 0.25 * node["dist_origin"]
+            score -= 0.45 * node["dist_origin"] if modifiers.closer else 0.25 * node["dist_origin"]
+        elif modifiers.farther:
+            score += 0.45 * min(node["dist_origin"], 15.0)
         if node["event"].end_time is not None:
             score += 0.01
         return score

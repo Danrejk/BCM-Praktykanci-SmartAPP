@@ -284,7 +284,11 @@ export function DeskMap({
   const mapCanvasRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
-  const lastViewportRef = useRef<{ map: maplibregl.Map; key: string } | null>(null);
+  const lastViewportRef = useRef<{
+    map: maplibregl.Map;
+    geometryKey: string;
+    selectedOrder: number | null;
+  } | null>(null);
   const routeGeoJsonRef = useRef<RouteGeoJson>(EMPTY_FEATURE_COLLECTION);
   const [mapReadyVersion, setMapReadyVersion] = useState(0);
 
@@ -587,12 +591,16 @@ export function DeskMap({
       order: s.item.order,
       coords: s.coords,
     }));
-    const key = JSON.stringify([plan.plan_id, originPoint, stopPoints, selectedOrder]);
+    const geometryKey = JSON.stringify([plan.plan_id, originPoint, stopPoints]);
     const lastViewport = lastViewportRef.current;
-    if (lastViewport && lastViewport.map === map && lastViewport.key === key) {
+    const sameMap = lastViewport?.map === map;
+    const geometryChanged = !sameMap || lastViewport.geometryKey !== geometryKey;
+    const selectionChanged =
+      !sameMap || lastViewport.selectedOrder !== selectedOrder;
+    if (!geometryChanged && !selectionChanged) {
       return;
     }
-    lastViewportRef.current = { map, key };
+    lastViewportRef.current = { map, geometryKey, selectedOrder };
 
     const container = map.getContainer();
     const canAnimate =
@@ -614,6 +622,12 @@ export function DeskMap({
         }
         return;
       }
+    }
+
+    // Deselecting a stop without changing the plan geometry keeps the map zoomed
+    // on that location instead of snapping back to the full-route overview.
+    if (!geometryChanged) {
+      return;
     }
 
     const allCoords: [number, number][] = [

@@ -3,9 +3,8 @@ import { AlertCircle, X } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
 import type { TranscriptEntry } from "../../hooks/useVoiceAssistant";
 import type { DayPlanResponse, Event } from "../../types/api";
-import type { NotepadFormState } from "../landing/CompactNotepad";
 import { DeskMap } from "./DeskMap";
-import { EditPlanDrawer, type QuickModifyPayload } from "./EditPlanDrawer";
+import type { QuickModifyPayload } from "./EditPlanDrawer";
 import { EventDetailSheet } from "./EventDetailSheet";
 import { PlanCommandBubble } from "./PlanCommandBubble";
 import {
@@ -22,10 +21,7 @@ export interface MainDeskViewProps {
   onClearFocusedEvent: () => void;
   modificationNotice: string | null;
   onDismissNotice: () => void;
-  formState: NotepadFormState;
-  onChangeForm: (updater: (prev: NotepadFormState) => NotepadFormState) => void;
-  onRecalculateBasePlan: () => void;
-  onOpenProfile?: () => void;
+  onEditDetails: () => void;
   onModifyPlan: (mods: QuickModifyPayload) => Promise<boolean>;
   onReplaceStop: (order: number, currentEventId: string) => void;
   onRequestAnotherPlan: () => void;
@@ -50,10 +46,7 @@ export function MainDeskView({
   onClearFocusedEvent,
   modificationNotice,
   onDismissNotice,
-  formState,
-  onChangeForm,
-  onRecalculateBasePlan,
-  onOpenProfile,
+  onEditDetails,
   onModifyPlan,
   onReplaceStop,
   onRequestAnotherPlan,
@@ -79,7 +72,6 @@ export function MainDeskView({
   const [modalOriginRect, setModalOriginRect] = useState<DOMRect | null>(null);
   const [standaloneFocusedEvent, setStandaloneFocusedEvent] =
     useState<Event | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
 
   // Reset per-card overrides when a brand-new plan arrives
   useEffect(() => {
@@ -244,11 +236,7 @@ export function MainDeskView({
 
       <div className="desk-map-column">
         <div className="flex min-w-0 shrink-0 items-center gap-2 pt-2">
-          <PlanNotepadButton
-            isDrawerOpen={isDrawerOpen}
-            onToggleDrawer={() => setIsDrawerOpen((prev) => !prev)}
-            formState={formState}
-          />
+          <PlanNotepadButton onEditDetails={onEditDetails} />
           <PlanCommandBubble
             status={voiceStatus}
             isSpeaking={voiceIsSpeaking}
@@ -317,23 +305,6 @@ export function MainDeskView({
               }}
             />
           )}
-
-          <EditPlanDrawer
-            isOpen={isDrawerOpen}
-            onClose={() => setIsDrawerOpen(false)}
-            onQuickModify={(mods) => {
-              onModifyPlan(mods);
-              setIsDrawerOpen(false);
-            }}
-            formState={formState}
-            onChangeForm={onChangeForm}
-            onRecalculateBasePlan={() => {
-              onRecalculateBasePlan();
-              setIsDrawerOpen(false);
-            }}
-            onOpenProfile={onOpenProfile}
-            isModifying={isModifying}
-          />
         </div>
       </div>
     </main>

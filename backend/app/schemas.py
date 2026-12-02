@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 UserMode = Literal["standard", "senior", "family", "en_ua"]
 TransportMode = Literal["transit", "walk", "bike", "car"]
+DistancePreference = Literal["closer", "any", "farther"]
 
 
 class AccessibilityInfo(BaseModel):
@@ -88,6 +89,7 @@ class PlanGenerateRequest(BaseModel):
     avoid_transfers: bool = False
     accessibility_needed: bool = False
     indoor_only: bool = False
+    distance_preference: DistancePreference = "any"
 
 
 class PlanModifiers(BaseModel):
@@ -97,6 +99,7 @@ class PlanModifiers(BaseModel):
     different_plan: bool = False
     place_query: str | None = None
     closer: bool = False
+    farther: bool = False
     cheaper: bool = False
     max_budget: float | None = None
     max_distance_km: float | None = None
@@ -120,6 +123,7 @@ class PlanModifyRequest(BaseModel):
     date: str | None = None
     different_plan: bool = False
     closer: bool | None = None
+    farther: bool | None = None
     cheaper: bool | None = None
     max_budget: float | None = None
     max_distance_km: float | None = None

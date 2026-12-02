@@ -75,6 +75,7 @@ function DeskApplicationContent() {
     budgetSlider: BUDGET_UNLIMITED_STEP,
     selectedCategories: [],
     customInterest: "",
+    distancePreference: "any",
   }));
 
   const [activePlan, setActivePlan] = useState<DayPlanResponse | null>(null);
@@ -292,6 +293,7 @@ function DeskApplicationContent() {
       avoid_transfers: profile.avoidTransfers,
       accessibility_needed: profile.accessibilityNeeded,
       indoor_only: profile.indoorOnly,
+      distance_preference: formState.distancePreference,
     };
   }, [formState, profile, userMode]);
 
@@ -494,10 +496,10 @@ function DeskApplicationContent() {
           onClearFocusedEvent={() => setFocusedEventId(null)}
           modificationNotice={modificationNotice}
           onDismissNotice={() => setModificationNotice(null)}
-          formState={formState}
-          onChangeForm={setFormState}
-          onRecalculateBasePlan={() => void submitGeneratePlan()}
-          onOpenProfile={() => setIsProfileOpen(true)}
+          onEditDetails={() => {
+            setModificationNotice(null);
+            setScreen("start");
+          }}
           onModifyPlan={handleModifyPlan}
           onReplaceStop={handleReplaceSingleStop}
           onRequestAnotherPlan={handleRejectWholePlan}

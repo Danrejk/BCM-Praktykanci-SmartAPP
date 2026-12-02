@@ -74,7 +74,7 @@ export function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
         aria-modal="true"
         aria-labelledby="profile-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className={`w-[640px] max-w-full max-h-[88vh] flex flex-col rounded-xl overflow-hidden border ${
+        className={`w-[40rem] max-w-full max-h-[88vh] flex flex-col rounded-xl overflow-hidden border ${
           highContrast
             ? "bg-white text-black border-2 border-black shadow-2xl"
             : "bg-desk-paper text-desk-ink border-desk-border shadow-lifted"

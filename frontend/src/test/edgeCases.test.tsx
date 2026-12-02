@@ -283,27 +283,13 @@ describe("Edge cases: GPS boundaries, empty plans, non-destructive modify errors
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    // Trigger custom modification instruction that fails with 422 -> plan remains intact + alert shown!
-    fireEvent.click(screen.getByRole("button", { name: /Otwórz korektę/i }));
-    fireEvent.change(
-      screen.getByLabelText(/Wpisz polecenie własnymi słowami/i),
-      { target: { value: "  coś o północy  " } }
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Zastosuj korektę/i }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole("alert")
-      ).toHaveTextContent(/Brak alternatywnych wydarzeń w bazie/i);
-    });
-    expect(fetch).toHaveBeenCalledWith("/api/plan/modify", expect.objectContaining({
-      body: JSON.stringify({ plan_id: validPlan.plan_id, instruction: "coś o północy" }),
-    }));
-
-    // Existing plan is NOT lost!
+    // Click "Edytuj szczegóły" notepad button -> returns to StartDeskView without losing form state
+    fireEvent.click(screen.getByRole("button", { name: /Edytuj szczegóły/i }));
     expect(
-      screen.getByText("Palmiarnia Oliwska pod dachem")
+      screen.getByRole("heading", { name: /Zaplanuj swój dzień w Gdańsku/i })
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bliżej" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dalej" })).toBeInTheDocument();
   });
 
   it("starts ElevenLabs session with Kashubian (CSB) greeting while keeping standard UserMode", async () => {
