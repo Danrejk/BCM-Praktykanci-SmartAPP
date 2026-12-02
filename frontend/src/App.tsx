@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConversationProvider } from "@elevenlabs/react";
 import {
-  BUDGET_UNLIMITED_STEP,
   buildInterestsQuery,
   INTEREST_CATEGORIES,
   isTimeWindowValid,
@@ -18,6 +17,7 @@ import { ProfileModal } from "./components/shared/ProfileModal";
 import { VoiceDevToolsPanel } from "./components/shared/VoiceDevToolsPanel";
 import type { QuickModifyPayload } from "./components/workspace/EditPlanDrawer";
 import { MainDeskView } from "./components/workspace/MainDeskView";
+import type { PlanTabVariant } from "./components/workspace/PostcardColumn";
 import {
   UiPreferencesProvider,
   useUiPreferences,
@@ -32,6 +32,7 @@ import { isUiMockEnabled } from "./services/uiMock";
 import type { DayPlanResponse, Event, PlanGenerateRequest } from "./types/api";
 import { getWarsawTodayIso } from "./utils/dateUtils";
 import { DEFAULT_ORIGIN_DISTRICT, stripAccents } from "./utils/gdanskDistricts";
+import { detectPlanTabSwitchCommand } from "./utils/planTabCommand";
 import { detectUiLanguageCommand } from "./utils/uiLanguageCommand";
 
 type DeskScreenState = "start" | "loading" | "workspace" | "api_status";
@@ -72,13 +73,14 @@ function DeskApplicationContent() {
     date: getWarsawTodayIso(),
     startTime: "12:00",
     endTime: "20:00",
-    budgetSlider: BUDGET_UNLIMITED_STEP,
+    budgetSlider: 100,
     selectedCategories: [],
     customInterest: "",
     distancePreference: "any",
   }));
 
   const [activePlan, setActivePlan] = useState<DayPlanResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<PlanTabVariant>("A");
   const planGeneration = useRef<Promise<string> | null>(null);
   const activePlanId = activePlan?.plan_id;
   useEffect(() => {
@@ -92,7 +94,7 @@ function DeskApplicationContent() {
       try {
         const latest = await fetchDayPlan(activePlanId, controller.signal);
         const images = new Map<string, string>();
-        for (const item of latest.items) {
+        for (const item of [...latest.items, ...(latest.rain_plan?.items ?? [])]) {
           for (const event of [item.event, item.backup_indoor_event]) {
             if (event?.image_url) images.set(event.id, event.image_url);
           }
@@ -102,17 +104,29 @@ function DeskApplicationContent() {
           const image = images.get(event.id);
           return image && image !== event.image_url ? { ...event, image_url: image } : event;
         };
-        setActivePlan((current) => {
-          if (!current || current.plan_id !== activePlanId) return current;
-          let changed = false;
-          const items = current.items.map((item) => {
+        const refreshItems = (items: DayPlanResponse["items"]) => {
+          let anyChanged = false;
+          const nextItems = items.map((item) => {
             const event = withImage(item.event);
             const backup = item.backup_indoor_event && withImage(item.backup_indoor_event);
             if (event === item.event && backup === item.backup_indoor_event) return item;
-            changed = true;
+            anyChanged = true;
             return { ...item, event, backup_indoor_event: backup };
           });
-          return changed ? { ...current, items } : current;
+          return { nextItems, anyChanged };
+        };
+        setActivePlan((current) => {
+          if (!current || current.plan_id !== activePlanId) return current;
+          const primary = refreshItems(current.items);
+          const rain = current.rain_plan ? refreshItems(current.rain_plan.items) : null;
+          if (!primary.anyChanged && !rain?.anyChanged) return current;
+          return {
+            ...current,
+            items: primary.nextItems,
+            rain_plan: current.rain_plan && rain
+              ? { ...current.rain_plan, items: rain.nextItems }
+              : current.rain_plan,
+          };
         });
       } catch {
         // A temporary API outage should not interrupt an open plan.
@@ -126,6 +140,7 @@ function DeskApplicationContent() {
     };
   }, [screen, activePlanId]);
   const [excludedEventIds, setExcludedEventIds] = useState<string[]>([]);
+  const [excludedRainEventIds, setExcludedRainEventIds] = useState<string[]>([]);
   const [searchedEvents, setSearchedEvents] = useState<Event[]>([]);
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
   const [apiStatus, setApiStatus] = useState<{
@@ -236,15 +251,69 @@ function DeskApplicationContent() {
     [updateProfile]
   );
 
+  const getDefaultTabForPlan = useCallback((plan: DayPlanResponse): PlanTabVariant => {
+    const hasRain = Boolean(plan.rain_plan && plan.rain_plan.items.length > 0);
+    return plan.weather.will_rain && hasRain ? "B" : "A";
+  }, []);
+
+  const getUnavailablePlanBMessage = useCallback(
+    (plan: DayPlanResponse): string => {
+      if (
+        plan.rain_plan_unavailable_reason === "already_indoor" ||
+        (plan.items.length > 0 && plan.items.every((it) => it.event.is_indoor === true))
+      ) {
+        return t.rainPlanAlreadyIndoorToast;
+      }
+      return t.rainPlanNoAlternativesToast;
+    },
+    [t.rainPlanAlreadyIndoorToast, t.rainPlanNoAlternativesToast]
+  );
+
+  const handleUnavailablePlanBClick = useCallback(() => {
+    if (!activePlan) return;
+    setModificationNotice(getUnavailablePlanBMessage(activePlan));
+  }, [activePlan, getUnavailablePlanBMessage]);
+
+  const handleSwitchPlanTab = useCallback(
+    (variant: PlanTabVariant): string | null => {
+      if (!activePlan) return null;
+      if (variant === "A") {
+        setActiveTab("A");
+        setModificationNotice(t.switchedToPlanANotice);
+        return t.switchedToPlanANotice;
+      }
+      if (activePlan.rain_plan && activePlan.rain_plan.items.length > 0) {
+        setActiveTab("B");
+        setModificationNotice(t.switchedToPlanBNotice);
+        return activePlan.rain_plan.voice_summary || t.switchedToPlanBNotice;
+      }
+      const msg = getUnavailablePlanBMessage(activePlan);
+      setModificationNotice(msg);
+      return msg;
+    },
+    [
+      activePlan,
+      getUnavailablePlanBMessage,
+      t.switchedToPlanANotice,
+      t.switchedToPlanBNotice,
+    ]
+  );
+
   const handleVoicePlanUpdated = useCallback((plan: DayPlanResponse) => {
     if (!plan.items || plan.items.length === 0) {
       setModificationNotice(t.emptyPlanDescription);
       return;
     }
+    const isNewPlan = plan.plan_id !== activePlan?.plan_id;
     setActivePlan(plan);
+    if (isNewPlan) {
+      setActiveTab(getDefaultTabForPlan(plan));
+    } else if (activeTab === "B" && (!plan.rain_plan || plan.rain_plan.items.length === 0)) {
+      setActiveTab("A");
+    }
     setModificationNotice(plan.modification_applied === false ? plan.voice_summary : null);
     setScreen("workspace");
-  }, [t.emptyPlanDescription]);
+  }, [activePlan?.plan_id, activeTab, getDefaultTabForPlan, t.emptyPlanDescription]);
 
   const handleVoiceEventsFound = useCallback((events: Event[]) => {
     setSearchedEvents(events);
@@ -263,16 +332,20 @@ function DeskApplicationContent() {
     const guidance =
       "Przy jasnej prośbie od razu użyj właściwego narzędzia. Korzystaj z danych podanych w rozmowie i widocznych na ekranie. Zachowaj bieżące wartości pól, których użytkownik nie zmienia. Jeśli brakuje wartości opcjonalnej, użyj domyślnej lub pomiń parametr. Zadaj jedno konkretne pytanie tylko wtedy, gdy bez odpowiedzi nie da się wykonać prośby. Po działaniu krótko podaj wynik bez pytania o akceptację. Język UI zmieniasz narzędziem set_ui_language(language). Zmianę startu aktualnej trasy przekaż przez modify_day_plan z instruction w formie „Zmień start na <pełna ulica i numer>”. Zachowaj dokładny numer budynku podany przez użytkownika.";
     if (screen === "workspace" && activePlan) {
-      const stops = activePlan.items
+      const visiblePlan =
+        activeTab === "B" && activePlan.rain_plan && activePlan.rain_plan.items.length > 0
+          ? activePlan.rain_plan
+          : activePlan;
+      const stops = visiblePlan.items
         .map(
           (it) =>
             `${it.order}) [${it.event.id}] ${it.scheduled_start} ${it.event.title} (${it.event.district ?? it.event.venue_name})`
         )
         .join("; ");
-      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, język=${language}, data=${activePlan.date}). Start: ${activePlan.origin_district}, ${activePlan.start_time}-${activePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Przy dodawaniu miejsca użyj modify_day_plan i opisz, po którym punkcie je wstawić (np. „Dodaj kawiarnię po parku”). Polecenia „olej budżet”, „w promieniu kilometra” i „najbliższa” również przekazuj przez modify_day_plan, by ponowić próbę dodania miejsca z nowymi warunkami. Przekaż wynik narzędzia bez dopowiadania przyczyn. ${guidance}`;
+      return `Ekran: Mapa planu dnia (plan_id=${activePlan.plan_id}, wariant=Plan ${activeTab}, język=${language}, data=${visiblePlan.date}). Start: ${visiblePlan.origin_district}, ${visiblePlan.start_time}-${visiblePlan.end_time}, budżet: ${budgetStr}. Punkty na mapie: ${stops || "brak"}. Jeśli użytkownik chce jedynie znaleźć stałe miejsce, użyj search_events. Przy dodawaniu miejsca użyj modify_day_plan i opisz, po którym punkcie je wstawić (np. „Dodaj kawiarnię po parku”). Polecenia „olej budżet”, „w promieniu kilometra” i „najbliższa” również przekazuj przez modify_day_plan, by ponowić próbę dodania miejsca z nowymi warunkami. Przekaż wynik narzędzia bez dopowiadania przyczyn. ${guidance}`;
     }
     return `Ekran: Notes startowy (język=${language}). Aktualne pola notesu: data="${formState.date}", dzielnica="${profile.originDistrict}", wiek=${profile.age}, z_dziecmi=${profile.withChildren}, godziny="${formState.startTime}-${formState.endTime}", budżet="${budgetStr}", zainteresowania="${interestsStr}", transport=${profile.transportMode}, ma_bilet=${profile.hasTransitPass}, znizka_pct=${profile.transitDiscountPct}, bez_przesiadek=${profile.avoidTransfers}, bez_barier=${profile.accessibilityNeeded}, pod_dachem=${profile.indoorOnly}. Gdy użytkownik prosi o kliknięcie „Zaplanuj swój dzień”, uruchomienie planowania lub przejście do mapy, wywołaj submit_notepad. Jeżeli użytkownik dyktuje preferencje, uzupełnij notes. Prośbę o coś blisko, dalej lub promień w kilometrach zachowaj w polu interests. ${guidance}`;
-  }, [activePlan, formState, language, profile, screen]);
+  }, [activePlan, activeTab, formState, language, profile, screen]);
 
   const buildGeneratePayload = useCallback((): PlanGenerateRequest => {
     const origin = profile.originDistrict.trim() || DEFAULT_ORIGIN_DISTRICT;
@@ -306,6 +379,7 @@ function DeskApplicationContent() {
     setVoiceFilledBanner(false);
     setHighlightedFields(new Set());
     setExcludedEventIds([]);
+    setExcludedRainEventIds([]);
 
     try {
       const payload = buildGeneratePayload();
@@ -319,6 +393,7 @@ function DeskApplicationContent() {
       }
 
       setActivePlan(plan);
+      setActiveTab(getDefaultTabForPlan(plan));
       setScreen("workspace");
       return "Otworzyłem mapę z gotowym planem dnia.";
     } catch (err: unknown) {
@@ -328,7 +403,7 @@ function DeskApplicationContent() {
       setScreen("api_status");
       return "Nie udało się ułożyć planu dnia. Możesz ponowić próbę.";
     }
-  }, [buildGeneratePayload]);
+  }, [buildGeneratePayload, getDefaultTabForPlan]);
 
   const submitGeneratePlan = useCallback(() => {
     if (planGeneration.current) return planGeneration.current;
@@ -360,6 +435,7 @@ function DeskApplicationContent() {
     onEventsFound: handleVoiceEventsFound,
     onFocusEvent: handleVoiceFocusEvent,
     onLanguageChange: setLanguage,
+    onSwitchPlanTab: handleSwitchPlanTab,
   });
 
   const handleModifyPlan = useCallback(
@@ -375,6 +451,22 @@ function DeskApplicationContent() {
       if (!activePlan) {
         return false;
       }
+
+      const modKeys = Object.keys(mods).filter(
+        (key) => mods[key as keyof QuickModifyPayload] !== undefined
+      );
+      const isPureIndoorSwitch =
+        modKeys.length === 1 && mods.indoor_only === true;
+      const instructionTabSwitch =
+        modKeys.length === 1 && mods.instruction
+          ? detectPlanTabSwitchCommand(mods.instruction)
+          : null;
+      const tabSwitchTarget = isPureIndoorSwitch ? "B" : instructionTabSwitch;
+      if (tabSwitchTarget) {
+        handleSwitchPlanTab(tabSwitchTarget);
+        return true;
+      }
+
       setIsModifying(true);
       setModificationNotice(null);
 
@@ -397,6 +489,9 @@ function DeskApplicationContent() {
         }
 
         setActivePlan(updated);
+        if (activeTab === "B" && (!updated.rain_plan || updated.rain_plan.items.length === 0)) {
+          setActiveTab("A");
+        }
         return true;
       } catch (err: unknown) {
         const msg =
@@ -409,6 +504,8 @@ function DeskApplicationContent() {
     },
     [
       activePlan,
+      activeTab,
+      handleSwitchPlanTab,
       setLanguage,
       t.emptyPlanDescription,
       t.errorBackendDescription,
@@ -418,16 +515,29 @@ function DeskApplicationContent() {
 
   const handleReplaceSingleStop = useCallback(
     (order: number, currentEventId: string) => {
+      if (activeTab === "B") {
+        const nextRainExcluded = Array.from(
+          new Set([...excludedRainEventIds, currentEventId])
+        );
+        setExcludedRainEventIds(nextRainExcluded);
+        void handleModifyPlan({
+          remove_item_order: order,
+          target_variant: "B",
+          exclude_event_ids: nextRainExcluded,
+        });
+        return;
+      }
       const nextExcluded = Array.from(
         new Set([...excludedEventIds, currentEventId])
       );
       setExcludedEventIds(nextExcluded);
       void handleModifyPlan({
         remove_item_order: order,
+        target_variant: "A",
         exclude_event_ids: nextExcluded,
       });
     },
-    [excludedEventIds, handleModifyPlan]
+    [activeTab, excludedEventIds, excludedRainEventIds, handleModifyPlan]
   );
 
   const handleRejectWholePlan = useCallback(() => {
@@ -496,6 +606,9 @@ function DeskApplicationContent() {
       {screen === "workspace" && activePlan && (
         <MainDeskView
           plan={activePlan}
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          onUnavailablePlanBClick={handleUnavailablePlanBClick}
           searchedEvents={searchedEvents}
           focusedEventId={focusedEventId}
           onClearFocusedEvent={() => setFocusedEventId(null)}

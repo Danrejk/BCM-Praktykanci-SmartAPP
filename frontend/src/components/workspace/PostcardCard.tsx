@@ -4,7 +4,6 @@ import {
   Building2,
   Clock,
   MapPin,
-  Paperclip,
   Trees,
 } from "lucide-react";
 import { useUiPreferences } from "../../context/UiPreferencesContext";
@@ -27,19 +26,17 @@ export interface PostcardCardProps {
   isHiddenForModal?: boolean;
   onSelect: (originRect?: DOMRect | null) => void;
   onReplaceItem: () => void;
-  onToggleRainBackup: () => void;
+  onToggleRainBackup?: () => void;
 }
 
 export function PostcardCard({
   item,
   displayedEvent,
-  isUsingRainBackup,
   isSelected,
   isModifying,
   isHiddenForModal = false,
   onSelect,
   onReplaceItem,
-  onToggleRainBackup,
 }: PostcardCardProps) {
   const { t, highContrast } = useUiPreferences();
   const cardRef = useRef<HTMLElement>(null);
@@ -71,18 +68,6 @@ export function PostcardCard({
       : displayedEvent.is_indoor === false
         ? t.cardOutdoorTag
         : t.noData;
-
-  const rainClipAriaLabel = item.backup_indoor_event
-    ? isUsingRainBackup
-      ? `${t.cardRainBackupActive} (${item.event.title})`
-      : `${t.cardRainBackupClip}: ${item.backup_indoor_event.title}`
-    : "";
-
-  const rainClipTitle = item.backup_indoor_event
-    ? isUsingRainBackup
-      ? item.event.title
-      : item.backup_indoor_event.title
-    : "";
 
   return (
     <article
@@ -144,35 +129,6 @@ export function PostcardCard({
             <span>{t.a11yStepFreeShort}: {stepFreeDisplay}</span>
           </div>
         </div>
-
-        {item.backup_indoor_event && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleRainBackup();
-            }}
-            aria-pressed={isUsingRainBackup}
-            aria-label={rainClipAriaLabel}
-            title={rainClipTitle}
-            className={`mt-2 inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm border px-1.5 py-0.5 text-left text-xs font-semibold leading-snug transition-colors ${
-              isUsingRainBackup
-                ? highContrast
-                  ? "bg-amber-300 text-black border-black"
-                  : "bg-sky-900 text-white border-sky-950"
-                : highContrast
-                  ? "bg-slate-100 text-black border-black hover:bg-slate-200"
-                  : "bg-[#edf3f7] text-[#1d3b53] border-[#b7cad8] hover:bg-[#dfeaf2]"
-            }`}
-          >
-            <Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>
-              {isUsingRainBackup
-                ? t.cardRainBackupActiveShort
-                : t.cardRainBackupShort}
-            </span>
-          </button>
-        )}
       </div>
 
       <div className="flex min-w-0 flex-col gap-1.5 pl-2.5">

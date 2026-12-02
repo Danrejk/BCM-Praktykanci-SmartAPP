@@ -15,6 +15,7 @@ from app.schemas import (
     PlanGenerateRequest,
     PlanItem,
     PlanModifiers,
+    RainPlanUnavailableReason,
     ReturnLeg,
     TransitLeg,
     TransportMode,
@@ -241,11 +242,17 @@ async def reroute_plan(request: PlanGenerateRequest, plan: DayPlanResponse) -> D
     total = None if plan.has_unknown_prices else known_total
     summary = build_voice_summary(items, plan.weather, total, plan.has_unknown_prices,
                                   request.user_mode, known_total, return_leg, transport_cost_pln=transport_cost)
+    updated_rain_plan = (
+        await reroute_plan(request.model_copy(update={"indoor_only": True}), plan.rain_plan)
+        if plan.rain_plan is not None
+        else None
+    )
     return plan.model_copy(update={
         "origin_district": origin_name, "origin_lat": origin[0], "origin_lng": origin[1],
         "items": items, "return_leg": return_leg, "transport_cost_pln": transport_cost,
         "known_cost_sum_pln": known_total, "total_cost_pln": total,
         "max_budget": request.max_budget,
+        "rain_plan": updated_rain_plan,
         "start_time": request.start_time, "end_time": request.end_time,
         "transport_advisory": advisory, "suggested_mode": suggested,
         "modification_applied": True, "voice_summary": f"Nowy start: {origin_name}. {summary}",
@@ -339,13 +346,48 @@ async def change_plan_transport(
 
     distance = sum(leg.distance_km for leg in legs) + return_leg.distance_km
     advisory, suggested = _compute_advisory(mode, plan.weather, senior, request.accessibility_needed, distance)
-    summary = build_voice_summary(
-        items, plan.weather, plan.total_cost_pln, plan.has_unknown_prices,
-        request.user_mode, plan.known_cost_sum_pln, return_leg,
+    event_cost_sum = max(0.0, round(plan.known_cost_sum_pln - plan.transport_cost_pln, 2))
+    transport_cost = _estimate_transport_cost(
+        mode, items, origin, request.age, request.has_transit_pass, request.transit_discount_pct,
     )
+    known_total = round(event_cost_sum + transport_cost, 2)
+    total = None if plan.has_unknown_prices else known_total
+    summary = build_voice_summary(
+        items, plan.weather, total, plan.has_unknown_prices,
+        request.user_mode, known_total, return_leg, transport_cost_pln=transport_cost,
+    )
+    updated_rain_plan = plan.rain_plan
+    updated_rain_reason = plan.rain_plan_unavailable_reason
+    if plan.rain_plan is not None and not preview:
+        rain_req = request.model_copy(update={"indoor_only": True, "transport_mode": mode})
+        rain_changed = await change_plan_transport(rain_req, plan.rain_plan, mode, preview=False)
+        if isinstance(rain_changed, DayPlanResponse):
+            updated_rain_plan = rain_changed
+            updated_rain_reason = None
+        else:
+            rebuilt_rain = await build_plan(
+                plan.rain_plan.plan_id,
+                rain_req,
+                PlanModifiers(),
+                [],
+                include_rain_plan=False,
+                preloaded_weather=plan.weather,
+                preloaded_origin=(plan.origin_district, (plan.origin_lat, plan.origin_lng)),
+            )
+            if rebuilt_rain.items:
+                updated_rain_plan = rebuilt_rain
+                updated_rain_reason = None
+            else:
+                updated_rain_plan = None
+                updated_rain_reason = "no_indoor_alternatives"
     prefix = f"Wariant podróży {mode_description}." if preview else f"Przeliczyłem wszystkie odcinki {mode_description}."
     return plan.model_copy(update={
         "items": items, "return_leg": return_leg,
+        "transport_cost_pln": transport_cost,
+        "known_cost_sum_pln": known_total,
+        "total_cost_pln": total,
+        "rain_plan": updated_rain_plan,
+        "rain_plan_unavailable_reason": updated_rain_reason,
         "transport_mode": mode, "transport_advisory": advisory, "suggested_mode": suggested,
         "modification_applied": not preview, "voice_summary": f"{prefix} {summary}",
     })
@@ -423,14 +465,22 @@ async def build_plan(
     request: PlanGenerateRequest,
     modifiers: PlanModifiers,
     excluded_event_ids: list[str],
+    *,
+    include_rain_plan: bool = True,
+    preloaded_weather: WeatherSummary | None = None,
+    preloaded_origin: tuple[str, tuple[float, float]] | None = None,
 ) -> DayPlanResponse:
     catalog.validate_nonnegative(request.max_budget, "Budżet")
     catalog.validate_nonnegative(modifiers.max_distance_km, "Maksymalna odległość")
     lower, upper = catalog.local_window(request.date, request.start_time, request.end_time)
-    origin_name, origin = await resolve_plan_origin(request)
+    origin_name, origin = preloaded_origin if preloaded_origin is not None else await resolve_plan_origin(request)
 
     day = lower.date().isoformat()
-    weather = await get_weather_for_window(day, request.start_time, request.end_time)
+    weather = (
+        preloaded_weather
+        if preloaded_weather is not None
+        else await get_weather_for_window(day, request.start_time, request.end_time)
+    )
     transport_mode: TransportMode = request.transport_mode or "transit"
     max_leg_minutes = 25 if modifiers.closer else None
     if not modifiers.closer and modifiers.max_distance_km is not None:
@@ -905,6 +955,26 @@ async def build_plan(
             f"Nie znalazłem propozycji w promieniu {modifiers.max_distance_km:g} km"
             f"{travel_limit} dla tych godzin i filtrów."
         )
+    rain_plan: DayPlanResponse | None = None
+    rain_plan_unavailable_reason: RainPlanUnavailableReason | None = None
+    if include_rain_plan and items:
+        if request.indoor_only or all(item.event.is_indoor is True for item in items):
+            rain_plan_unavailable_reason = "already_indoor"
+        else:
+            candidate_rain_plan = await build_plan(
+                f"{plan_id}:rain",
+                request.model_copy(update={"indoor_only": True}),
+                modifiers,
+                excluded_event_ids,
+                include_rain_plan=False,
+                preloaded_weather=weather,
+                preloaded_origin=(origin_name, origin),
+            )
+            if candidate_rain_plan.items:
+                rain_plan = candidate_rain_plan
+            else:
+                rain_plan_unavailable_reason = "no_indoor_alternatives"
+
     return DayPlanResponse(
         plan_id=plan_id,
         origin_district=origin_name,
@@ -924,5 +994,7 @@ async def build_plan(
         weather=weather,
         items=items,
         return_leg=return_leg,
+        rain_plan=rain_plan,
+        rain_plan_unavailable_reason=rain_plan_unavailable_reason,
         voice_summary=summary,
     )

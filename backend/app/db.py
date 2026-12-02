@@ -23,6 +23,7 @@ class PlanState(BaseModel):
     modifiers: PlanModifiers = Field(default_factory=PlanModifiers)
     excluded_event_ids: list[str] = Field(default_factory=list)
     pending_place_addition: PlaceAddition | None = None
+    excluded_rain_event_ids: list[str] = Field(default_factory=list)
     revision: int = 0
 
 
@@ -215,13 +216,16 @@ def refresh_plan_images(plan: DayPlanResponse) -> DayPlanResponse:
         image = by_id.get((event.id, event.source_url)) or by_url.get(event.source_url)
         return event.model_copy(update={"image_url": image}) if image and image != event.image_url else event
 
-    return plan.model_copy(update={"items": [
+    refreshed = plan.model_copy(update={"items": [
         item.model_copy(update={
             "event": apply_image(item.event),
             "backup_indoor_event": apply_image(item.backup_indoor_event) if item.backup_indoor_event else None,
         })
         for item in plan.items
     ]})
+    if refreshed.rain_plan is not None:
+        refreshed = refreshed.model_copy(update={"rain_plan": refresh_plan_images(refreshed.rain_plan)})
+    return refreshed
 
 
 def get_event(event_id: str) -> Event | None:

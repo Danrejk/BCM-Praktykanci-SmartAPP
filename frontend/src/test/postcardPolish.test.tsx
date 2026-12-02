@@ -340,11 +340,10 @@ it("registers the MapLibre worker URL and feeds detailed route segments to the G
     type: "FeatureCollection",
     features: [
       expect.objectContaining({
-        geometry: {
-          type: "LineString",
-          coordinates: [[plan.origin_lng, plan.origin_lat], [backup.lng, backup.lat]],
-        },
-        properties: expect.objectContaining({ dashKind: "dashed" }),
+        properties: expect.objectContaining({ dashKind: "dotted", title: "Pieszo" }),
+      }),
+      expect.objectContaining({
+        properties: expect.objectContaining({ dashKind: "solid", title: "Tramwaj 6" }),
       }),
       expect.objectContaining({
         geometry: {

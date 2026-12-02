@@ -16,6 +16,9 @@ import { PlanNotepadButton } from "./PlanNotepadButton";
 
 export interface MainDeskViewProps {
   plan: DayPlanResponse;
+  activeTab: PlanTabVariant;
+  onSelectTab: (tab: PlanTabVariant) => void;
+  onUnavailablePlanBClick: () => void;
   searchedEvents: Event[];
   focusedEventId: string | null;
   onClearFocusedEvent: () => void;
@@ -41,6 +44,9 @@ export interface MainDeskViewProps {
 
 export function MainDeskView({
   plan,
+  activeTab,
+  onSelectTab,
+  onUnavailablePlanBClick,
   searchedEvents,
   focusedEventId,
   onClearFocusedEvent,
@@ -64,57 +70,33 @@ export function MainDeskView({
   onStopVoice,
 }: MainDeskViewProps) {
   const { highContrast } = useUiPreferences();
-  const [activeTab, setActiveTab] = useState<PlanTabVariant>("A");
-  const [manualBackupOrders, setManualBackupOrders] = useState<
-    ReadonlySet<number>
-  >(new Set());
   const [selectedOrder, setSelectedOrder] = useState<number | null>(null);
   const [modalOriginRect, setModalOriginRect] = useState<DOMRect | null>(null);
   const [standaloneFocusedEvent, setStandaloneFocusedEvent] =
     useState<Event | null>(null);
 
-  // Reset per-card overrides when a brand-new plan arrives
+  const hasRainPlan = Boolean(plan.rain_plan && plan.rain_plan.items.length > 0);
+  const effectiveTab: PlanTabVariant = activeTab === "B" && hasRainPlan ? "B" : "A";
+  const displayedPlan =
+    effectiveTab === "B" && plan.rain_plan ? plan.rain_plan : plan;
+
+  // Reset open detail card when a brand-new plan arrives or active tab switches
   useEffect(() => {
-    setManualBackupOrders(new Set());
     setSelectedOrder(null);
     setModalOriginRect(null);
     setStandaloneFocusedEvent(null);
-  }, [plan.plan_id]);
+  }, [plan.plan_id, effectiveTab]);
 
   const resolvedStops: ResolvedPlanStop[] = useMemo(
     () =>
-      plan.items.map((item) => {
-        const hasBackup = item.backup_indoor_event !== null;
-        const defaultUseBackup =
-          activeTab === "B" && hasBackup && item.event.is_indoor !== true;
-        const toggled = manualBackupOrders.has(item.order);
-        const isUsingRainBackup = hasBackup
-          ? toggled
-            ? !defaultUseBackup
-            : defaultUseBackup
-          : false;
-
-        const displayedEvent =
-          isUsingRainBackup && item.backup_indoor_event
-            ? item.backup_indoor_event
-            : item.event;
-
-        return {
-          item: isUsingRainBackup && item.backup_return_leg ? {
-            ...item,
-            scheduled_start: displayedEvent.start_time.slice(11, 16),
-            scheduled_end_est: item.backup_return_leg.departure_time,
-          } : item,
-          displayedEvent,
-          isUsingRainBackup,
-        };
-      }),
-    [plan.items, activeTab, manualBackupOrders]
+      displayedPlan.items.map((item) => ({
+        item,
+        displayedEvent: item.event,
+        isUsingRainBackup: effectiveTab === "B",
+      })),
+    [displayedPlan.items, effectiveTab]
   );
-  const lastStop = resolvedStops.at(-1);
-  const returnLeg = lastStop?.isUsingRainBackup
-    ? lastStop.item.backup_return_leg
-    : plan.return_leg;
+  const returnLeg = displayedPlan.return_leg;
 
   // Handle voice agent `focus_on_event(event_id)` -> select stop & open detail card on map
   useEffect(() => {
@@ -136,29 +118,20 @@ export function MainDeskView({
       (item) => item.event.id === focusedEventId
     );
     if (primaryMatch) {
+      onSelectTab("A");
       setStandaloneFocusedEvent(null);
       setSelectedOrder(primaryMatch.order);
       onClearFocusedEvent();
       return;
     }
 
-    const backupMatch = plan.items.find(
-      (item) => item.backup_indoor_event?.id === focusedEventId
+    const rainMatch = plan.rain_plan?.items.find(
+      (item) => item.event.id === focusedEventId
     );
-    if (backupMatch) {
+    if (rainMatch) {
+      onSelectTab("B");
       setStandaloneFocusedEvent(null);
-      setManualBackupOrders((prev) => {
-        const next = new Set(prev);
-        const defaultUseBackup =
-          activeTab === "B" && backupMatch.event.is_indoor !== true;
-        if (!defaultUseBackup) {
-          next.add(backupMatch.order);
-        } else {
-          next.delete(backupMatch.order);
-        }
-        return next;
-      });
-      setSelectedOrder(backupMatch.order);
+      setSelectedOrder(rainMatch.order);
       onClearFocusedEvent();
       return;
     }
@@ -173,8 +146,9 @@ export function MainDeskView({
     focusedEventId,
     resolvedStops,
     plan.items,
+    plan.rain_plan,
     searchedEvents,
-    activeTab,
+    onSelectTab,
     onClearFocusedEvent,
   ]);
 
@@ -201,26 +175,16 @@ export function MainDeskView({
     return null;
   }, [standaloneFocusedEvent, selectedOrder, resolvedStops]);
 
-  const handleToggleStopBackup = (order: number) => {
-    setManualBackupOrders((prev) => {
-      const next = new Set(prev);
-      if (next.has(order)) {
-        next.delete(order);
-      } else {
-        next.add(order);
-      }
-      return next;
-    });
-  };
-
   return (
     <main className="desk-workspace">
       <PostcardColumn
-        plan={plan}
+        plan={displayedPlan}
         resolvedStops={resolvedStops}
         returnLeg={returnLeg}
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        activeTab={effectiveTab}
+        hasRainPlan={hasRainPlan}
+        onSelectTab={onSelectTab}
+        onUnavailablePlanBClick={onUnavailablePlanBClick}
         selectedOrder={selectedOrder}
         onSelectStop={(order, originRect) => {
           setStandaloneFocusedEvent(null);
@@ -228,9 +192,7 @@ export function MainDeskView({
           setSelectedOrder(order);
         }}
         onReplaceStop={onReplaceStop}
-        onToggleStopBackup={handleToggleStopBackup}
         onRequestAnotherPlan={onRequestAnotherPlan}
-        onRequestFullIndoorPlan={() => onModifyPlan({ indoor_only: true })}
         isModifying={isModifying}
       />
 
@@ -275,10 +237,10 @@ export function MainDeskView({
           )}
 
           <DeskMap
-            plan={plan}
+            plan={displayedPlan}
             resolvedStops={resolvedStops}
             returnLeg={returnLeg}
-            activeTab={activeTab}
+            activeTab={effectiveTab}
             selectedOrder={selectedOrder}
             onSelectStop={(order) => {
               setStandaloneFocusedEvent(null);
@@ -297,11 +259,6 @@ export function MainDeskView({
                 setSelectedOrder(null);
                 setModalOriginRect(null);
                 setStandaloneFocusedEvent(null);
-              }}
-              onToggleRainBackup={() => {
-                if (selectedStop.item.order > 0) {
-                  handleToggleStopBackup(selectedStop.item.order);
-                }
               }}
             />
           )}
