@@ -22,6 +22,37 @@ def example_event(event_id, start, end=None, price=None):
     )
 
 
+def test_plan_date_changes_even_when_the_selected_day_has_no_events(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "events.db")
+
+    async def weather(*args):
+        return WeatherSummary(will_rain=False, description="Pogodnie.")
+
+    monkeypatch.setattr(planner, "get_weather_for_window", weather)
+    with TestClient(app) as client:
+        db.upsert_events([example_event("first-day", "13:00", "14:00", 0).model_copy(update={"is_indoor": True})])
+        initial = client.post("/api/plan", json={
+            "date": DAY, "origin_district": "Wrzeszcz", "start_time": "12:00",
+            "end_time": "16:00", "transport_mode": "walk", "interests": "tylko wydarzenia",
+        })
+        assert initial.status_code == 200
+        plan = initial.json()
+        assert plan["items"]
+
+        payload = {"plan_id": plan["plan_id"], "date": "2026-12-11"}
+        preview = client.post("/api/plan/modify", json={**payload, "preview": True}).json()
+        assert preview["date"] == payload["date"] and not preview["modification_applied"]
+        assert client.get(f"/api/plan/{plan['plan_id']}").json()["date"] == DAY
+
+        updated = client.post("/api/plan/modify", json=payload).json()
+        assert updated["date"] == payload["date"]
+        assert updated["modification_applied"] is True
+        assert updated["items"] == []
+        assert updated["return_leg"] is None
+        assert "Nie ma propozycji" in updated["voice_summary"]
+        assert client.get(f"/api/plan/{plan['plan_id']}").json() == updated
+
+
 @pytest.mark.parametrize(("command", "removed", "remaining"), [
     ("Usuń pierwszy punkt", 1, ["second", "third"]),
     ("Usuń drugi punkt", 2, ["first", "third"]),

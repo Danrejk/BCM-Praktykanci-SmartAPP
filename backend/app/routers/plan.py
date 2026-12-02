@@ -588,16 +588,11 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
             )
         return response.model_copy(update={"modification_applied": False, "voice_summary": summary})
     if date_changed:
-        if not response.items:
-            return state.response.model_copy(update={
-                "modification_applied": False,
-                "voice_summary": (
-                    f"Na {response.date} nie ma propozycji w tych godzinach i z tymi filtrami. "
-                    "Zostawiam obecny plan."
-                ),
-            })
         response = response.model_copy(update={
-            "voice_summary": f"Plan na {response.date}. {response.voice_summary}",
+            "voice_summary": (
+                f"Plan na {response.date}. {response.voice_summary}" if response.items else
+                f"Ustawiłem datę {response.date}. Nie ma propozycji w tych godzinach i z tymi filtrami."
+            ),
         })
     elif different_plan and not response.items:
         # Cycle back to previous suggestions, keeping the visible plan excluded.
@@ -615,7 +610,9 @@ async def modify_plan(request: PlanModifyRequest) -> DayPlanResponse:
                     "Zostawiam obecny plan."
                 ),
             })
-    if not response.items and (state.response.items or asks_for_place or asks_for_events or "max_distance_km" in changes):
+    if not date_changed and not response.items and (
+        state.response.items or asks_for_place or asks_for_events or "max_distance_km" in changes
+    ):
         return state.response.model_copy(update={
             "modification_applied": False,
             "voice_summary": f"{response.voice_summary} Zostawiam obecny plan.",

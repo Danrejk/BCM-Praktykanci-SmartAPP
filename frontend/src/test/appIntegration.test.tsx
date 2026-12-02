@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DayPlanResponse, ReturnLeg } from "../types/api";
-import { getWarsawTodayIso } from "../utils/dateUtils";
+import { addDaysIso, getWarsawTodayIso, nextWeekdayIso } from "../utils/dateUtils";
 
 interface CapturedConversationConfig {
   onConnect?: () => void;
@@ -433,6 +433,76 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     });
   });
 
+  it("uses the spoken day for the date field, quick choice, and submitted plan", async () => {
+    const plan = createSamplePlanResponse();
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") {
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json(plan);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    const today = getWarsawTodayIso();
+    const saturday = nextWeekdayIso(today, 6);
+    render(<App />);
+
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message: "Zmień mi datę na sobotę." });
+      expect(await latestConversationConfig?.clientTools?.modify_day_plan({
+        date: today, instruction: "Zmień datę na dziś", max_budget: 40, start_time: "19:00",
+      })).toBe(`Ustawiłem w notesie datę ${saturday}.`);
+    });
+    expect(screen.getByRole("button", { name: "Sobota" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("textbox", { name: "Dzień planu" })).toHaveValue(saturday.split("-").reverse().join("."));
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await screen.findByText(plan.items[0].event.title);
+    expect(requests).toEqual([expect.objectContaining({ date: saturday, start_time: "12:00", max_budget: 100 })]);
+  });
+
+  it.each([false, true])("moves an active plan once to the spoken date (empty: %s)", async (empty) => {
+    const today = getWarsawTodayIso();
+    const tomorrow = addDaysIso(today, 1);
+    const plan = { ...createSamplePlanResponse(), date: today };
+    const updated = {
+      ...plan, date: tomorrow, modification_applied: true,
+      voice_summary: empty ? "Ustawiłem jutro. Brak propozycji." : "Przeniosłem plan na jutro.",
+      items: empty ? [] : [{ ...plan.items[0], event: { ...plan.items[0].event, title: "Jutrzejsza propozycja" } }],
+    };
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("/api/weather")) return Response.json(plan.weather);
+      if (url === "/api/plan") return Response.json(plan);
+      if (url === "/api/plan/modify") {
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json(updated);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Zaplanuj swój dzień/i }));
+    await screen.findByText(plan.items[0].event.title);
+    const message = "Przenieś plan na jutro.";
+    await act(async () => {
+      latestConversationConfig?.onMessage?.({ source: "user", message });
+      const tools = latestConversationConfig!.clientTools!;
+      expect(await tools.search_events({ date: today })).toBe(updated.voice_summary);
+      expect(await tools.modify_day_plan({ date: today, different_plan: true })).toBe(updated.voice_summary);
+    });
+    expect(requests).toEqual([{ plan_id: plan.plan_id, date: tomorrow, user_utterance: message }]);
+    expect(screen.queryByText(plan.items[0].event.title)).not.toBeInTheDocument();
+    if (empty) {
+      expect(screen.getByRole("alert")).toHaveTextContent(updated.voice_summary);
+    } else {
+      expect(await screen.findByText("Jutrzejsza propozycja")).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("button", { name: /Wróć do biurka startowego i notesu/i }));
+    expect(screen.getByRole("button", { name: "Jutro" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it.each([false, true])("submits a clean notepad after a spoken reset (same turn: %s)", async (sameTurn) => {
     const plan = createSamplePlanResponse();
     const requests: Record<string, unknown>[] = [];
@@ -453,7 +523,7 @@ describe("SmartApp Gdańsk na dziś — Full Desk UI Integration", () => {
     };
     await act(async () => {
       latestConversationConfig?.onMessage?.({
-        source: "user", message: "W sobotę wieczorem mam ochotę na mecz.",
+        source: "user", message: "9 stycznia 2027 wieczorem mam ochotę na mecz.",
       });
       await latestConversationConfig?.clientTools?.build_day_plan(previous);
     });

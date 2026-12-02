@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useConversation } from "@elevenlabs/react";
 import type {
   ConversationTokenResponse,
@@ -14,6 +15,7 @@ import type {
 } from "../types/api";
 
 import type { UiLanguage } from "../i18n/translations";
+import { parseSpokenPlanDate } from "../utils/dateUtils";
 import { stripAccents } from "../utils/gdanskDistricts";
 import { detectPlanTabSwitchCommand } from "../utils/planTabCommand";
 import { readSpokenAge } from "../utils/spokenAge";
@@ -125,6 +127,12 @@ function normalizeBoolParam(raw: unknown): boolean | undefined {
   return undefined;
 }
 
+function dateFromTool(utterance: string, value: unknown, instruction = ""): string | undefined {
+  return parseSpokenPlanDate(utterance) ??
+    (typeof value === "string" ? parseSpokenPlanDate(value, undefined, true) : undefined) ??
+    parseSpokenPlanDate(instruction);
+}
+
 function isNotepadResetCommand(message: string): boolean {
   const phrase = stripAccents(message.toLowerCase());
   const command = /\b(?:z?resetuj|wyczysc|wyzeruj|skasuj|usun)\s+(?:(?:mi|moje|obecne|te|wszystkie)\s+)*(?:filtr\w*|kryteri\w*|wybor\w*|notes\w*)\b|\b(?:clear|reset)\s+(?:(?:my|all|the)\s+)*(?:filters|notepad|choices)\b/g;
@@ -204,6 +212,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
   const stopRemovalRef = useRef<{ planId: string; result: Promise<string> } | null>(null);
   const notepadSubmissionRef = useRef<Promise<string> | null>(null);
   const notepadResetResultRef = useRef<string | null>(null);
+  const dateChangeRef = useRef<{ date: string; result: Promise<string> } | null>(null);
   const lastContextSentRef = useRef<string>("");
   const pushToTalkRef = useRef<boolean>(pushToTalk);
 
@@ -280,6 +289,70 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
     return notepadResetResultRef.current;
   }, [pushAction, pushDebug]);
 
+  const submitPlanModification = useCallback(async (
+    planId: string, changes: Record<string, unknown>, failureMessage = "Nie udało się potwierdzić zmiany planu.",
+  ): Promise<string> => {
+    try {
+      const res = await fetch(`${apiBaseUrl}/api/plan/modify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan_id: planId, ...changes }),
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        const result = typeof error?.detail === "string" ? error.detail : "Nie udało się zmodyfikować bieżącego planu.";
+        pushDebug("error", `modify_day_plan HTTP ${res.status}`, result);
+        return result;
+      }
+      const plan: DayPlanResponse = await res.json();
+      lastPlanIdRef.current = plan.plan_id;
+      optionsRef.current.onPlanUpdated?.(plan);
+      pushAction("modify_day_plan", plan.modification_applied === false ? "Zachowano obecny plan" : `Zmieniono plan (${plan.items.length} pkt)`);
+      pushDebug("tool_result", "modify_day_plan", { plan_id: plan.plan_id, items: plan.items.length, voice_summary: plan.voice_summary });
+      return plan.voice_summary;
+    } catch (error) {
+      pushDebug("error", "modify_day_plan", error);
+      return failureMessage;
+    }
+  }, [apiBaseUrl, pushAction, pushDebug]);
+
+  const changeDateFromMessage = useCallback((message: string) => {
+    const date = parseSpokenPlanDate(message, undefined, true);
+    if (!date) return null;
+    if (dateChangeRef.current?.date === date) return dateChangeRef.current.result;
+
+    let result: Promise<string>;
+    if (optionsRef.current.interactionStage === "notepad") {
+      const update = optionsRef.current.onNotepadDraftUpdated;
+      if (!update) return null;
+      flushSync(() => update({ date }));
+      const summary = `Ustawiłem w notesie datę ${date}.`;
+      pushAction("modify_day_plan", summary);
+      result = Promise.resolve(summary);
+    } else {
+      const planId = optionsRef.current.activePlanId;
+      if (!planId) return null;
+      setActiveTool("modify_day_plan");
+      result = submitPlanModification(planId, { date, user_utterance: message }, "Nie udało się potwierdzić zmiany daty planu.")
+        .finally(() => setActiveTool(null));
+    }
+    dateChangeRef.current = { date, result };
+    return result;
+  }, [pushAction, submitPlanModification]);
+
+  const applyNotepadDetailsFromMessage = useCallback((message: string) => {
+    const update = optionsRef.current.onNotepadDraftUpdated;
+    if (!update) return;
+    const date = parseSpokenPlanDate(message);
+    const age = readSpokenAge(message);
+    const interests = isSpokenPlaceRequest(message) ? message : undefined;
+    if (date) {
+      flushSync(() => update({ date, age, interests }));
+    } else if (age !== undefined || interests !== undefined) {
+      update({ age, interests });
+    }
+  }, []);
+
   const conversation = useConversation({
     micMuted,
     onConnect: (props?: { conversationId?: string }) => {
@@ -289,6 +362,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       stopRemovalRef.current = null;
       notepadSubmissionRef.current = null;
       notepadResetResultRef.current = null;
+      dateChangeRef.current = null;
       setConversationId(cid);
       lastContextSentRef.current = "";
       const initialMuted = pushToTalkRef.current;
@@ -365,6 +439,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         stopRemovalRef.current = null;
         notepadSubmissionRef.current = null;
         notepadResetResultRef.current = null;
+        dateChangeRef.current = null;
         const requestedLang = detectUiLanguageCommand(payload.message);
         if (requestedLang) {
           optionsRef.current.onLanguageChange?.(requestedLang);
@@ -374,16 +449,12 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           );
         }
         if (optionsRef.current.interactionStage === "notepad") {
-          if (!resetNotepadFromMessage()) {
-            const age = readSpokenAge(payload.message);
-            const interests = isSpokenPlaceRequest(payload.message)
-              ? payload.message
-              : undefined;
-            if (age !== undefined || interests) {
-              optionsRef.current.onNotepadDraftUpdated?.({ age, interests });
-            }
+          if (!resetNotepadFromMessage() && !changeDateFromMessage(payload.message)) {
+            applyNotepadDetailsFromMessage(payload.message);
           }
           submitNotepadFromMessage(payload.message);
+        } else {
+          reportSpokenPlanDate(payload.message);
         }
       }
       setTranscript((prev) => [
@@ -415,6 +486,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         }
         const resetResult = resetNotepadFromMessage();
         if (resetResult) return resetResult;
+        const dateChange = changeDateFromMessage(lastUserMessageRef.current);
+        if (dateChange) return dateChange;
         setActiveTool("search_events");
         pushDebug("tool_call", "search_events", params);
         try {
@@ -422,10 +495,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.district === "string"
               ? params.district.trim() || undefined
               : undefined;
-          const date =
-            typeof params.date === "string"
-              ? params.date.trim() || undefined
-              : undefined;
+          const date = dateFromTool(lastUserMessageRef.current, params.date);
           const startTime = normalizeTimeParam(params.start_time);
           const endTime = normalizeTimeParam(params.end_time);
           const maxBudget = normalizeNumberParam(params.max_budget);
@@ -551,6 +621,8 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         if (notepadSubmissionRef.current) return notepadSubmissionRef.current;
         const resetResult = resetNotepadFromMessage();
         if (resetResult) return resetResult;
+        const dateChange = changeDateFromMessage(lastUserMessageRef.current);
+        if (dateChange) return dateChange;
         setActiveTool("build_day_plan");
         pushDebug("tool_call", "build_day_plan", params);
         try {
@@ -558,10 +630,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             typeof params.origin_district === "string"
               ? params.origin_district.trim()
               : "";
-          const date =
-            typeof params.date === "string"
-              ? params.date.trim() || undefined
-              : undefined;
+          const date = dateFromTool(lastUserMessageRef.current, params.date);
           const startTime = normalizeTimeParam(params.start_time);
           const endTime = normalizeTimeParam(params.end_time);
           const maxBudget = normalizeNumberParam(params.max_budget);
@@ -606,7 +675,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               origin_district: originDistrict,
-              date: typeof params.date === "string" ? params.date : undefined,
+              date,
               start_time: startTime ?? "12:00",
               end_time: endTime ?? "20:00",
               max_budget: maxBudget,
@@ -644,8 +713,11 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         if (notepadSubmissionRef.current && isNotepadSubmitCommand(lastUserMessageRef.current)) {
           return notepadSubmissionRef.current;
         }
-        const resetResult = resetNotepadFromMessage(typeof params.instruction === "string" ? params.instruction : undefined);
+        const toolInstruction = typeof params.instruction === "string" ? params.instruction.trim() : "";
+        const resetResult = resetNotepadFromMessage(toolInstruction);
         if (resetResult) return resetResult;
+        const dateChange = changeDateFromMessage(lastUserMessageRef.current || toolInstruction);
+        if (dateChange) return dateChange;
         setActiveTool("modify_day_plan");
         pushDebug("tool_call", "modify_day_plan", params);
         try {
@@ -654,10 +726,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           const differentPlan = normalizeBoolParam(params.different_plan);
           const transportMode = (["transit", "walk", "bike", "car"] as const)
             .find((mode) => mode === params.transport_mode);
-          const date =
-            typeof params.date === "string"
-              ? params.date.trim() || undefined
-              : undefined;
+          const date = dateFromTool(lastUserMessageRef.current, params.date, toolInstruction);
           const maxBudget = normalizeNumberParam(params.max_budget);
           const maxDistanceKm = normalizeNumberParam(params.max_distance_km);
           const startTime = normalizeTimeParam(params.start_time);
@@ -677,6 +746,10 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               : undefined;
 
           if (optionsRef.current.interactionStage === "notepad") {
+            const onlyDate = date && (
+              parseSpokenPlanDate(toolInstruction, undefined, true) ||
+              parseSpokenPlanDate(`${toolInstruction} ${date}`, undefined, true)
+            );
             optionsRef.current.onNotepadDraftUpdated?.({
               origin_district: originDistrict,
               date,
@@ -686,7 +759,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
               indoor_only: indoorOnly,
               avoid_transfers: avoidTransfers,
               accessibility_needed: accessibilityNeeded,
-              interests: instruction,
+              interests: onlyDate ? undefined : instruction,
             });
             pushAction("modify_day_plan", "Zaktualizowano pola w notesie");
             const result = "Zaktualizowałem notes. Użyj submit_notepad, jeśli użytkownik poprosi o uruchomienie planowania.";
@@ -707,54 +780,18 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
           const removesStop = /\b(?:usun(?:my|ac)?|wykresl(?:my|ic)?|pomin(?:my|ac)?|remove|delete)\s+(?:\d+\.|[^.!?,])*?\b(?:punkt\w*|przystank\w*|atrakcj\w*|stop|item)\b/.test(stopCommand)
             && !/\b(?:zamien\w*|wymien\w*|zastap\w*|podmien\w*|replace|swap|punkt\w* startow\w*)\b/.test(stopCommand);
 
-          const submitModification = async (changes: Record<string, unknown>): Promise<string> => {
-            try {
-              const res = await fetch(`${apiBaseUrl}/api/plan/modify`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ plan_id: currentPlanId, ...changes }),
-              });
-              if (!res.ok) {
-                const error = await res.json().catch(() => null);
-                const result = typeof error?.detail === "string"
-                  ? error.detail : "Nie udało się zmodyfikować bieżącego planu.";
-                pushDebug("error", `modify_day_plan HTTP ${res.status}`, result);
-                return result;
-              }
-              const updatedPlan: DayPlanResponse = await res.json();
-              lastPlanIdRef.current = updatedPlan.plan_id;
-              optionsRef.current.onPlanUpdated?.(updatedPlan);
-              pushAction(
-                "modify_day_plan",
-                updatedPlan.modification_applied === false
-                  ? "Zachowano obecny plan"
-                  : `Zmieniono plan (${updatedPlan.items.length} pkt)`,
-              );
-              pushDebug("tool_result", "modify_day_plan", {
-                plan_id: updatedPlan.plan_id,
-                items: updatedPlan.items.length,
-                voice_summary: updatedPlan.voice_summary,
-              });
-              return updatedPlan.voice_summary;
-            } catch (error) {
-              pushDebug("error", "modify_day_plan", error);
-              return removesStop
-                ? "Nie udało się potwierdzić usunięcia. Sprawdź aktualny plan na mapie."
-                : "Nie udało się potwierdzić zmiany planu.";
-            }
-          };
           if (removesStop) {
             const variant = optionsRef.current.activePlanVariant ?? "A";
             const pending = stopRemovalRef.current;
             if (pending?.planId === currentPlanId) {
               return await pending.result;
             }
-            const result = submitModification({
+            const result = submitPlanModification(currentPlanId, {
               target_variant: variant,
               remove_item_order: Number.isInteger(removeItemOrder) ? removeItemOrder : undefined,
               instruction: userUtterance || instruction,
               user_utterance: userUtterance || undefined,
-            });
+            }, "Nie udało się potwierdzić usunięcia. Sprawdź aktualny plan na mapie.");
             stopRemovalRef.current = { planId: currentPlanId, result };
             return await result;
           }
@@ -792,7 +829,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
             }
           }
 
-          return await submitModification({
+          return await submitPlanModification(currentPlanId, {
             origin_district: originDistrict,
             date,
             different_plan: differentPlan,
@@ -861,6 +898,14 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       conversation.sendContextualUpdate?.(`Wynik uruchomienia planu głosem: ${result}`);
     }).catch((error: unknown) => pushDebug("error", "submit_notepad (transcript)", error));
   }, [conversation, pushDebug, submitNotepad]);
+
+  const reportSpokenPlanDate = useCallback((message: string) => {
+    const request = changeDateFromMessage(message);
+    if (!request) return;
+    void request.then((result) => {
+      conversation.sendContextualUpdate?.(`Wynik zmiany daty planu: ${result}`);
+    }).catch((error: unknown) => pushDebug("error", "modify_day_plan (date context)", error));
+  }, [changeDateFromMessage, conversation, pushDebug]);
 
   // Keep ElevenLabs agent aware of what is currently on screen
   useEffect(() => {
@@ -1036,6 +1081,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       stopRemovalRef.current = null;
       notepadSubmissionRef.current = null;
       notepadResetResultRef.current = null;
+      dateChangeRef.current = null;
       const requestedLang = detectUiLanguageCommand(cleaned);
       if (requestedLang) {
         optionsRef.current.onLanguageChange?.(requestedLang);
@@ -1045,11 +1091,12 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
         );
       }
       if (optionsRef.current.interactionStage === "notepad") {
-        if (!resetNotepadFromMessage()) {
-          const age = readSpokenAge(cleaned);
-          if (age !== undefined) optionsRef.current.onNotepadDraftUpdated?.({ age });
+        if (!resetNotepadFromMessage() && !changeDateFromMessage(cleaned)) {
+          applyNotepadDetailsFromMessage(cleaned);
         }
         submitNotepadFromMessage(cleaned);
+      } else {
+        reportSpokenPlanDate(cleaned);
       }
       setTranscript((prev) => [
         ...prev,
@@ -1058,7 +1105,7 @@ export function useVoiceAssistant(options: UseVoiceAssistantOptions) {
       pushDebug("sdk", "sendUserMessage (text)", cleaned);
       conversation.sendUserMessage?.(cleaned);
     },
-    [conversation, pushDebug, resetNotepadFromMessage, submitNotepadFromMessage]
+    [applyNotepadDetailsFromMessage, changeDateFromMessage, conversation, pushDebug, reportSpokenPlanDate, resetNotepadFromMessage, submitNotepadFromMessage]
   );
 
   const setMicMuted = useCallback(

@@ -15,6 +15,7 @@ import {
   addDaysIso,
   getWarsawTodayIso,
   nextWeekdayIso,
+  parsePlOrIsoDate,
 } from "../../utils/dateUtils";
 
 export const BUDGET_UNLIMITED_STEP = 210;
@@ -49,25 +50,6 @@ export function formatIsoToPlDate(isoDate: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
   if (!match) return isoDate;
   return `${match[3]}.${match[2]}.${match[1]}`;
-}
-
-export function parsePlOrIsoDate(raw: string): string | null {
-  const trimmed = raw.trim();
-  const plMatch = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(trimmed);
-  if (plMatch) {
-    const [, dd, mm, yyyy] = plMatch;
-    const d = Number(dd);
-    const m = Number(mm);
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return `${yyyy}-${mm}-${dd}`;
-    }
-    return null;
-  }
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-  if (isoMatch) {
-    return trimmed;
-  }
-  return null;
 }
 
 export function parseTimeMinutes(hhmm: string): number | null {

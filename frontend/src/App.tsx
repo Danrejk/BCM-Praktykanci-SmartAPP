@@ -32,7 +32,7 @@ import { useWeather } from "./hooks/useWeather";
 import { fetchDayPlan, generateDayPlan, modifyDayPlan } from "./services/apiClient";
 import { isUiMockEnabled } from "./services/uiMock";
 import type { DayPlanResponse, Event, PlanGenerateRequest } from "./types/api";
-import { getWarsawTodayIso } from "./utils/dateUtils";
+import { getWarsawTodayIso, parsePlOrIsoDate } from "./utils/dateUtils";
 import { DEFAULT_ORIGIN_DISTRICT, stripAccents } from "./utils/gdanskDistricts";
 import { detectPlanTabSwitchCommand } from "./utils/planTabCommand";
 import { detectUiLanguageCommand } from "./utils/uiLanguageCommand";
@@ -215,8 +215,9 @@ function DeskApplicationContent() {
       setFormState((prev) => {
         const next = { ...prev };
 
-        if (draft.date && /^\d{4}-\d{2}-\d{2}$/.test(draft.date.trim())) {
-          next.date = draft.date.trim();
+        const date = draft.date ? parsePlOrIsoDate(draft.date) : null;
+        if (date) {
+          next.date = date;
           updatedKeys.add("date");
         }
 
@@ -331,14 +332,17 @@ function DeskApplicationContent() {
     }
     const isNewPlan = plan.plan_id !== activePlan?.plan_id;
     setActivePlan(plan);
+    if (plan.modification_applied !== false && plan.date !== activePlan?.date) {
+      setFormState((prev) => ({ ...prev, date: plan.date }));
+    }
     if (isNewPlan) {
       setActiveTab(getDefaultTabForPlan(plan));
     } else if (activeTab === "B" && (!plan.rain_plan || plan.rain_plan.items.length === 0)) {
       setActiveTab("A");
     }
-    setModificationNotice(plan.modification_applied === false ? plan.voice_summary : null);
+    setModificationNotice(plan.modification_applied === false || !plan.items.length ? plan.voice_summary : null);
     setScreen("workspace");
-  }, [activePlan?.plan_id, activeTab, getDefaultTabForPlan, t.emptyPlanDescription]);
+  }, [activePlan?.date, activePlan?.plan_id, activeTab, getDefaultTabForPlan, t.emptyPlanDescription]);
 
   const handleVoiceEventsFound = useCallback((events: Event[]) => {
     setSearchedEvents(events);
@@ -513,12 +517,15 @@ function DeskApplicationContent() {
           return false;
         }
 
-        if (!updated.items || updated.items.length === 0) {
+        const dateChanged = updated.date !== activePlan.date;
+        if (updated.items.length === 0 && !dateChanged) {
           setModificationNotice(t.emptyPlanDescription);
           return false;
         }
 
         setActivePlan(updated);
+        if (dateChanged) setFormState((prev) => ({ ...prev, date: updated.date }));
+        if (updated.items.length === 0) setModificationNotice(updated.voice_summary);
         if (activeTab === "B" && (!updated.rain_plan || updated.rain_plan.items.length === 0)) {
           setActiveTab("A");
         }
