@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Przywitaj Gdańsk! (Prezentacja)</title>
+    <link rel="icon" type="image/svg+xml" href="../frontend/public/logo.svg" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css"
+    />
+    <style>
+      :root {
+        --desk-paper: #fcf8ee;
+        --desk-paper-aged: #f3ead6;
+        --desk-ink: #1e232a;
+        --desk-ink-muted: #525866;
+        --desk-accent: #9e2a1c;
+        --desk-stamp: #1d4d73;
+        --desk-brass: #b5842f;
+        --desk-border: #d5c5a5;
+        --shadow-paper: 0 18px 46px rgba(0, 0, 0, 0.72),
+          0 4px 12px rgba(0, 0, 0, 0.45);
+      }
+
+      /* Floor texture from the webapp */
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        background-color: #0d0603;
+        background-image:
+          radial-gradient(ellipse at 50% 45%, rgba(10, 5, 2, 0.58) 0%, rgba(4, 2, 1, 0.88) 100%),
+          url("assets/floor-dark.jpg");
+        background-repeat: no-repeat, repeat;
+        background-size: cover, 420px 420px;
+        color: var(--desk-ink);
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto,
+          sans-serif;
+      }
+
+      .reveal {
+        position: relative;
+        z-index: 1;
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto,
+          sans-serif;
+      }
+
+      .reveal .slides section {
+        height: 100%;
+        display: flex !important;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        padding: 8px 14px;
+        box-sizing: border-box;
+      }
+
+      /* Paper Sheet Card snapped tightly to video + header */
+      .desk-sheet {
+        width: fit-content;
+        max-width: 100%;
+        height: auto;
+        max-height: 700px;
+        background: var(--desk-paper);
+        background-image: linear-gradient(
+          to bottom,
+          transparent 31px,
+          rgba(180, 162, 130, 0.18) 32px
+        );
+        background-size: 100% 32px;
+        border: 2px solid var(--desk-border);
+        border-radius: 12px;
+        box-shadow: var(--shadow-paper);
+        display: inline-flex;
+        flex-direction: column;
+        padding: 12px 16px 14px;
+        box-sizing: border-box;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .sheet-header {
+        display: flex;
+        align-items: center;
+        border-bottom: 2px solid var(--desk-border);
+        padding-bottom: 8px;
+        margin-bottom: 10px;
+        flex-shrink: 0;
+      }
+
+      .sheet-title-group {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-align: left;
+      }
+
+      .step-badge {
+        width: 30px;
+        height: 30px;
+        border-radius: 9999px;
+        background: var(--desk-accent);
+        color: #fff;
+        font-weight: 800;
+        font-size: 15px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-shadow: 0 2px 6px rgba(158, 42, 28, 0.35);
+      }
+
+      .sheet-title {
+        font-family: Georgia, Cambria, "Times New Roman", serif;
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--desk-ink);
+        margin: 0;
+        line-height: 1.15;
+      }
+
+      /* Media / Video Stage snapped to media dimensions */
+      .media-stage {
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: 625px;
+        min-width: 560px;
+        min-height: 320px;
+        border-radius: 8px;
+        border: 1.5px solid var(--desk-border);
+        background: var(--desk-paper-aged);
+        position: relative;
+        overflow: hidden;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .media-stage video,
+      .media-stage img {
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: 625px;
+        display: block;
+        position: relative;
+        z-index: 2;
+      }
+
+      .placeholder-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 24px;
+        text-align: center;
+        background: var(--desk-paper-aged);
+        z-index: 1;
+      }
+
+      .placeholder-label {
+        font-family: Georgia, serif;
+        font-size: 20px;
+        font-weight: 700;
+        color: var(--desk-ink);
+      }
+
+      .placeholder-file {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--desk-stamp);
+        background: #fff;
+        border: 1px solid var(--desk-border);
+        padding: 4px 10px;
+        border-radius: 6px;
+      }
+
+      /* Title Slide: Full-on Baroque Wood Desk */
+      .title-desk-card {
+        width: 1160px;
+        max-width: 100%;
+        height: 652px;
+        border-radius: 12px;
+        background-color: #332015;
+        background-image:
+          radial-gradient(ellipse at 50% 42%, rgba(24, 11, 5, 0.22) 0%, rgba(14, 6, 2, 0.45) 65%, rgba(7, 3, 1, 0.72) 100%),
+          url("assets/dark-wood-top.jpg");
+        background-repeat: no-repeat, repeat;
+        background-size: cover, 560px 560px;
+        border: 1px solid rgba(15, 7, 3, 0.92);
+        box-shadow:
+          0 18px 42px rgba(0, 0, 0, 0.78),
+          0 6px 14px rgba(0, 0, 0, 0.68),
+          inset 1px 1px 0 rgba(255, 218, 170, 0.16),
+          inset -1px -1px 0 rgba(10, 4, 1, 0.7),
+          inset 0 0 0 4px rgba(34, 17, 9, 0.45),
+          inset 0 0 0 5px rgba(10, 4, 2, 0.85),
+          inset 0 0 0 6px rgba(255, 210, 155, 0.13),
+          inset 0 0 0 10px rgba(48, 25, 13, 0.32),
+          inset 0 0 0 11px rgba(10, 4, 2, 0.75),
+          inset 0 0 0 12px rgba(181, 132, 47, 0.24),
+          inset 0 0 0 14px rgba(14, 6, 2, 0.35);
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 36px;
+        box-sizing: border-box;
+      }
+
+      .title-corner {
+        position: absolute;
+        width: 56px;
+        height: 56px;
+        opacity: 0.7;
+        filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+      }
+      .title-corner.tl { top: 14px; left: 14px; }
+      .title-corner.tr { top: 14px; right: 14px; transform: scaleX(-1); }
+      .title-corner.bl { bottom: 14px; left: 14px; transform: scaleY(-1); }
+      .title-corner.br { bottom: 14px; right: 14px; transform: scale(-1, -1); }
+
+      .title-paper-plaque {
+        background: var(--desk-paper);
+        background-image: linear-gradient(
+          to bottom,
+          transparent 31px,
+          rgba(180, 162, 130, 0.22) 32px
+        );
+        background-size: 100% 32px;
+        border: 2px solid var(--desk-border);
+        border-radius: 14px;
+        padding: 44px 64px;
+        box-shadow: 0 22px 52px rgba(0, 0, 0, 0.58);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 16px;
+        max-width: 780px;
+      }
+
+      .title-logo {
+        width: 112px;
+        height: 112px;
+        object-fit: contain;
+        filter: drop-shadow(0 4px 10px rgba(30, 16, 8, 0.22));
+      }
+
+      .title-main {
+        font-family: Georgia, Cambria, "Times New Roman", serif;
+        font-size: 56px;
+        font-weight: 700;
+        color: var(--desk-ink);
+        margin: 0;
+        line-height: 1.1;
+        letter-spacing: -0.01em;
+      }
+
+      .title-greeting {
+        font-family: Georgia, Cambria, "Times New Roman", serif;
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--desk-accent);
+        margin: 0;
+      }
+
+      .reveal .controls {
+        color: var(--desk-paper-aged);
+      }
+      .reveal .progress {
+        background: rgba(252, 248, 238, 0.15);
+        color: var(--desk-accent);
+        height: 4px;
+      }
+      .reveal .slide-number {
+        background: rgba(13, 6, 3, 0.88);
+        color: var(--desk-paper);
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--desk-brass);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+        <!-- SLIDE 0: Tytułowy (Full-on Stół + Logo + Przywitaj Gdańsk!) -->
+        <section>
+          <div class="title-desk-card">
+            <svg class="title-corner tl" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner tr" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner bl" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner br" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+
+            <div class="title-paper-plaque">
+              <img src="assets/logo.svg" alt="Przywitaj Gdańsk!" class="title-logo" />
+              <h1 class="title-main">Przywitaj Gdańsk!</h1>
+              <p class="title-greeting">Witaj, Gdańsku!</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 1: Chaos zakładek -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">1</span>
+                <h2 class="sheet-title">Chaos zakładek</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/01-chaos.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Kolaż: otwarte karty z wydarzeniami</div>
+                <div class="placeholder-file">presentation/media/01-chaos.mp4</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 2: Gdańskie Biurko -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">2</span>
+                <h2 class="sheet-title">Gdańskie Biurko</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <img
+                src="media/02-desk-hero.png"
+                alt="Gdańskie Biurko"
+                onerror="this.style.display='none'"
+              />
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Ekran startowy: Gdańskie Biurko</div>
+                <div class="placeholder-file">presentation/media/02-desk-hero.png</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 3: Telefon + Złote Pola -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">3</span>
+                <h2 class="sheet-title">Podnieś słuchawkę</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/03-voice-notepad.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Głos wypełnia notes na złoto</div>
+                <div class="placeholder-file">presentation/media/03-voice-notepad.mp4</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 4: Oś czasu i Pocztówki -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">4</span>
+                <h2 class="sheet-title">Oś czasu z pocztówkami</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/04-postcard-timeline.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Scroll kolumny pocztówek</div>
+                <div class="placeholder-file">presentation/media/04-postcard-timeline.mp4</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 5: Pocztówki miejsc -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">5</span>
+                <h2 class="sheet-title">Pocztówki miejsc</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/05-postcard-flip.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Animacja 3D Flip pocztówki</div>
+                <div class="placeholder-file">presentation/media/05-postcard-flip.mp4</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 6: Mapa ZTM i 4 tryby transportu -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">6</span>
+                <h2 class="sheet-title">ZTM Gdańsk i 4 tryby transportu</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/06-map-transport.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Mapa ZTM + Pieszo / Rower / Auto</div>
+                <div class="placeholder-file">presentation/media/06-map-transport.mp4</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 7: Pogoda i Spinacz Planu B -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">7</span>
+                <h2 class="sheet-title">Plan B i spinacz na deszcz</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/07-plan-b-rain.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Spinacz na pocztówce + Plan A / B</div>
+                <div class="placeholder-file">presentation/media/07-plan-b-rain.mp4</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 8: Dostępność i 4 języki -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">8</span>
+                <h2 class="sheet-title">Dostępność i 4 języki</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/08-accessibility.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Duży tekst, Wysoki kontrast i PL · EN · UA · CSB</div>
+                <div class="placeholder-file">presentation/media/08-accessibility.mp4</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 9: Zmiana planu głosem na mapie -->
+        <section>
+          <div class="desk-sheet">
+            <div class="sheet-header">
+              <div class="sheet-title-group">
+                <span class="step-badge">9</span>
+                <h2 class="sheet-title">Komendy głosowe na mapie</h2>
+              </div>
+            </div>
+            <div class="media-stage">
+              <video
+                src="media/09-voice-modify.mp4"
+                data-autoplay
+                loop
+                muted
+                playsinline
+                onerror="this.style.display='none'"
+              ></video>
+              <div class="placeholder-overlay">
+                <div class="placeholder-label">Telefon i zmiana planu głosem</div>
+                <div class="placeholder-file">presentation/media/09-voice-modify.mp4</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SLIDE 10: Czas na Live Demo! -->
+        <section>
+          <div class="title-desk-card">
+            <svg class="title-corner tl" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner tr" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner bl" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+            <svg class="title-corner br" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M4 54 V12 C4 7.5 7.5 4 12 4 H54 L48 10 H14 C11.5 10 10 11.5 10 14 V48 Z" fill="#b5842f" stroke="#4f330b" stroke-width="1.2" />
+              <path d="M12 36 C12 22 22 12 36 12 C30 15 26 20 26 26 C26 29 28.5 31 31 30 C33 29 33.5 26.5 32 25 C28 22 22 25 21 31 C19 36 15 39 12 36 Z" fill="#cfa048" stroke="#4f330b" stroke-width="1" />
+            </svg>
+
+            <div class="title-paper-plaque">
+              <img src="assets/logo.svg" alt="Przywitaj Gdańsk!" class="title-logo" />
+              <h2 class="title-main">Czas na Live Demo!</h2>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+    <script>
+      Reveal.initialize({
+        hash: true,
+        slideNumber: "c/t",
+        transition: "fade",
+        transitionSpeed: "fast",
+        controls: true,
+        progress: true,
+        center: false,
+        width: 1280,
+        height: 720,
+        margin: 0.04,
+      });
+    </script>
+  </body>
+</html>

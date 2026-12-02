@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="320 35 890 940" role="img" aria-label="Gdański Żuraw z pocztówką">
+<g stroke="#381e12" stroke-width="26" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#cc9675" d="M410 575 Q550 535 700 575 V939 H410Z"/>
+<path fill="#d29a70" d="M550 340 L780 335 V690 L700 825 V580Z"/>
+<path fill="#754733" d="M775 320 L978 300 L1080 344 L985 422 V495 L955 545 V830 H775Z"/>
+<path fill="#d19a70" d="M978 313 L1080 344 L985 422 V495 L955 545 V830 H866 V503 L902 470 V395Z"/>
+<path fill="#e6b487" d="M700 830 H955 L918 870 V939 H700Z"/>
+<path fill="none" d="M725 830 L764 870 L803 830 M764 870 V939 M803 830 L841 870 L879 830 M841 870 V939 M879 830 L918 870 L955 830 M918 870 V939"/>
+<path fill="#381e12" stroke="none" d="M788 939 V895 Q788 881 803 881 Q818 881 818 895 V939Z"/>
+<path fill="#d84d22" d="M700 830 L778 690 H838 V830Z"/><path fill="none" d="M838 690 L778 830"/>
+<path fill="#ef812b" d="M365 558 L550 350 L650 368 L775 570 Q560 510 365 558Z"/>
+<path fill="#db6025" d="M550 350 L605 535 L700 554Z"/>
+<path fill="none" d="M550 350 L500 535 M650 368 L775 570"/>
+<path fill="#d44d25" stroke-width="20" d="M390 565 Q550 510 720 565 V595 Q550 540 390 595Z"/>
+<path fill="#d95123" d="M515 330 L640 160 L992 120 L1008 195 L960 299Z"/>
+<path fill="#c74522" d="M755 310 L835 138 L992 120 L1008 195 L960 299Z"/>
+<path fill="#e76c28" d="M992 120 L1080 213 L1008 195Z"/>
+<path fill="#d5a077" d="M1008 195 L1080 213 L1100 325 L1080 344 L960 299Z"/>
+<path fill="none" d="M992 120 V70 M972 91 H992 M515 330 L650 360 L775 345 V690"/>
+<path fill="#e6b487" stroke-width="15" d="M1023 243 L1048 252 V296 L1023 287Z"/>
+<path fill="none" stroke-width="18" d="M1036 295 V500"/>
+<circle cx="1036" cy="520" r="23" fill="#fff" stroke-width="20"/>
+<g transform="translate(920 580) rotate(-19)">
+<rect width="215" height="133" rx="19" fill="#fff"/>
+<g fill="none" stroke-width="11"><path d="M29 42 C55 25 79 53 110 37"/><path d="M29 68 C55 51 79 79 110 63"/><path d="M29 94 C55 77 79 105 110 89"/></g>
+<rect x="139" y="22" width="53" height="52" rx="5" fill="#c8432c" stroke="#c8432c" stroke-width="5" stroke-dasharray="1 7"/>
+</g>
+<path fill="none" stroke-width="17" d="M467 662 V702"/>
+<path fill="none" stroke-width="34" d="M360 939 H1046"/>
+</g></svg>
